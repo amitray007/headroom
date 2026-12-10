@@ -65,6 +65,7 @@ export function connection(
       startedAt: 5_000,
       finishedAt: 5_100,
       outcome: "succeeded",
+      retryAfter: null,
       error: null,
       failureStreak: 0,
     },

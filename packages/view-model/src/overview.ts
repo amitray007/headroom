@@ -66,6 +66,8 @@ export const overviewConnectionSchema = z.object({
       startedAt: z.number(),
       finishedAt: z.number().nullable(),
       outcome: syncRunOutcomeSchema.nullable(),
+      /** Epoch ms when the wait the provider named on this run ends; null when it named none. */
+      retryAfter: z.number().nullable(),
       error: z.string().nullable(),
       failureStreak: z.number().int().nonnegative(),
     })

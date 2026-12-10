@@ -1130,6 +1130,7 @@ function connectionOf(
           startedAt: failedAt,
           finishedAt: failedAt + timing.int(300, 1200),
           outcome: "authentication_failed",
+          retryAfter: null,
           error: "refresh rejected: 400",
           failureStreak: 3,
         }
@@ -1137,6 +1138,7 @@ function connectionOf(
           startedAt,
           finishedAt,
           outcome: state === "partial" ? "partial" : "succeeded",
+          retryAfter: null,
           error: null,
           failureStreak: 0,
         },

@@ -43,6 +43,7 @@ const runRows = z.array(
       started_at: z.number(),
       finished_at: z.number().nullable(),
       outcome: syncRunOutcomeSchema.nullable(),
+      retry_after: z.number().nullable(),
       sanitized_error: z.string().nullable(),
     })
     .transform((row) => ({
@@ -50,6 +51,7 @@ const runRows = z.array(
       startedAt: new Date(row.started_at),
       finishedAt: row.finished_at === null ? null : new Date(row.finished_at),
       outcome: row.outcome,
+      retryAfter: row.retry_after,
       sanitizedError: row.sanitized_error,
     })),
 );
@@ -222,7 +224,7 @@ function loadLatest(sqlite: OverviewSource["sqlite"]) {
   const recent = runRows.parse(
     sqlite
       .query(
-        `SELECT r.connection_id, r.started_at, r.finished_at, r.outcome, r.sanitized_error
+        `SELECT r.connection_id, r.started_at, r.finished_at, r.outcome, r.retry_after, r.sanitized_error
          FROM connections c CROSS JOIN sync_runs r ON r.connection_id = c.id
          WHERE r.started_at >= COALESCE((SELECT started_at FROM sync_runs WHERE connection_id = c.id
            ORDER BY started_at DESC LIMIT 1 OFFSET ${streakRuns - 1}), 0)
@@ -317,6 +319,7 @@ export function overviewConnections(source: OverviewSource, now: number) {
             startedAt: run.startedAt.getTime(),
             finishedAt: ms(run.finishedAt),
             outcome: run.outcome,
+            retryAfter: run.retryAfter,
             error: run.sanitizedError,
             failureStreak: failureStreak(connectionRuns),
           }

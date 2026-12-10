@@ -67,6 +67,7 @@ function legacyOverview(source: AppContext, now: number) {
             startedAt: run.startedAt.getTime(),
             finishedAt: ms(run.finishedAt),
             outcome: run.outcome,
+            retryAfter: ms(run.retryAfter),
             error: run.sanitizedError,
             failureStreak: source.snapshots.failureStreak(connection.id),
           }

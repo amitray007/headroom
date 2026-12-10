@@ -211,6 +211,7 @@ const run = (startedAt: number, failureStreak = 2) => ({
   startedAt,
   finishedAt: startedAt + 10,
   outcome: "provider_unavailable" as const,
+  retryAfter: null,
   error: "down",
   failureStreak,
 });
@@ -263,10 +264,24 @@ describe("failures", () => {
   });
   test("a run still in progress, a partial run and a disabled switch are quiet", () => {
     const inProgress = connection("grok", {
-      latestRun: { startedAt: 1, finishedAt: null, outcome: null, error: null, failureStreak: 0 },
+      latestRun: {
+        startedAt: 1,
+        finishedAt: null,
+        outcome: null,
+        retryAfter: null,
+        error: null,
+        failureStreak: 0,
+      },
     });
     const partial = connection("grok", {
-      latestRun: { startedAt: 1, finishedAt: 2, outcome: "partial", error: null, failureStreak: 0 },
+      latestRun: {
+        startedAt: 1,
+        finishedAt: 2,
+        outcome: "partial",
+        retryAfter: null,
+        error: null,
+        failureStreak: 0,
+      },
     });
     expect(deriveNotifications([inProgress, partial], defaultSettings, now)).toEqual([]);
     const off = {

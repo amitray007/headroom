@@ -193,6 +193,22 @@ describe("CollectionService", () => {
     expect(run?.sanitizedError).toBe("rate_limited: 429");
   });
 
+  test("a Retry-After holds back every run until it passes", async () => {
+    const { service, connector, connection, advance } = setup();
+    connector.collectQueue.push(rateLimitError());
+    await service.run(connection.id);
+    advance(29_999);
+    expect(await service.run(connection.id)).toEqual({
+      status: "skipped",
+      reason: "retry_after",
+      retryAfter: 1_700_000_000_000 + 30_000,
+    });
+    expect(connector.calls).toEqual(["collect"]);
+    advance(1);
+    connector.collectQueue.push(okCollect());
+    expect(await service.run(connection.id)).toMatchObject({ status: "collected" });
+  });
+
   test("not refreshable credentials skip refresh and fail definitively on 401", async () => {
     const { service, connector, connections, credentials, connection } = setup();
     credentials.put(connection.id, { secret: { key: "k" }, expiresAt: null }, "not_refreshable");

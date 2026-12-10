@@ -73,6 +73,8 @@ export function AccountPanel(props: {
   const disconnected = connection.state === "reconnect_required";
   const paused = connection.state === "paused";
   const waiting = awaitingFirstRefresh(connection);
+  const run = connection.latestRun;
+  const rateLimitedUntil = run?.outcome === "rate_limited" ? run.retryAfter : null;
   const hold = model.hold;
   const banked = model.banked;
 
@@ -127,6 +129,15 @@ export function AccountPanel(props: {
     notice = (
       <Notice tone="neutral" icon={<ClockIcon />}>
         Connected just now. The first refresh is running.
+      </Notice>
+    );
+  } else if (rateLimitedUntil !== null && rateLimitedUntil > now) {
+    notice = (
+      <Notice tone="neutral" icon={<ClockIcon />}>
+        <span>
+          {`${providerName(connection.provider)} asked Headroom to slow down. `}
+          <When at={rateLimitedUntil} kind="until" prefix="Headroom will try again" />.
+        </span>
       </Notice>
     );
   } else if (refreshFailed(connection.latestRun)) {
