@@ -69,6 +69,7 @@ describe("status", () => {
     startedAt: 1,
     finishedAt: 2,
     outcome: "rate_limited",
+    retryAfter: null,
     error: null,
     failureStreak: 1,
   } as const;
@@ -94,6 +95,7 @@ describe("status", () => {
         startedAt: 1,
         finishedAt: null,
         outcome: null,
+        retryAfter: null,
         error: null,
         failureStreak: 0,
       }),
@@ -109,6 +111,7 @@ describe("awaitingFirstRefresh", () => {
     startedAt: 1,
     finishedAt: 2,
     outcome: "invalid_response",
+    retryAfter: null,
     error: null,
     failureStreak: 1,
   } as const;

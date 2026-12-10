@@ -39,7 +39,8 @@ export type CollectionOutcome =
   | {
       readonly status: "skipped";
       readonly reason: "lease_held" | "not_collectable" | "no_credentials";
-    };
+    }
+  | { readonly status: "skipped"; readonly reason: "retry_after"; readonly retryAfter: number };
 
 export class CollectionService {
   private readonly refreshLeadMs: number;
@@ -87,6 +88,8 @@ export class CollectionService {
     const record = this.deps.credentials.get(connection.id);
     if (!record) return { status: "skipped", reason: "no_credentials" };
     const previous = this.deps.snapshots.latestRun(connection.id);
+    const retryAfter = rateLimitedUntil(previous, this.now().getTime());
+    if (retryAfter !== null) return { status: "skipped", reason: "retry_after", retryAfter };
     const run = this.deps.snapshots.startRun(connection.id);
     try {
       return await this.execute(connection, connector, record, previous, run.id);
@@ -270,4 +273,14 @@ export class CollectionService {
 
 function assertNever(value: never): never {
   throw new Error(`unreachable: ${String(value)}`);
+}
+
+/**
+ * When the provider's rate-limit wait from the last run ends, or null once it has passed. A request sent sooner
+ * only restarts the provider's clock. Other waits, such as the re-check of a rejected key, stay with the scheduler.
+ */
+function rateLimitedUntil(previous: SyncRunRow | null, now: number): number | null {
+  if (previous?.outcome !== "rate_limited" || !previous.retryAfter) return null;
+  const until = previous.retryAfter.getTime();
+  return until > now ? until : null;
 }

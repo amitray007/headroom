@@ -113,3 +113,37 @@ describe("account reset refresh", () => {
     expect(consume).toHaveBeenCalledTimes(1);
   });
 });
+
+function renderRateLimited(retryAfter: number | null): string {
+  const run = {
+    startedAt: 1000,
+    finishedAt: 2000,
+    outcome: "rate_limited" as const,
+    retryAfter,
+    error: "rate_limited: usage returned 429",
+    failureStreak: 1,
+  };
+  return renderToString(
+    <AccountPanel
+      connection={connection("claude", { latestRun: run })}
+      closed={false}
+      onChanged={() => Promise.resolve()}
+      onDisconnected={() => undefined}
+    />,
+  );
+}
+describe("refresh failed notice", () => {
+  test("names the provider's wait while it runs", () => {
+    expect(renderRateLimited(Date.now() + 30 * 60_000)).toContain(
+      "Claude asked Headroom to slow down.",
+    );
+  });
+
+  test("falls back to the general message once the wait has passed or when none was given", () => {
+    for (const retryAfter of [Date.now() - 60_000, null]) {
+      const html = renderRateLimited(retryAfter);
+      expect(html).not.toContain("slow down");
+      expect(html).toContain("Headroom could not refresh this account.");
+    }
+  });
+});

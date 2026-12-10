@@ -127,6 +127,7 @@ describe("app feed", () => {
         startedAt: now,
         finishedAt: now,
         outcome: "provider_unavailable" as const,
+        retryAfter: null,
         error: "forbidden-run-error",
         failureStreak: 2,
       },
