@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.20](https://github.com/amitray007/headroom/compare/v0.1.19...v0.1.20) (2026-12-11)
+
+
+### Features
+
+* name each Claude reset grant by the limit it clears ([7168f73](https://github.com/amitray007/headroom/commit/7168f73a4454a4ed4d7b4ff1c112a93c0f5b160f))
+* name each Claude reset grant by the limit it clears ([5812b7c](https://github.com/amitray007/headroom/commit/5812b7cd85a91efd470872d95f503b78d75bf8b5))
+
+
+### Bug Fixes
+
+* accept the Claude Code 2.1.332 sign-in URL ([b96dd31](https://github.com/amitray007/headroom/commit/b96dd3137f16cfc5f7ccadc97a1a0d494d24f7cf))
+* accept the Claude Code 2.1.332 sign-in URL ([edf987d](https://github.com/amitray007/headroom/commit/edf987de41d361b632f28d1724052aba03d6801b))
+* honor a provider's rate-limit wait on manual refresh ([1441706](https://github.com/amitray007/headroom/commit/144170609296bd23f4920f028cf517bc87773a1f))
+* stop Refresh from restarting a provider's rate-limit wait ([610a6b3](https://github.com/amitray007/headroom/commit/610a6b338fc49a98506ff93b86aa26d6e9ece46d))
+
 ## [0.1.19](https://github.com/amitray007/headroom/compare/v0.1.18...v0.1.19) (2026-11-28)
 
 
