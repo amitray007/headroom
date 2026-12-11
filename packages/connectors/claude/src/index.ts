@@ -50,7 +50,7 @@ import {
   type UsageResponse,
 } from "./schemas.ts";
 
-export const claudeConnectorVersion = "0.4.0";
+export const claudeConnectorVersion = "0.4.1";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -84,9 +84,16 @@ export function credentialFromCredentialsFile(contents: string): StoredCredentia
   return { secret: credential, expiresAt: oauth.expiresAt ?? null };
 }
 
-/** The headless CLI prints "visit: <authorize url>" and then waits for a pasted code. */
+/**
+ * The CLI prints "visit: <authorize url>" and then waits for a pasted code. CLI 2.1.286 used claude.com/cai; 2.1.332
+ * uses claude.ai and may wrap the URL in an OSC 8 hyperlink, so the match stops at the first control character.
+ */
 export function parseAuthorizeUrl(output: string): string | null {
-  return /https:\/\/claude\.com\/cai\/oauth\/authorize\?\S+/.exec(output)?.[0] ?? null;
+  return (
+    /https:\/\/(?:claude\.com\/cai|claude\.ai)\/oauth\/authorize\?[^\s\p{Cc}]+/u.exec(
+      output,
+    )?.[0] ?? null
+  );
 }
 
 /** What the CLI expects on stdin: the displayed `code#state`, or the same two values taken from a redirected URL. */
