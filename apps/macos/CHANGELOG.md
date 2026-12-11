@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/amitray007/headroom/compare/macos-v0.1.3...macos-v0.1.4) (2026-12-11)
+
+
+### Features
+
+* name each Claude reset grant by the limit it clears ([7168f73](https://github.com/amitray007/headroom/commit/7168f73a4454a4ed4d7b4ff1c112a93c0f5b160f))
+* name each Claude reset grant by the limit it clears ([5812b7c](https://github.com/amitray007/headroom/commit/5812b7cd85a91efd470872d95f503b78d75bf8b5))
+
 ## [0.1.3](https://github.com/amitray007/headroom/compare/macos-v0.1.2...macos-v0.1.3) (2026-11-07)
 
 
