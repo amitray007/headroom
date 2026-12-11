@@ -436,15 +436,21 @@ function claudeParts(draw: Draw, shape: "max" | "pro"): Parts {
         windowEnd: cloudExpiry,
       }),
     );
-    // An eligible account with one grant that has weeks left. The Pro account is ineligible: no count at all.
-    resetCredits.push(resetCredit("grant-0", ahead(draw, "grant-0", 14 * day, 40 * day), "1 left"));
+    // An eligible account with a weekly grant and two model grants that share an expiry. The Pro account is
+    // ineligible: no count at all.
+    const modelExpiry = ahead(draw, "grant-1", 50 * day, 90 * day);
+    resetCredits.push(
+      resetCredit("grant-0", ahead(draw, "grant-0", 14 * day, 40 * day), "Weekly"),
+      resetCredit("grant-1", modelExpiry, `Weekly ${model}`),
+      resetCredit("grant-2", modelExpiry, `Weekly ${model}`),
+    );
     metrics.push(
       metricOf({
         key: "reset_grants.available",
         kind: "reset_inventory",
         scope: "account",
         unit: "resets",
-        text: "1",
+        text: String(resetCredits.length),
       }),
     );
   }

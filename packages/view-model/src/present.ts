@@ -58,6 +58,12 @@ interface Fact {
   readonly value: string;
 }
 
+export interface BankedGroup {
+  readonly name: string | null;
+  readonly count: number;
+  readonly expiresAt: number;
+}
+
 export interface PanelModel {
   readonly cells: readonly Cell[];
   readonly facts: readonly Fact[];
@@ -69,6 +75,8 @@ export interface PanelModel {
     readonly label: string;
     /** Expiry instants of usable resets, soonest first. */
     readonly expiries: readonly number[];
+    /** Usable resets grouped by what they clear and when they expire, soonest first. Null name: not reported. */
+    readonly groups: readonly BankedGroup[];
   } | null;
   /** The meter that best summarises the account, for the accounts table. */
   readonly tightest: {
@@ -366,6 +374,7 @@ function claude(context: Context): Built {
   const stored = context.connection.snapshot?.resetCredits ?? [];
   // Display only: no hold, because the Claude connector supports no account action.
   const grantCount = grants === null ? stored.filter((c) => c.usable).length : numberOf(grants);
+  const usable = stored.filter((grant) => grant.usable && grant.expiresAt !== null);
   // An unreported count is unknown, not zero, so it shows nothing.
   const banked: PanelModel["banked"] =
     (grants === null && stored.length === 0) || grantCount === null
@@ -373,10 +382,8 @@ function claude(context: Context): Built {
       : {
           count: grantCount,
           label: "Reset Grant",
-          expiries: stored
-            .filter((grant) => grant.usable && grant.expiresAt !== null)
-            .map((grant) => grant.expiresAt ?? 0)
-            .toSorted((a, b) => a - b),
+          expiries: usable.map((grant) => grant.expiresAt ?? 0).toSorted((a, b) => a - b),
+          groups: bankedGroups(usable),
         };
   const others: Cell[] = [];
   if (spend !== null) {
@@ -455,6 +462,22 @@ function codex(context: Context): Built {
     });
   }
   return { meters: meters.map((entry) => entry.cell), others, facts: [] };
+}
+
+/** Groups resets that share a name and an expiry, soonest first, then by name. */
+function bankedGroups(credits: readonly ResetCredit[]): BankedGroup[] {
+  const groups = new Map<string, { name: string | null; count: number; expiresAt: number }>();
+  for (const credit of credits) {
+    const expiresAt = credit.expiresAt ?? 0;
+    const name = credit.rawLabel ?? null;
+    const key = `${expiresAt}:${name ?? ""}`;
+    const group = groups.get(key) ?? { name, count: 0, expiresAt };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  return [...groups.values()].toSorted(
+    (a, b) => a.expiresAt - b.expiresAt || (a.name ?? "").localeCompare(b.name ?? ""),
+  );
 }
 
 function cursor(context: Context): Built {

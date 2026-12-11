@@ -53,10 +53,10 @@ describe("claude", () => {
     ]);
     expect(panel.facts).toEqual([]);
     expect(panel.cells.some((cell) => cell.kind === "resets")).toBe(false);
-    expect(panel.banked).toEqual({ count: 0, label: "Reset Grant", expiries: [] });
+    expect(panel.banked).toEqual({ count: 0, label: "Reset Grant", expiries: [], groups: [] });
     expect(panel.hold).toBeNull();
   });
-  test("banked grants list every usable expiry, soonest first, with no hold", () => {
+  test("banked grants list every usable expiry, grouped by what they clear, with no hold", () => {
     const late = new Date(2025, 9, 20).getTime();
     const soon = new Date(2025, 9, 5).getTime();
     const banked = presentPanel(
@@ -71,14 +71,23 @@ describe("claude", () => {
           }),
         ],
         resetCredits: [
-          credit("grant-0", { expiresAt: late }),
-          credit("grant-1", { expiresAt: soon }),
+          credit("grant-0", { expiresAt: late, rawLabel: "Weekly Fable" }),
+          credit("grant-1", { expiresAt: soon, rawLabel: "Weekly" }),
           credit("grant-2", { usable: false, expiresAt: 1 }),
+          credit("grant-3", { expiresAt: late, rawLabel: "Weekly Fable" }),
         ],
         actions: { enabled: true, supported: [] },
       }),
     );
-    expect(banked.banked).toEqual({ count: 2, label: "Reset Grant", expiries: [soon, late] });
+    expect(banked.banked).toEqual({
+      count: 2,
+      label: "Reset Grant",
+      expiries: [soon, late, late],
+      groups: [
+        { name: "Weekly", count: 1, expiresAt: soon },
+        { name: "Weekly Fable", count: 2, expiresAt: late },
+      ],
+    });
     expect(banked.hold).toBeNull();
   });
   test("an ineligible account shows no banked summary", () => {

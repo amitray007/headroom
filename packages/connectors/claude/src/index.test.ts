@@ -124,7 +124,7 @@ const grant = (over: Record<string, unknown>) => ({
   ends_at: "2026-10-20T00:00:00Z",
   paused: false,
   usable_now: true,
-  clears: ["five_hour", "seven_day"],
+  clears: ["five_hour"],
   ...over,
 });
 
@@ -472,9 +472,9 @@ describe("Claude connector", () => {
 
   describe("banked reset grants", () => {
     const observed = Date.parse("2026-10-02T12:00:00Z");
-    async function collectGrants(cedar: unknown) {
+    async function collectGrants(cedar: unknown, limits: unknown[] = []) {
       const http = fakeFetch({
-        [usageUrl]: () => json({ seven_day: { utilization: 1 }, cedar_ember: cedar }),
+        [usageUrl]: () => json({ seven_day: { utilization: 1 }, limits, cedar_ember: cedar }),
       });
       const connector = createClaudeConnector({
         runner: new FakeRunner(),
@@ -500,6 +500,24 @@ describe("Claude connector", () => {
           expiresAt: Date.parse("2026-10-20T00:00:00Z"),
           rawLabel: "Synthetic grant",
         },
+      ]);
+    });
+
+    test("a grant is named after the limit it clears", async () => {
+      const fable = { kind: "weekly_scoped", scope: { model: { display_name: "Fable" } } };
+      const grants = [
+        grant({ clears: ["seven_day", "seven_day_overage_included"] }),
+        grant({ clears: ["seven_day_overage_included"] }),
+      ];
+      const one = await collectGrants({ eligible: true, grants }, [fable]);
+      expect(one.result.resetCredits?.map((c) => c.rawLabel)).toEqual(["Weekly", "Weekly Fable"]);
+      const two = await collectGrants({ eligible: true, grants }, [
+        fable,
+        { kind: "weekly_scoped", scope: { model: { display_name: "Opus" } } },
+      ]);
+      expect(two.result.resetCredits?.map((c) => c.rawLabel)).toEqual([
+        "Weekly",
+        "Synthetic grant",
       ]);
     });
 

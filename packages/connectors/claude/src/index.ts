@@ -449,6 +449,11 @@ function metricsFrom(
   if (usage.cedar_ember?.eligible === true) {
     let total = 0;
     let unknownCount = false;
+    const scopedModels = (usage.limits ?? []).flatMap((limit) =>
+      limit.kind === "weekly_scoped" && limit.scope?.model?.display_name !== undefined
+        ? [limit.scope.model.display_name]
+        : [],
+    );
     for (const [index, grant] of (usage.cedar_ember.grants ?? []).entries()) {
       const left = grant.resets_left;
       const startsAt = parseDate(grant.starts_at);
@@ -466,7 +471,10 @@ function metricsFrom(
         eligible: true,
         usable,
         expiresAt: endsAt,
-        rawLabel: grant.label ?? (left === undefined ? "count unknown" : `${left} left`),
+        rawLabel:
+          grantScope(grant.clears, scopedModels) ??
+          grant.label ??
+          (left === undefined ? "count unknown" : `${left} left`),
       });
     }
     metrics.push({
@@ -487,6 +495,23 @@ function metricsFrom(
  * Promotional cloud-session credit: what is left, and the allowance it came with. The expiry rides on the remaining
  * figure. A block without dollar fields is not credit and gives nothing.
  */
+/**
+ * Names the limit a grant clears, in the meters' words: "Weekly" when it clears the all-models week, or "Weekly
+ * Fable" when it clears only `seven_day_overage_included` and the account has one scoped weekly limit, the model
+ * launch grants seen on 2026-12-11. Null when the windows say nothing familiar.
+ */
+function grantScope(
+  clears: readonly string[] | undefined,
+  scopedModels: readonly string[],
+): string | null {
+  if (clears === undefined) return null;
+  if (clears.includes("seven_day")) return "Weekly";
+  const [model] = scopedModels;
+  if (clears.includes("seven_day_overage_included") && scopedModels.length === 1 && model)
+    return `Weekly ${model}`;
+  return null;
+}
+
 function cloudCreditMetrics(block: unknown): MetricObservation[] {
   const parsed = cloudCreditsSchema.safeParse(block);
   if (!parsed.success) return [];

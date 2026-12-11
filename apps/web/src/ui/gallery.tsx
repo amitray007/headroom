@@ -813,13 +813,27 @@ export function Gallery() {
 
       <Section title="Banked Resets">
         <Row>
-          <BankedResets count={1} label="Reset Grant" expiries={[now + 3 * 86_400_000]} />
           <BankedResets
-            count={3}
+            count={1}
             label="Reset Grant"
-            expiries={[now + 3 * 86_400_000, now + 9 * 86_400_000, now + 20 * 86_400_000]}
+            expiries={[now + 3 * 86_400_000]}
+            groups={[{ name: null, count: 1, expiresAt: now + 3 * 86_400_000 }]}
           />
-          <BankedResets count={0} label="Reset Grant" expiries={[]} />
+          <BankedResets
+            count={4}
+            label="Reset Grant"
+            expiries={[
+              now + 3 * 86_400_000,
+              now + 90 * 86_400_000,
+              now + 90 * 86_400_000,
+              now + 90 * 86_400_000,
+            ]}
+            groups={[
+              { name: "Weekly", count: 1, expiresAt: now + 3 * 86_400_000 },
+              { name: "Weekly Fable", count: 3, expiresAt: now + 90 * 86_400_000 },
+            ]}
+          />
+          <BankedResets count={0} label="Reset Grant" expiries={[]} groups={[]} />
         </Row>
       </Section>
 
