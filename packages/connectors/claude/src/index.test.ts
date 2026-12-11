@@ -142,6 +142,13 @@ describe("Claude connector", () => {
     expect(parseAuthorizeUrl(cliOutput)).toContain(
       "https://claude.com/cai/oauth/authorize?code=true",
     );
+    // CLI 2.1.332 prints a shorter claude.ai URL on its own line, wrapped in an OSC 8 terminal hyperlink.
+    const link = "https://claude.ai/oauth/authorize?Synthetic-Token_1";
+    expect(
+      parseAuthorizeUrl(
+        `If the browser didn't open, visit:\n\u001b]8;;${link}\u0007${link}\u001b]8;;\u0007\nPaste code here if prompted > `,
+      ),
+    ).toBe(link);
     expect(parseAuthorizeUrl("nothing")).toBeNull();
     expect(codeFromInput({ kind: "code", value: " abc#def " })).toBe("abc#def");
     expect(
