@@ -237,9 +237,9 @@
         }
       ],
       "banked": {
-        "count": 1,
+        "count": 3,
         "unit": "Reset Grant",
-        "expiries": [1796624113536],
+        "expiries": [1796624113536, 1798393089540, 1798393089540],
         "interface": "private"
       }
     },
