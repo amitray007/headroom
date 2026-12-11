@@ -1,6 +1,6 @@
 cask "headroom-mac" do
-  version "0.1.3"
-  sha256 "9a582a50aee2a7c2ec1b70d86b0c23df480a4564b79362330bec22b17c3e9a5f"
+  version "0.1.4"
+  sha256 "6f05de9519f3dcb79da5c4984b203b4cf1f58f381ff84ca8803b2a662730da11"
 
   url "https://github.com/amitray007/headroom/releases/download/macos-v#{version}/Headroom-#{version}.zip"
   name "Headroom"
