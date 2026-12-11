@@ -1,28 +1,28 @@
 class Headroom < Formula
   desc "Self-hosted dashboard for all your AI plans"
   homepage "https://headroom.theblank.club"
-  version "0.1.19"
+  version "0.1.20"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/amitray007/headroom/releases/download/v0.1.19/headroom-darwin-arm64.tar.gz"
-      sha256 "1846925221e47708c6d5e35e7d0b76c3edf65d2491c0aca6f5de777b1599c188"
+      url "https://github.com/amitray007/headroom/releases/download/v0.1.20/headroom-darwin-arm64.tar.gz"
+      sha256 "abb05840f8d2a07ddb92df1e1346c6ce9131d66056a8053df55b9a86b6f61a1c"
     end
     on_intel do
-      url "https://github.com/amitray007/headroom/releases/download/v0.1.19/headroom-darwin-x64.tar.gz"
-      sha256 "70886ba3096d8e28b21d67e4f0ee31792913903a6f9135c3f017bfd7eb3435b1"
+      url "https://github.com/amitray007/headroom/releases/download/v0.1.20/headroom-darwin-x64.tar.gz"
+      sha256 "9ba97f27b3fe599c009cf3ec112ec02db355e6ef245b18c05e1e9d9391ffd1fe"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/amitray007/headroom/releases/download/v0.1.19/headroom-linux-arm64.tar.gz"
-      sha256 "73013831ac9844d61450884acb82151546d62af7b08c0307f92a332e1245537e"
+      url "https://github.com/amitray007/headroom/releases/download/v0.1.20/headroom-linux-arm64.tar.gz"
+      sha256 "8660db7af643a8e0fc428d59ec3777c8b78acbdacd8983531df7d39eb135ddf4"
     end
     on_intel do
-      url "https://github.com/amitray007/headroom/releases/download/v0.1.19/headroom-linux-x64.tar.gz"
-      sha256 "56fda7eb5a958004ac2d0705d5b86ccb651ab1a141187f187ba9a3743d91293e"
+      url "https://github.com/amitray007/headroom/releases/download/v0.1.20/headroom-linux-x64.tar.gz"
+      sha256 "0a46eacdfa6a33c244e209fca9a73a34306cf4d3caf9d38ba3209ad35a024768"
     end
   end
 
