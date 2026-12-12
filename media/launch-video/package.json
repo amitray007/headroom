@@ -7,7 +7,7 @@
     "render": "./render.sh all"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.534",
+    "@remotion/cli": "4.0.549",
     "@remotion/google-fonts": "4.0.534",
     "react": "19.3.0",
     "react-dom": "19.3.0",
