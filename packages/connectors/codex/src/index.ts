@@ -277,9 +277,11 @@ export function createCodexConnector(options: CodexConnectorOptions): Connector 
         const count = usage.data.rate_limit_reset_credits?.available_count;
         if (count !== undefined) metrics.push(resetInventoryMetric(count));
       }
+      // The id token's plan claim is fixed at sign-in; the usage body names the plan now.
+      const label = labelOf(credential, usage.data.plan_type);
       return resetCredits === undefined
-        ? { observedAt, metrics, failures }
-        : { observedAt, metrics, resetCredits, failures };
+        ? { observedAt, metrics, failures, label }
+        : { observedAt, metrics, resetCredits, failures, label };
     },
 
     async refresh(credential: StoredCredential): Promise<RefreshResult> {
@@ -530,14 +532,23 @@ function identityOf(credential: StoredCredential): Identity {
   if (!userId) {
     throw new ConnectorError("invalid_response", "the id token carries no ChatGPT user id");
   }
-  const email = claims.success ? claims.data.email : undefined;
-  const plan = auth?.chatgpt_plan_type;
   return {
     providerAccountId: userId,
     workspaceId,
-    label: [email ?? "Codex", plan ? `(${plan})` : ""].filter(Boolean).join(" "),
+    label: labelOf(credential),
     assurance: "strong",
   };
+}
+
+/** `<email> (<plan>)`. The plan is the given one, else the id token's claim from sign-in. */
+function labelOf(credential: StoredCredential, currentPlan?: string): string {
+  const secret = codexCredentialSchema.parse(credential.secret);
+  const claims = idTokenClaimsSchema.safeParse(decodeJwt(secret.idToken));
+  const email = claims.success ? claims.data.email : undefined;
+  const plan =
+    currentPlan ??
+    (claims.success ? claims.data["https://api.openai.com/auth"]?.chatgpt_plan_type : undefined);
+  return [email ?? "Codex", plan ? `(${plan})` : ""].filter(Boolean).join(" ");
 }
 
 function accountIdFromIdToken(idToken: string): string | null {

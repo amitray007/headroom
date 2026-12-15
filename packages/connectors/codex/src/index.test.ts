@@ -169,6 +169,16 @@ describe("cli_login flow", () => {
   });
 });
 
+/** The label a collection returns when the usage route answers with this body. */
+async function collectLabel(usage: unknown) {
+  const http = fakeFetch({
+    [usageUrl]: () => json(usage),
+    [resetCreditsUrl]: () => json({ detail: "not found" }, 404),
+  });
+  const connector = createCodexConnector({ runner: new FakeRunner(), fetch: http.fetch });
+  return (await connector.collect(credentialFromAuthFile(authFile()), identity)).label;
+}
+
 describe("identity and collection", () => {
   const credential = credentialFromAuthFile(authFile());
   /** A credential for one member of the synthetic Team workspace. */
@@ -355,6 +365,12 @@ describe("identity and collection", () => {
     const keys = result.metrics.map((m) => m.providerMetricKey);
     expect(keys).toEqual(["rate_limit.primary_window"]);
     expect(result.metrics[0]).toMatchObject({ valueText: "12", availability: "available" });
+  });
+
+  test("collect re-reads the plan from the usage body, so a changed subscription reaches the label", async () => {
+    // The synthetic id token says "pro"; the usage body wins, and the token is the fallback.
+    expect(await collectLabel(usageNulls)).toBe("owner@example.com (go)");
+    expect(await collectLabel({ ...usageNulls, plan_type: null })).toBe("owner@example.com (pro)");
   });
 
   test("missing percentages are unknown, not zero; a failing reset-credits route is a capability failure", async () => {
