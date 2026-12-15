@@ -25,6 +25,7 @@ import {
   retryAfterMs,
   throwForStatus,
   timeoutFetch,
+  withPlan,
 } from "@headroom/core";
 
 import {
@@ -227,10 +228,15 @@ export function createGrokConnector(options: GrokConnectorOptions): Connector {
       ]);
     },
 
-    async collect(credential: StoredCredential): Promise<CollectResult> {
+    async collect(credential: StoredCredential, identity: Identity): Promise<CollectResult> {
       const secret = grokCredentialSchema.parse(credential.secret);
-      const response = await http(billingUrl, { headers: apiHeaders(secret.accessToken) });
+      const [response, plan] = await Promise.all([
+        http(billingUrl, { headers: apiHeaders(secret.accessToken) }),
+        planName(http, secret.accessToken),
+      ]);
       const observedAt = now();
+      // A failed plan read keeps the stored label.
+      const label = plan === null ? undefined : withPlan(identity.label, plan);
       if (response.status === 412) {
         // Team or business principals have no personal pool. An account shape, not a failure.
         return {
@@ -242,6 +248,7 @@ export function createGrokConnector(options: GrokConnectorOptions): Connector {
               "this login has no personal team, so no weekly pool is exposed",
             ),
           ],
+          ...(label && { label }),
         };
       }
       throwForStatus(response, "billing");
@@ -307,7 +314,7 @@ export function createGrokConnector(options: GrokConnectorOptions): Connector {
           interface: "private",
         });
       }
-      return { observedAt, metrics, failures: [] };
+      return { observedAt, metrics, failures: [], ...(label && { label }) };
     },
 
     async refresh(credential: StoredCredential): Promise<RefreshResult> {

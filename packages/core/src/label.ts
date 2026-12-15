@@ -27,15 +27,27 @@ export interface SplitLabel {
   readonly plan: string | null;
 }
 
-export function splitLabel(provider: Provider, label: string): SplitLabel {
+/** The label's text before its trailing "(...)" group, and the text inside that group. */
+function labelParts(label: string): { readonly head: string; readonly tail: string } {
   const trimmed = label.trim();
   // A trailing "(...)" with no parenthesis inside it holds the plan. Found by index, not by a regex, so a long run of
   // spaces cannot make the match slow.
   const open = trimmed.endsWith(")") ? trimmed.lastIndexOf("(") : -1;
   const inner = open >= 0 ? trimmed.slice(open + 1, -1) : null;
   const hasPlan = inner !== null && !inner.includes(")");
-  const head = (hasPlan ? trimmed.slice(0, open) : trimmed).trim();
-  const tail = (hasPlan ? inner : "").trim();
+  return {
+    head: (hasPlan ? trimmed.slice(0, open) : trimmed).trim(),
+    tail: (hasPlan ? inner : "").trim(),
+  };
+}
+
+/** The stored label with its plan replaced, so a refresh that reads only the plan keeps the stored email. */
+export function withPlan(label: string, plan: string): string {
+  return `${labelParts(label).head} (${plan})`;
+}
+
+export function splitLabel(provider: Provider, label: string): SplitLabel {
+  const { head, tail } = labelParts(label);
   const identity = head === "" || head === fallbackLabels[provider] ? null : head;
   // "Antigravity Starter Quota" repeats the product name; the plan is "Starter Quota".
   const product = fallbackLabels[provider];
