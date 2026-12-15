@@ -289,6 +289,24 @@ describe("Grok connector", () => {
     });
   });
 
+  test("collect re-reads the plan from settings and keeps the stored email; a failed read keeps the label", async () => {
+    const stored = { ...identity, label: "owner@example.com (SuperGrok)" };
+    const labelWith = async (settings: () => Response) => {
+      const connector = createGrokConnector({
+        runner: new FakeRunner(),
+        fetch: fakeFetch({
+          [billingUrl]: () => json(billingZero),
+          [settingsUrl]: settings,
+        }).fetch,
+      });
+      return (await connector.collect(credentialFromAuthFile(authFile), stored)).label;
+    };
+    expect(await labelWith(() => json({ subscription_tier_display: "SuperGrok Heavy" }))).toBe(
+      "owner@example.com (SuperGrok Heavy)",
+    );
+    expect(await labelWith(() => new Response("", { status: 500 }))).toBeUndefined();
+  });
+
   test("412 is an account shape: partial with a capability failure; 401 is definitive", async () => {
     const team = createGrokConnector({
       runner: new FakeRunner(),

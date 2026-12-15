@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { splitLabel } from "./label.ts";
+import { splitLabel, withPlan } from "./label.ts";
 
 test("splits an identity and a plan", () => {
   expect(splitLabel("codex", "alex@example.com (pro)")).toEqual({
@@ -68,4 +68,12 @@ test("stays fast on a long run of spaces", () => {
   splitLabel("codex", `a${" ".repeat(50_000)}(`);
   splitLabel("codex", `a${" ".repeat(50_000)}x)`);
   expect(performance.now() - started).toBeLessThan(50);
+});
+
+test("withPlan swaps or adds the plan and keeps the identity", () => {
+  expect(withPlan("alex@example.com (SuperGrok)", "SuperGrok Heavy")).toBe(
+    "alex@example.com (SuperGrok Heavy)",
+  );
+  expect(withPlan("alex@example.com", "Pro")).toBe("alex@example.com (Pro)");
+  expect(withPlan("Antigravity (free)", "Google AI Pro")).toBe("Antigravity (Google AI Pro)");
 });

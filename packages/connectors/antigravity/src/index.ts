@@ -21,6 +21,7 @@ import {
   parseDate,
   retryAfterMs,
   timeoutFetch,
+  withPlan,
 } from "@headroom/core";
 
 import {
@@ -283,9 +284,9 @@ export function createAntigravityConnector(options: AntigravityConnectorOptions 
       return Promise.resolve(capabilities);
     },
 
-    async collect(credential: StoredCredential): Promise<CollectResult> {
+    async collect(credential: StoredCredential, identity: Identity): Promise<CollectResult> {
       const secret = antigravityCredentialSchema.parse(credential.secret);
-      const { project } = await loadCodeAssist(secret.accessToken);
+      const { project, plan } = await loadCodeAssist(secret.accessToken);
       if (project === null)
         throw new ConnectorError("permission_denied", "loadCodeAssist returned no project");
       const summary = quotaSummarySchema.safeParse(
@@ -327,7 +328,8 @@ export function createAntigravityConnector(options: AntigravityConnectorOptions 
       }
       // Buckets the tier does not report are not missing data: the free tier of 2026-10-01 carried
       // only the weekly buckets. Known ids only supply scope and label.
-      return { observedAt, metrics, failures };
+      const label = plan === null ? undefined : withPlan(identity.label, plan);
+      return { observedAt, metrics, failures, ...(label && { label }) };
     },
 
     async refresh(credential: StoredCredential): Promise<RefreshResult> {

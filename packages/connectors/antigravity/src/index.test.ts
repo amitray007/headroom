@@ -160,6 +160,28 @@ describe("Antigravity connector", () => {
     expect(http.calls[1]?.init?.body).toBe(JSON.stringify({ project: "proj" }));
   });
 
+  test("collect re-reads the plan from loadCodeAssist and keeps the stored email", async () => {
+    const connector = createAntigravityConnector({
+      fetch: fakeFetch({
+        [`${daily}${loadCodeAssistPath}`]: () =>
+          json({ cloudaicompanionProject: "proj", paidTier: { name: "pro-tier" } }),
+        [`${daily}${quotaSummaryPath}`]: () => json(quotaFixture),
+      }).fetch,
+    });
+    const stored = { ...identity, label: "owner@example.com (free-tier)" };
+    expect((await connector.collect(credential, stored)).label).toBe(
+      "owner@example.com (pro-tier)",
+    );
+    // No tier name: the stored label stays.
+    const noTier = createAntigravityConnector({
+      fetch: fakeFetch({
+        [`${daily}${loadCodeAssistPath}`]: () => json({ cloudaicompanionProject: "proj" }),
+        [`${daily}${quotaSummaryPath}`]: () => json(quotaFixture),
+      }).fetch,
+    });
+    expect((await noTier.collect(credential, stored)).label).toBeUndefined();
+  });
+
   test("collect falls back to fetchAvailableModels when gemini-5h is missing from quotaSummary (picks worst model)", async () => {
     const http = fakeFetch({
       [`${daily}${loadCodeAssistPath}`]: () => json({ cloudaicompanionProject: "proj" }),
