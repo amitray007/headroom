@@ -1,0 +1,79 @@
+name: CodeQL
+# Replaces GitHub's default setup, which scanned every language on every pull request. Each
+# language now runs only when its files change; the weekly run scans everything.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      languages: ${{ steps.scope.outputs.languages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          all='actions javascript-typescript python ruby swift'
+          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] \
+            || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            languages=$all
+          else
+            languages=''
+            while IFS= read -r file; do
+              case "$file" in
+                .github/workflows/codeql.yml) languages=$all ;;
+                .github/*) languages="$languages actions" ;;
+                apps/macos/*) languages="$languages swift" ;;
+                *.ts | *.tsx | *.js | *.mjs | *.cjs | *.html | package.json | bun.lock) languages="$languages javascript-typescript" ;;
+                *.py) languages="$languages python" ;;
+                *.rb) languages="$languages ruby" ;;
+              esac
+            done < <(git diff --name-only "$BASE...$HEAD")
+          fi
+          json=$(tr ' ' '\n' <<<"$languages" | sort -u | jq -R . | jq -sc 'map(select(. != ""))')
+          echo "languages=$json" | tee -a "$GITHUB_OUTPUT"
+
+  analyze:
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
+    name: Analyze (${{ matrix.language }})
+    # Swift needs Xcode, as in macos.yml; the rest need no build.
+    runs-on: ${{ matrix.language == 'swift' && 'macos-26' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ matrix.language == 'swift' && 60 || 15 }}
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.language == 'swift'
+        run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'swift' && 'autobuild' || 'none' }}
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
