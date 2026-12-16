@@ -9,6 +9,42 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Picks the jobs a pull request needs from the paths it touches. A skipped job still passes the
+  # required check. A push to main runs everything.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.scope.outputs.check }}
+      site: ${{ steps.scope.outputs.site }}
+      packaging: ${{ steps.scope.outputs.packaging }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            printf 'check=true\nsite=true\npackaging=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          check=false site=false packaging=false
+          while IFS= read -r file; do
+            case "$file" in
+              # `mise run check` reads the Mac contract, fixtures and Markdown.
+              apps/macos/Contract/* | apps/macos/*/Fixtures/* | *.md) check=true ;;
+              apps/macos/*) ;;
+              docs/*) check=true ;;
+              apps/web/*) check=true site=true ;;
+              *) check=true site=true packaging=true ;;
+            esac
+          done < <(git diff --name-only "$BASE...$HEAD")
+          printf 'check=%s\nsite=%s\npackaging=%s\n' "$check" "$site" "$packaging" | tee -a "$GITHUB_OUTPUT"
+
   commits:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -24,6 +60,8 @@ jobs:
         run: scripts/check_commits.sh "$BEFORE" "$AFTER"
 
   check:
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -51,7 +89,8 @@ jobs:
 
   # The macOS binary is built and ad-hoc signed on its own runner, as in binaries.yml.
   binary-macos:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.packaging == 'true'
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -76,6 +115,8 @@ jobs:
 
   # The landing page skeleton is read from the demo, so a dashboard change can break the site build.
   site:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -93,7 +134,8 @@ jobs:
 
   # On main, image.yml builds, tests and publishes the image instead.
   image:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

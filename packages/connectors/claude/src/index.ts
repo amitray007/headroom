@@ -139,7 +139,8 @@ export function createClaudeConnector(options: ClaudeConnectorOptions): Connecto
           nextStep: {
             kind: "paste_file",
             expectedFileName: ".credentials.json",
-            hint: "From $CLAUDE_CONFIG_DIR (default ~/.claude) after `claude auth login`. Headroom encrypts it and never writes it back.",
+            // macOS keeps the sign-in in the Keychain; the item also holds other tools' MCP tokens, so jq keeps only Claude's.
+            hint: "On a Mac, run `security find-generic-password -s \"Claude Code-credentials\" -w | jq -c '{claudeAiOauth}' | pbcopy` and paste. Elsewhere, paste ~/.claude/.credentials.json.",
           },
           privateState: { attemptId: begin.attemptId },
         };
