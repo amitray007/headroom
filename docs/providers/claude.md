@@ -77,6 +77,8 @@ No official passive route exists. The status-line document says `rate_limits` ap
 
 The user pastes an existing `.credentials.json` through the next step `paste_file` (`awaiting_input`). Headroom checks the shape, encrypts the file and never writes the plaintext back. A wrong-shape file ends the attempt as `failed`. The auth method is `import`. Continue at step 6.
 
+On macOS there is no file to paste: Claude Code keeps the sign-in in the login keychain under the service `Claude Code-credentials` (validated 2026-12-16). The item holds the same `claudeAiOauth` object plus tokens for other MCP servers, about 22 KB in all, so the hint pipes it through `jq -c '{claudeAiOauth}'` (shipped with macOS 15 and later) into the clipboard. That Headroom's refresh of an imported token leaves the laptop's Claude Code signed in is unvalidated.
+
 ### Direct client fallback
 
 If the CLI route fails validation, use the direct PKCE client from CLIProxyAPI [S6]. Create an attempt with a PKCE verifier and state kept server-side. Return the next step `paste_redirect` with the authorization URL (`awaiting_input`). The browser lands on the client's registered localhost callback (port 54545), which a remote server cannot receive, so the user pastes the redirected URL or the displayed code. Verify state, exchange the code with the stored verifier, move to `validating` and continue at step 6. The auth method is `paste_redirect`. This route embeds the Claude Code public OAuth client.
