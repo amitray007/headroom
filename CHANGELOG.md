@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.21](https://github.com/amitray007/headroom/compare/v0.1.20...v0.1.21) (2026-12-16)
+
+
+### Bug Fixes
+
+* **claude:** show Mac users how to copy the sign-in for import ([0a68d6a](https://github.com/amitray007/headroom/commit/0a68d6a451c5b1bf2f5aba01a6e43e8fbfaf6ec8))
+* **claude:** show Mac users how to copy the sign-in for import ([f9f0910](https://github.com/amitray007/headroom/commit/f9f0910fd337fbcfea476d85cbccb5dfb1b59f2e))
+* **codex:** re-read the plan on every refresh ([ce449c1](https://github.com/amitray007/headroom/commit/ce449c18ac6bf2152ce5cf4f2778cda6ce63940c))
+* **connectors:** re-read the Grok and Antigravity plan on every refresh ([03597af](https://github.com/amitray007/headroom/commit/03597af92f8b43081242d3ffb8106797eacc4bd2))
+* **connectors:** show a changed plan on the next refresh for Codex, Grok and Antigravity ([95b30f7](https://github.com/amitray007/headroom/commit/95b30f7f395cf4f825f60e44061629662cd68dc4))
+
 ## [0.1.20](https://github.com/amitray007/headroom/compare/v0.1.19...v0.1.20) (2026-12-11)
 
 
