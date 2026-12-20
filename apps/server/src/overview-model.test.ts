@@ -72,6 +72,7 @@ function legacyOverview(source: AppContext, now: number) {
             failureStreak: source.snapshots.failureStreak(connection.id),
           }
         : null,
+      slowedIntervalMs: source.refreshCalibration.slowedIntervalMs(connection.id),
       snapshot: latest
         ? {
             observedAt: latest.snapshot.observedAt.getTime(),

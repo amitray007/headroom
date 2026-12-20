@@ -933,6 +933,8 @@ interface Account {
   readonly parts: (draw: Draw) => Parts;
   readonly state?: ConnectionState;
   readonly reconnectReason?: ReconnectReason;
+  /** Set when the demo shows an account that slow-downs moved to a longer refresh interval. */
+  readonly slowedIntervalMs?: number;
   readonly supported?: OverviewConnection["actions"]["supported"];
 }
 
@@ -978,6 +980,7 @@ const accounts: readonly Account[] = [
     identity: (owner) => owner.other,
     authMethod: "cli_login",
     interface: "private",
+    slowedIntervalMs: 30 * minute,
     parts: (draw) => claudeParts(draw, "pro"),
   },
   {
@@ -1148,6 +1151,7 @@ function connectionOf(
           error: null,
           failureStreak: 0,
         },
+    slowedIntervalMs: account.slowedIntervalMs ?? null,
     snapshot: { observedAt, metrics: parts.metrics, resetCredits: parts.resetCredits ?? [] },
     // Mirrors what the provider supports. Switched off, as it is until the owner allows account actions.
     actions: { enabled: false, supported: account.supported ?? [] },

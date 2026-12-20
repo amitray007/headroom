@@ -117,7 +117,7 @@ const scheduler = new Scheduler({
   afterCollect: (connectionId, now) => ctx.autoReset.evaluate(connectionId, now),
   urgent: (connectionId, now) => ctx.autoReset.wantsReading(connectionId, now),
   watch: (connectionId, now) => ctx.autoReset.beforeExpiry(connectionId, now),
-  intervalMs: () => ctx.settings.get().refreshIntervalMinutes * 60_000,
+  calibration: ctx.refreshCalibration,
   retentionDays: () => ctx.settings.get().historyRetentionDays,
   afterTick: (now) => ctx.dispatcher.dispatch(now).then(() => undefined),
   log: ctx.log,

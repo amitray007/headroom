@@ -52,6 +52,7 @@ import {
   TelemetryService,
   type TelemetryOptions,
 } from "./telemetry.ts";
+import { RefreshCalibration } from "./refresh-calibration.ts";
 import { activityFacts } from "./telemetry-facts.ts";
 import { detectInstall } from "./update.ts";
 import { version } from "./version.ts";
@@ -70,6 +71,8 @@ export interface AppContext {
   readonly connections: ConnectionStore;
   readonly snapshots: SnapshotStore;
   readonly settings: SettingsStore;
+  /** Each account's refresh interval, calibrated from its slow-downs (ADR 0008). */
+  readonly refreshCalibration: RefreshCalibration;
   /** Which notices the owner has read, shared by the dashboard and the apps. */
   readonly noticeReads: NoticeReadStore;
   /** Device pairings for the Mac app; in memory only (D48). */
@@ -262,6 +265,11 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     connections,
     snapshots,
     settings,
+    refreshCalibration: new RefreshCalibration({
+      snapshots,
+      floorMs: () => settings.get().refreshIntervalMinutes * 60_000,
+      now,
+    }),
     noticeReads,
     pairings: new PairingService(now),
     order,

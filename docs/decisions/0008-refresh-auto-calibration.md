@@ -32,5 +32,5 @@ Both the owner's interval and the history are read on every computation, so the 
 - Lowering "Refresh Every" lowers the floor only. An account with recent slow-downs keeps its longer interval until its history allows a shorter one.
 - The provider's limit can be shared with the owner's own tools on the same account, for example Claude Code. Those requests can cause a slow-down that Headroom did not cause. Calibration still backs off, because the shared limit is what counts.
 - A `partial` run counts as a success, even when the part that failed was slowed down. A partial run does not store why its parts failed, so calibration cannot see it. Storing that is a separate change.
-- The dashboard and the app feed still report the owner's interval as `refreshIntervalMs`. Showing each account's calibrated interval is a separate change.
+- The overview reports `slowedIntervalMs` per account when calibration raised it above the owner's interval, and the dashboard card shows it as a quiet "Every 30 min" pill whose tooltip names the provider. The app feed still reports only the owner's interval.
 - A history shorter than the lookback (for example, `historyRetentionDays` pruning) only shortens what calibration remembers. The 30-day minimum retention is longer than the lookback.

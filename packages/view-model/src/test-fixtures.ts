@@ -58,6 +58,7 @@ export function connection(
     name: null,
     identity: "owner@example.com",
     plan: null,
+    slowedIntervalMs: null,
     createdAt: 1_000,
     lastSuccessAt: 5_000,
     stale: false,

@@ -557,7 +557,7 @@ time.when {
 .facts > .lead .hold.sm {
   min-width: 0;
 }
-/* "Auto-reset on": a quiet pill beside the banked resets; its words are in the tooltip and for screen readers. */
+/* "Auto-reset on" and "Every 30 min": quiet pills beside the banked resets; their words are in the tooltip and for screen readers. */
 .auto-chip {
   flex: none;
   display: inline-flex;

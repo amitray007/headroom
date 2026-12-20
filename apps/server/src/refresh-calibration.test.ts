@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { SyncRunOutcome } from "@headroom/core";
 
-import { calibratedIntervalMs, type RunSample } from "./refresh-calibration.ts";
+import { calibratedIntervalMs, RefreshCalibration, type RunSample } from "./refresh-calibration.ts";
 
 const min = 60_000;
 const floor = 15 * min;
@@ -84,5 +84,22 @@ describe("calibratedIntervalMs", () => {
     ];
     expect(calibratedIntervalMs(runs(...others), floor)).toBe(30 * min);
     expect(calibratedIntervalMs(runs(...others, [30, "partial"]), floor)).toBe(25.5 * min);
+  });
+});
+
+describe("RefreshCalibration.slowedIntervalMs", () => {
+  test("is null on the owner's interval and the longer interval after a slow-down", () => {
+    const history: { startedAt: Date; outcome: SyncRunOutcome | null }[] = [];
+    const calibration = new RefreshCalibration({
+      snapshots: {
+        latestRun: () => null,
+        runsSince: () => history,
+      },
+      floorMs: () => floor,
+      now: () => new Date(0),
+    });
+    expect(calibration.slowedIntervalMs("a")).toBeNull();
+    history.push({ startedAt: new Date(0), outcome: "rate_limited" });
+    expect(calibration.slowedIntervalMs("b")).toBe(30 * min);
   });
 });

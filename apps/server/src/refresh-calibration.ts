@@ -1,4 +1,4 @@
-import type { SyncRunOutcome } from "@headroom/core";
+import type { SnapshotStore, SyncRunOutcome } from "@headroom/core";
 
 /** One collection attempt, as calibration reads it. */
 export interface RunSample {
@@ -9,7 +9,9 @@ export interface RunSample {
 const minuteMs = 60_000;
 
 /** Runs older than this are forgotten, so an account tries faster refreshes again after a week. */
-export const calibrationLookbackMs = 7 * 24 * 60 * minuteMs;
+const lookbackMs = 7 * 24 * 60 * minuteMs;
+/** How long a computed interval is kept when nothing else changed, so a slow-down leaving the lookback counts. */
+const recalibrateEveryMs = 60 * minuteMs;
 
 /** The tuning of ADR 0008. */
 const calibration = {
@@ -57,4 +59,47 @@ export function calibratedIntervalMs(runs: readonly RunSample[], floorMs: number
     }
   }
   return Math.round(interval);
+}
+
+/**
+ * Each connection's calibrated interval, for the scheduler and the overview alike. A result is
+ * kept until the connection's newest run or the owner's interval changes, and at most an hour.
+ */
+export class RefreshCalibration {
+  private readonly cache = new Map<string, { key: string; ms: number }>();
+
+  constructor(
+    private readonly deps: {
+      readonly snapshots: Pick<SnapshotStore, "latestRun" | "runsSince">;
+      /** The owner's interval, read on every call so a settings change applies at once. */
+      readonly floorMs: () => number;
+      readonly now: () => Date;
+    },
+  ) {}
+
+  intervalMs(connectionId: string): number {
+    const floor = this.deps.floorMs();
+    const now = this.deps.now().getTime();
+    const latest = this.deps.snapshots.latestRun(connectionId);
+    const key = `${latest?.id}:${floor}:${Math.floor(now / recalibrateEveryMs)}`;
+    const cached = this.cache.get(connectionId);
+    if (cached?.key === key) return cached.ms;
+    const runs = this.deps.snapshots
+      .runsSince(connectionId, new Date(now - lookbackMs))
+      .map((run) => ({ startedAt: run.startedAt.getTime(), outcome: run.outcome }));
+    const ms = calibratedIntervalMs(runs, floor);
+    this.cache.set(connectionId, { key, ms });
+    return ms;
+  }
+
+  /** The interval when calibration set it above the owner's, else null. */
+  slowedIntervalMs(connectionId: string): number | null {
+    const ms = this.intervalMs(connectionId);
+    return ms > this.deps.floorMs() ? ms : null;
+  }
+
+  /** Drop the results of connections that no longer exist. */
+  forgetExcept(connectionIds: ReadonlySet<string>): void {
+    for (const id of this.cache.keys()) if (!connectionIds.has(id)) this.cache.delete(id);
+  }
 }

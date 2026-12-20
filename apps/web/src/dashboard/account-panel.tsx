@@ -15,6 +15,7 @@ import { isDemoSite } from "../lib/site.ts";
 import { useNow } from "../lib/now.ts";
 import { autoResetSummary } from "@headroom/view-model/automation";
 import { presentPanel } from "@headroom/view-model/present";
+import { durationText } from "@headroom/view-model/time";
 import { usePanelDisplay, useSettings } from "../lib/settings.tsx";
 import { When } from "../lib/when.tsx";
 import { ActionButton } from "../ui/action-button.tsx";
@@ -167,8 +168,14 @@ export function AccountPanel(props: {
 
   const autoRule = connection.automation.autoReset;
   const autoOn = autoRule !== null && autoRule.enabled;
+  const slowed = connection.slowedIntervalMs;
   const showFacts =
-    model.facts.length > 0 || hold !== null || banked !== null || autoOn || !waiting;
+    model.facts.length > 0 ||
+    hold !== null ||
+    banked !== null ||
+    autoOn ||
+    slowed !== null ||
+    !waiting;
   return (
     <div className={cx("collapse", props.closed && "closed")}>
       <section
@@ -200,7 +207,7 @@ export function AccountPanel(props: {
         )}
         {showFacts ? (
           <div className="facts">
-            {hold === null && banked === null && !autoOn ? null : (
+            {hold === null && banked === null && !autoOn && slowed === null ? null : (
               <span className="lead">
                 {hold === null ? null : (
                   <HoldButton
@@ -234,6 +241,9 @@ export function AccountPanel(props: {
                     <span className="sr">{autoResetSummary(autoRule)}</span>
                   </span>
                 )}
+                {slowed === null ? null : (
+                  <SlowedChip provider={connection.provider} intervalMs={slowed} />
+                )}
               </span>
             )}
             {model.facts.map((fact) => (
@@ -254,5 +264,22 @@ export function AccountPanel(props: {
         ) : null}
       </section>
     </div>
+  );
+}
+
+/** The account's longer refresh interval after slow-downs; the reason is in the tooltip and for screen readers. */
+function SlowedChip(props: {
+  readonly provider: OverviewConnection["provider"];
+  readonly intervalMs: number;
+}) {
+  const every = durationText(props.intervalMs);
+  const reason = `${providerName(props.provider)} slowed Headroom down, so this account refreshes every ${every}.`;
+  return (
+    <span className="auto-chip" title={reason}>
+      <Pill tone="quiet" icon={<ClockIcon />}>
+        {`Every ${every}`}
+      </Pill>
+      <span className="sr">{reason}</span>
+    </span>
   );
 }

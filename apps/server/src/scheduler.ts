@@ -6,7 +6,7 @@ import type {
   SnapshotStore,
 } from "@headroom/core";
 
-import { calibratedIntervalMs, calibrationLookbackMs } from "./refresh-calibration.ts";
+import type { RefreshCalibration } from "./refresh-calibration.ts";
 
 /**
  * Periodic tick: expire overdue attempts, then collect every connection that is due and run the
@@ -39,11 +39,8 @@ export interface SchedulerOptions {
    * about to expire. A Retry-After or a run in progress still holds it back.
    */
   readonly urgent?: (connectionId: string, now: number) => boolean;
-  /**
-   * The owner's interval: the shortest a connection's calibrated interval can be (ADR 0008). A
-   * getter lets a settings change apply at the next tick without a restart.
-   */
-  readonly intervalMs: number | (() => number);
+  /** Each connection's interval, calibrated from its slow-downs (ADR 0008). */
+  readonly calibration: Pick<RefreshCalibration, "intervalMs" | "forgetExcept">;
   readonly tickMs?: number;
   /** Runs after each tick that did its work, for example to deliver notifications. Its failure never stops the scheduler. */
   readonly afterTick?: (now: number) => Promise<void> | void;
@@ -58,9 +55,6 @@ export interface SchedulerOptions {
 /** How often old history is pruned. The first prune runs on the first tick after startup. */
 export const pruneEveryMs = 6 * 60 * 60_000;
 
-/** How long a calibrated interval is kept when nothing else changed, so a slow-down leaving the lookback counts. */
-const recalibrateEveryMs = 60 * 60_000;
-
 const dayMs = 86_400_000;
 
 export class Scheduler {
@@ -69,8 +63,6 @@ export class Scheduler {
   private stopped = false;
   private current: Promise<string[]> | null = null;
   private lastPruneAt: number | null = null;
-  /** Calibrated interval per connection, with the inputs it was computed from. */
-  private readonly calibrated = new Map<string, { key: string; ms: number }>();
   private readonly now: () => Date;
 
   constructor(private readonly deps: SchedulerOptions) {
@@ -137,7 +129,7 @@ export class Scheduler {
         }
       }
       const connections = this.deps.connections.list();
-      this.forgetCalibrationsExcept(new Set(connections.map((connection) => connection.id)));
+      this.deps.calibration.forgetExcept(new Set(connections.map((connection) => connection.id)));
       for (const connection of connections) {
         if (this.stopped) break;
         // One connection failing (deleted mid-tick, a decrypt error) must not skip the others.
@@ -223,33 +215,9 @@ export class Scheduler {
     // An open run is in progress, unless it is older than a lease lasts: its owner is gone.
     if (!run.finishedAt) return now - run.startedAt.getTime() >= this.deps.collection.leaseTtlMs;
     if (run.retryAfter) return now >= run.retryAfter.getTime();
-    const interval = this.intervalFor(connectionId, run.id);
+    const interval = this.deps.calibration.intervalMs(connectionId);
     if (now - run.startedAt.getTime() >= interval + jitter(connectionId, interval)) return true;
     return this.deps.urgent?.(connectionId, now) === true;
-  }
-
-  /**
-   * The connection's calibrated interval, replayed from its recent runs when its newest run or
-   * the owner's interval changed, and at least every `recalibrateEveryMs`.
-   */
-  private intervalFor(connectionId: string, latestRunId: string): number {
-    const { intervalMs } = this.deps;
-    const floor = typeof intervalMs === "function" ? intervalMs() : intervalMs;
-    const now = this.now().getTime();
-    const key = `${latestRunId}:${floor}:${Math.floor(now / recalibrateEveryMs)}`;
-    const cached = this.calibrated.get(connectionId);
-    if (cached?.key === key) return cached.ms;
-    const since = new Date(now - calibrationLookbackMs);
-    const runs = this.deps.snapshots
-      .runsSince(connectionId, since)
-      .map((run) => ({ startedAt: run.startedAt.getTime(), outcome: run.outcome }));
-    const ms = calibratedIntervalMs(runs, floor);
-    this.calibrated.set(connectionId, { key, ms });
-    return ms;
-  }
-
-  private forgetCalibrationsExcept(connectionIds: ReadonlySet<string>): void {
-    for (const id of this.calibrated.keys()) if (!connectionIds.has(id)) this.calibrated.delete(id);
   }
 }
 

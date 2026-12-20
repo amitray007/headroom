@@ -121,6 +121,7 @@ The route keeps the last eight serialized bodies in process memory. The key is `
 - `name`: the owner-set display name, or null.
 - `identity` and `plan`: the stored label split by `splitLabel` in `packages/core/src/label.ts`. The identity is the text before a trailing ` (<plan>)`. It is null when empty or when it equals the generic fallback label of the provider (for example `Codex`). The plan is null when absent or when it only repeats the product name, as in the Copilot label `<login> (Copilot)`.
 - `latestRun`: `{ startedAt, finishedAt, outcome, error, failureStreak }` or null. `outcome` is null while a run is in flight. `failureStreak` counts the most recent finished runs, newest first, that failed in a row (0 to 5; a run in flight is ignored).
+- `slowedIntervalMs`: the account's refresh interval when slow-downs raised it above `refreshIntervalMs`, or null ([ADR 0008](../decisions/0008-refresh-auto-calibration.md)). The card shows it as a quiet "Every 30 min" pill.
 - `snapshot`: `{ observedAt, metrics, resetCredits }` or null. Metrics and reset credits have the same fields as in the detail route.
 - `actions`: `{ enabled, supported }`, where `enabled` is the effective gate.
 - `events`: the account's events from the last 7 days, newest first, at most 20. Each is `{ id, connectionId, occurredAt, metricKey, detail }` and `detail` is one of the `accountEventDetailSchema` shapes (`reset_granted`, `early_reset`, `top_up_detected`, `auto_reset`). They carry numbers and ids only. One query reads the events of every account.

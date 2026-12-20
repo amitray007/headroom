@@ -72,6 +72,8 @@ export const overviewConnectionSchema = z.object({
       failureStreak: z.number().int().nonnegative(),
     })
     .nullable(),
+  /** The account's refresh interval when slow-downs raised it above the owner's (ADR 0008), else null. */
+  slowedIntervalMs: z.number().nullable().default(null),
   snapshot: z
     .object({
       observedAt: z.number(),

@@ -16,7 +16,14 @@ import { metricJson, ms, resetCreditJson } from "./routes/serialize.ts";
 /** What the overview rows need from the context. A narrow pick lets bootstrap call it before the context exists. */
 export type OverviewSource = Pick<
   AppContext,
-  "config" | "sqlite" | "order" | "connections" | "actions" | "accountEvents" | "automation"
+  | "config"
+  | "sqlite"
+  | "order"
+  | "connections"
+  | "actions"
+  | "accountEvents"
+  | "automation"
+  | "refreshCalibration"
 >;
 
 /** How far back the overview carries account events. */
@@ -324,6 +331,7 @@ export function overviewConnections(source: OverviewSource, now: number) {
             failureStreak: failureStreak(connectionRuns),
           }
         : null,
+      slowedIntervalMs: source.refreshCalibration.slowedIntervalMs(connection.id),
       snapshot: snapshot
         ? {
             observedAt: snapshot.observedAt,

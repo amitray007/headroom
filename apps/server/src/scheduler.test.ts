@@ -34,7 +34,7 @@ function setup() {
     connect: ctx.connect,
     snapshots: ctx.snapshots,
     collection: ctx.collection,
-    intervalMs: 900_000,
+    calibration: ctx.refreshCalibration,
     now: () => new Date(now),
   });
   return { ctx, connector, connection, scheduler, advance: (ms: number) => (now += ms) };
@@ -52,7 +52,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       now: ctx.now,
       afterTick: (now) => {
         seen.push(now);
@@ -94,7 +94,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       now: ctx.now,
       afterCollect: (id) => {
         seen.push(id);
@@ -124,7 +124,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       now: ctx.now,
       watch: (id) => {
         seen.push(id);
@@ -152,7 +152,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       now: ctx.now,
       urgent: () => urgent,
     });
@@ -177,7 +177,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       now: ctx.now,
       urgent: () => true,
     });
@@ -210,7 +210,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       events,
       retentionDays: () => days,
       now: ctx.now,
@@ -244,7 +244,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       retentionDays: () => 90,
       now: ctx.now,
       log: (_level, message) => logs.push(message),
@@ -265,17 +265,8 @@ describe("Scheduler", () => {
     expect(connector.calls.filter((c) => c === "collect")).toHaveLength(2);
   });
 
-  test("the interval follows a getter, so a settings change applies at the next tick", async () => {
-    const { ctx, connector, connection, advance } = setup();
-    const scheduler = new Scheduler({
-      connections: ctx.connections,
-      attempts: ctx.attempts,
-      connect: ctx.connect,
-      snapshots: ctx.snapshots,
-      collection: ctx.collection,
-      intervalMs: () => ctx.settings.get().refreshIntervalMinutes * 60_000,
-      now: ctx.now,
-    });
+  test("a settings change applies at the next tick", async () => {
+    const { ctx, connector, connection, scheduler, advance } = setup();
     expect(await scheduler.tick()).toEqual([connection.id]);
     ctx.settings.put({ ...ctx.settings.get(), refreshIntervalMinutes: 30 });
     advance(20 * 60_000);
@@ -349,7 +340,7 @@ describe("Scheduler", () => {
       connect: ctx.connect,
       snapshots: ctx.snapshots,
       collection: ctx.collection,
-      intervalMs: 900_000,
+      calibration: ctx.refreshCalibration,
       now: ctx.now,
       afterTick: () => {
         afterTicks += 1;
@@ -404,21 +395,11 @@ describe("Scheduler", () => {
   });
 
   test("a new owner interval applies at once to a calibrated connection", () => {
-    const { ctx, connection, advance } = setup();
-    let floor = 15 * 60_000;
-    const scheduler = new Scheduler({
-      connections: ctx.connections,
-      attempts: ctx.attempts,
-      connect: ctx.connect,
-      snapshots: ctx.snapshots,
-      collection: ctx.collection,
-      intervalMs: () => floor,
-      now: ctx.now,
-    });
+    const { ctx, connection, scheduler, advance } = setup();
     ctx.snapshots.finishRun(ctx.snapshots.startRun(connection.id).id, "rate_limited");
     advance(35 * 60_000);
     expect(scheduler.isDue(connection.id)).toBe(true);
-    floor = 30 * 60_000;
+    ctx.settings.put({ ...ctx.settings.get(), refreshIntervalMinutes: 30 });
     // Doubled from the new 30 minutes: 60 minutes.
     expect(scheduler.isDue(connection.id)).toBe(false);
   });
