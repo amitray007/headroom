@@ -24,7 +24,7 @@ final class ShareWindowController {
     session.options = model.preferences.share.applying(privacy: model.preferences.privacy)
     if window == nil {
       let host = NSHostingController(rootView: ShareView(model: model, session: session))
-      let window = NSWindow(contentViewController: host)
+      let window = ShareNSWindow(contentViewController: host)
       window.title = "Share Snapshot"
       window.styleMask = [.titled, .closable]
       window.isReleasedWhenClosed = false
@@ -37,12 +37,19 @@ final class ShareWindowController {
   }
 }
 
+/// Esc closes the window, as it does for a sheet or an alert.
+private final class ShareNSWindow: NSWindow {
+  override func cancelOperation(_ sender: Any?) { close() }
+}
+
 /// The Share window: a live preview on the left, the choices on the right.
 struct ShareView: View {
   let model: AppModel
   let session: ShareSession
   @State private var toast: String?
   @State private var toastTask: Task<Void, Never>?
+  @State private var copied = false
+  @State private var copiedTask: Task<Void, Never>?
   @State private var anchor = ShareAnchor()
 
   private var view: DisplayPreferences.LimitsView { model.preferences.limitsView }
@@ -107,8 +114,8 @@ struct ShareView: View {
         copy(snapshot)
       } label: {
         HStack(spacing: 6) {
-          Text("Copy Image").font(HR.popoverFont(12.5, .medium))
-          Text("⌘C").opacity(0.55)
+          Text(copied ? "Copied" : "Copy Image").font(HR.popoverFont(12.5, .medium))
+          if !copied { Text("⌘C").opacity(0.55) }
         }
       }.buttonStyle(HRButtonStyle(selected: true)).keyboardShortcut("c", modifiers: .command)
         .accessibilityLabel("Copy image")
@@ -137,7 +144,18 @@ struct ShareView: View {
     board.setData(data, forType: .png)
     // Apps that read only TIFF still get the picture.
     if let tiff = NSImage(data: data)?.tiffRepresentation { board.setData(tiff, forType: .tiff) }
-    show("Copied")
+    showCopied()
+  }
+
+  /// The button says "Copied" for a moment, since the pasteboard shows nothing itself.
+  private func showCopied() {
+    copiedTask?.cancel()
+    copied = true
+    copiedTask = Task {
+      try? await Task.sleep(for: .seconds(1.5))
+      guard !Task.isCancelled else { return }
+      copied = false
+    }
   }
 
   private func save(_ snapshot: ShareSnapshot) {

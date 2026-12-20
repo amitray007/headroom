@@ -122,6 +122,18 @@ private func row(_ rows: [LedgerRow], _ id: String) throws -> LedgerRow {
   #expect(demo.notices.first?.occurredAt == original.notices.first.map { $0.occurredAt + shift })
 }
 
+@Test func demoFeedSpellsNoticeDatesFromTheMovedInstants() throws {
+  let url = try #require(
+    Bundle.module.url(forResource: "demo", withExtension: "json", subdirectory: "Fixtures"))
+  let demo = try DemoFeed.current(Data(contentsOf: url), now: Date(timeIntervalSince1970: 1_900_000_000))
+  let messages = demo.notices.map(\.message).joined(separator: "\n")
+  #expect(!messages.contains("Oct 31"))
+  #expect(!messages.contains("Nov 7"))
+  // The fixture's Oct 31 and Nov 7 (2026, UTC) moved by the same 1235.1 days as every instant.
+  #expect(messages.contains("expires Mar 19."))
+  #expect(messages.contains("expire Mar 26."))
+}
+
 // The app bundles these files and decodes them at run time, where a stale copy fails silently.
 @Test(arguments: ["demo", "popover"])
 func appBundledFeedsDecode(_ name: String) throws {

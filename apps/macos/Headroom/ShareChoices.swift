@@ -12,7 +12,6 @@ struct ShareChoices: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
-      group("ACCOUNTS") { ShareTree(rows: rows, session: session) }
       group("STYLE") { styles }
       group("LIMIT") {
         ShareSegments(
@@ -31,6 +30,7 @@ struct ShareChoices: View {
             selection: binding(\.theme))
         }
       }
+      group("ACCOUNTS") { ShareTree(rows: rows, session: session) }
       group("BACKDROP") { backdrops }
       group("PRIVACY") {
         VStack(alignment: .leading, spacing: 7) {

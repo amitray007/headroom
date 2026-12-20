@@ -70,6 +70,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
       _ = model.popoverPresented
       _ = model.shareRequest
       drawLabel()
+      // A popover takes the menu bar's appearance, not the app's, so it needs the choice too.
+      popover.appearance = model.appearance
       if model.popoverPresented {
         if popover.isShown { Task { await model.presentBannerNotice() } } else { show() }
         // The flag is an open request. Closing the popover does not change the unread dot.
