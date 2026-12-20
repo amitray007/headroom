@@ -210,7 +210,7 @@
         },
         {
           "key": "prepaid.expiring",
-          "label": "prepaid.expiring",
+          "label": "Expiring Credits",
           "kind": "balance",
           "value": 5,
           "unit": "USD",

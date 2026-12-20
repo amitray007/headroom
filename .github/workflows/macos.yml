@@ -101,7 +101,7 @@ jobs:
             -destination 'generic/platform=macOS' \
             ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO \
             MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGN_IDENTITY=- build
+            CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
       - name: Build the server for Apple silicon and Intel
         run: |
           mise run install
@@ -137,6 +137,13 @@ jobs:
           "$server" --version
           codesign -d --entitlements - --xml "$widget" > "$RUNNER_TEMP/widget-entitlements.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print com.apple.security.app-sandbox' "$RUNNER_TEMP/widget-entitlements.plist")" = true
+          # Debug signing adds get-task-allow, which lets any process attach and which notarization refuses.
+          for bundle in "$app" "$widget"; do
+            if codesign -d --entitlements - --xml "$bundle" 2>/dev/null | grep -q get-task-allow; then
+              echo "::error::$bundle carries com.apple.security.get-task-allow"
+              exit 1
+            fi
+          done
           mkdir -p "$RUNNER_TEMP/mac-release"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/mac-release/Headroom-$VERSION.zip"
           cd "$RUNNER_TEMP/mac-release"

@@ -61,7 +61,8 @@ describe("spendLabel", () => {
     expect(spendLabel("cursor", "on_demand.used")).toBe("On-Demand Spend");
     expect(spendLabel("grok", "on_demand.used")).toBe("On-Demand Use");
     expect(spendLabel("vercel_ai_gateway", "spend.30d")).toBe("30-Day Spend");
-    expect(spendLabel("codex", "something.else")).toBe("something.else");
+    expect(spendLabel("claude", "prepaid.expiring")).toBe("Expiring Credits");
+    expect(spendLabel("codex", "something.else")).toBe("Something Else");
   });
 });
 

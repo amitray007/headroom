@@ -46,8 +46,9 @@ struct AddServerSheet: View {
           close()
         }.buttonStyle(WebButtonStyle()).keyboardShortcut(.cancelAction)
         if session.active {
-          Button("Open it again") { session.openPage() }
-            .buttonStyle(WebButtonStyle(kind: .primary)).disabled(!session.waiting)
+          Button(session.openLabel) { session.openPage() }
+            .buttonStyle(WebButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+            .disabled(!session.waiting)
         } else {
           Button("Continue", action: begin)
             .buttonStyle(WebButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction)
@@ -91,7 +92,10 @@ struct AddServerSheet: View {
   }
 
   private func begin() {
-    guard let url = normalized else { return }
+    guard let url = normalized, url.host() != nil else {
+      session.fail(PairingSession.invalidAddress)
+      return
+    }
     session.begin(baseURL: url) { token in
       let source = try Source(name: url.host() ?? "Server", baseURL: url)
       try await model.saveSource(

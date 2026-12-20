@@ -156,7 +156,8 @@ private struct MenuMark<Content: View>: View {
       case .inverted:
         content().padding(.horizontal, 3.5).frame(height: 18)
           .blendMode(.destinationOut)
-          .background { RoundedRectangle(cornerRadius: 6).fill(.primary) }
+          // Opaque: .primary is 85% alpha, and a template image shows alpha as grey.
+          .background { RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textColor)) }
           .compositingGroup()
       case .stripe:
         HStack(spacing: 3) {

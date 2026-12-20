@@ -6,6 +6,7 @@ import type {
 } from "@headroom/core/contracts";
 
 import type { OverviewConnection } from "./overview.ts";
+import { titleCase } from "./present.ts";
 
 /**
  * What the Automations settings list: accounts that can use a banked reset, and the spend figures an owner can
@@ -38,7 +39,8 @@ export function spendLabel(provider: Provider, key: string): string {
   if (key === "extra_usage.used") return "Extra Usage";
   if (key === "on_demand.used") return provider === "grok" ? "On-Demand Use" : "On-Demand Spend";
   if (key === "spend.30d") return "30-Day Spend";
-  return key;
+  if (key === "prepaid.expiring") return "Expiring Credits";
+  return titleCase(key.replaceAll(".", " "));
 }
 
 /** One spend figure of one account, with the owner's budget on it when there is one. */

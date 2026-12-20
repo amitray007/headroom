@@ -135,15 +135,18 @@ final class AppModel {
     let shown = Set(popoverSources.map(\.id))
     return notices.filter { shown.contains($0.source.id) }
   }
+  /// The chosen appearance, or `nil` to follow macOS.
+  var appearance: NSAppearance? {
+    switch preferences.appearance {
+    case .system: nil
+    case .light: NSAppearance(named: .aqua)
+    case .dark: NSAppearance(named: .darkAqua)
+    }
+  }
   /// The app-wide appearance, not `preferredColorScheme`: SwiftUI leaves a window on the last
   /// forced scheme when the choice returns to System, while `nil` here follows macOS again.
   private func applyAppearance() {
-    NSApp.appearance =
-      switch preferences.appearance {
-      case .system: nil
-      case .light: NSAppearance(named: .aqua)
-      case .dark: NSAppearance(named: .darkAqua)
-      }
+    NSApp.appearance = appearance
   }
 
   func start() async {

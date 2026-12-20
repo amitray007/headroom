@@ -169,8 +169,9 @@ struct SetupView: View {
       useToken
     default:
       if flow.mode == .connect { useToken }
-      Button("Open it again") { flow.pairing.openPage() }
-        .buttonStyle(WebButtonStyle(kind: .primary)).disabled(!flow.pairing.waiting)
+      Button(flow.pairing.openLabel) { flow.pairing.openPage() }
+        .buttonStyle(WebButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+        .disabled(!flow.pairing.waiting)
     }
   }
 

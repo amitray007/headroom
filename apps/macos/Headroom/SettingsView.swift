@@ -203,11 +203,13 @@ struct SettingsView: View {
     guard !model.sources.isEmpty else { return "Add a source to set how often it refreshes." }
     let readOnly = model.sources.filter { model.refreshAccess[$0.id] == .readOnly }
       .map(\.source.name)
-    guard !readOnly.isEmpty else { return "How often your servers refresh." }
-    // Nothing here can change it until one source has a token that may.
+    // Nothing here can change it until one source has a token that may. A paired token reads only.
     guard !refreshWritable.isEmpty else {
-      return "Needs a source whose token can change Refresh Every."
+      if !readOnly.isEmpty { return "Read-only token. Use one that can change Refresh Every." }
+      return model.sources.contains { model.refreshAccess[$0.id] == nil }
+        ? "Checking this Mac's access." : "Could not check this Mac's access."
     }
+    guard !readOnly.isEmpty else { return "How often your servers refresh." }
     return "Skips \(ListFormatter.localizedString(byJoining: readOnly)): read-only token."
   }
 
@@ -966,7 +968,7 @@ private struct SidebarItem: View {
         .background(selected ? HR.muted : .clear, in: Capsule())
         .contentShape(Capsule())
     }
-    .buttonStyle(.plain).onHover { hovered = $0 }
+    .buttonStyle(.plain).focusEffectDisabled().onHover { hovered = $0 }
     .animation(.easeOut(duration: 0.16), value: hovered)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
@@ -1171,6 +1173,8 @@ private struct SettingsWindowChrome: NSViewRepresentable {
       observers = []
       guard let window else { return }
       window.titleVisibility = .hidden
+      // macOS 26 still draws a ghost of the title over the buttons while the string is set.
+      window.title = ""
       window.titlebarAppearsTransparent = true
       window.titlebarSeparatorStyle = .none
       window.styleMask.insert(.fullSizeContentView)

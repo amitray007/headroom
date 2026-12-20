@@ -149,6 +149,9 @@ final class PairingSession {
     if case .waiting = state { return true }
     return false
   }
+  static let invalidAddress = "Enter a valid server address."
+  /// The owner opened the approval page at least once.
+  private(set) var opened = false
   private var page: URL?
   private var task: Task<Void, Never>?
 
@@ -159,11 +162,12 @@ final class PairingSession {
     }
   }
 
-  /// Starts a pairing with the server and opens the approval page. `connect` receives the token
+  /// Starts a pairing with the server and shows its code. `connect` receives the token
   /// and saves the source; its error ends the pairing with a message.
   func begin(baseURL: URL, connect: @escaping @MainActor (String) async throws -> Void) {
     cancel()
     state = .starting
+    opened = false
     let name = Pairing.deviceName(macName: Host.current().localizedName ?? "Mac")
     task = Task { [weak self] in
       do {
@@ -186,7 +190,7 @@ final class PairingSession {
       } catch let error as SourceError {
         self?.state = .failed(
           error == .insecureURL
-            ? "Use HTTPS, or a local network HTTP address." : "Enter a valid server address.")
+            ? "Use HTTPS, or a local network HTTP address." : Self.invalidAddress)
       } catch {
         self?.state = .failed(error.localizedDescription)
       }
@@ -205,15 +209,20 @@ final class PairingSession {
   }
 
   func openPage() {
-    if let page { NSWorkspace.shared.open(page) }
+    guard let page else { return }
+    opened = true
+    NSWorkspace.shared.open(page)
   }
 
+  /// Shows the code and waits for the owner to open the page: a browser opened at once would
+  /// cover the window that shows the code.
   private func show(_ code: PairingCode, baseURL: URL) {
     guard state == .starting else { return }
     page = Pairing.approvalPage(baseURL: baseURL, code: code.code)
     state = .waiting(code: code.code)
-    openPage()
   }
+
+  var openLabel: String { opened ? "Open it again" : "Open in browser" }
 }
 
 // MARK: Setup
