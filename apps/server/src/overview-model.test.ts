@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { AppContext } from "./bootstrap.ts";
 import { overviewConnections } from "./overview-model.ts";
 import { metricJson, ms, resetCreditJson } from "./routes/serialize.ts";
+import { isScheduled } from "./scheduler.ts";
 import { testContext } from "./test-helpers.ts";
 
 /** Pace the slow way: one query per connection and metric through the same pure estimator. */
@@ -72,7 +73,9 @@ function legacyOverview(source: AppContext, now: number) {
             failureStreak: source.snapshots.failureStreak(connection.id),
           }
         : null,
-      slowedIntervalMs: source.refreshCalibration.slowedIntervalMs(connection.id),
+      slowedIntervalMs: isScheduled(connection.state)
+        ? source.refreshCalibration.slowedIntervalMs(connection.id)
+        : null,
       snapshot: latest
         ? {
             observedAt: latest.snapshot.observedAt.getTime(),

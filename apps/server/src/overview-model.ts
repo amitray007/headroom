@@ -12,6 +12,7 @@ import { type PaceReading, paceOf } from "@headroom/view-model/pace";
 
 import type { AppContext } from "./bootstrap.ts";
 import { metricJson, ms, resetCreditJson } from "./routes/serialize.ts";
+import { isScheduled } from "./scheduler.ts";
 
 /** What the overview rows need from the context. A narrow pick lets bootstrap call it before the context exists. */
 export type OverviewSource = Pick<
@@ -331,7 +332,9 @@ export function overviewConnections(source: OverviewSource, now: number) {
             failureStreak: failureStreak(connectionRuns),
           }
         : null,
-      slowedIntervalMs: source.refreshCalibration.slowedIntervalMs(connection.id),
+      slowedIntervalMs: isScheduled(connection.state)
+        ? source.refreshCalibration.slowedIntervalMs(connection.id)
+        : null,
       snapshot: snapshot
         ? {
             observedAt: snapshot.observedAt,

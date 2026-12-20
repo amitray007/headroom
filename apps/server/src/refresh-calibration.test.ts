@@ -88,18 +88,26 @@ describe("calibratedIntervalMs", () => {
 });
 
 describe("RefreshCalibration.slowedIntervalMs", () => {
-  test("is null on the owner's interval and the longer interval after a slow-down", () => {
-    const history: { startedAt: Date; outcome: SyncRunOutcome | null }[] = [];
+  test("follows the newest run once it finishes, and stays null on the owner's interval", () => {
+    const run = { id: "r1", startedAt: new Date(0), finishedAt: null as Date | null };
+    let outcome: SyncRunOutcome | null = null;
     const calibration = new RefreshCalibration({
       snapshots: {
-        latestRun: () => null,
-        runsSince: () => history,
+        latestRun: () => ({
+          ...run,
+          connectionId: "a",
+          outcome,
+          retryAfter: null,
+          sanitizedError: null,
+        }),
+        runsSince: () => [{ startedAt: run.startedAt, outcome }],
       },
       floorMs: () => floor,
       now: () => new Date(0),
     });
     expect(calibration.slowedIntervalMs("a")).toBeNull();
-    history.push({ startedAt: new Date(0), outcome: "rate_limited" });
-    expect(calibration.slowedIntervalMs("b")).toBe(30 * min);
+    run.finishedAt = new Date(1000);
+    outcome = "rate_limited";
+    expect(calibration.slowedIntervalMs("a")).toBe(30 * min);
   });
 });

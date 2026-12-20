@@ -1,5 +1,6 @@
 import type {
   AttemptStore,
+  ConnectionState,
   CollectionService,
   ConnectionStore,
   ConnectService,
@@ -134,7 +135,7 @@ export class Scheduler {
         if (this.stopped) break;
         // One connection failing (deleted mid-tick, a decrypt error) must not skip the others.
         try {
-          if (connection.state !== "ready" && connection.state !== "partial") continue;
+          if (!isScheduled(connection.state)) continue;
           if (this.isDue(connection.id)) {
             // Sequential on purpose: one provider request at a time keeps rate limits predictable.
             // eslint-disable-next-line no-await-in-loop -- collections must not run concurrently
@@ -219,6 +220,11 @@ export class Scheduler {
     if (now - run.startedAt.getTime() >= interval + jitter(connectionId, interval)) return true;
     return this.deps.urgent?.(connectionId, now) === true;
   }
+}
+
+/** Whether the scheduler refreshes a connection in this state. */
+export function isScheduled(state: ConnectionState): boolean {
+  return state === "ready" || state === "partial";
 }
 
 function errorClass(error: unknown): string {

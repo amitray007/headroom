@@ -81,7 +81,9 @@ export class RefreshCalibration {
     const floor = this.deps.floorMs();
     const now = this.deps.now().getTime();
     const latest = this.deps.snapshots.latestRun(connectionId);
-    const key = `${latest?.id}:${floor}:${Math.floor(now / recalibrateEveryMs)}`;
+    // A run keeps its id when it finishes, so its finish time is part of the key.
+    const runKey = `${latest?.id}:${latest?.finishedAt?.getTime()}`;
+    const key = `${runKey}:${floor}:${Math.floor(now / recalibrateEveryMs)}`;
     const cached = this.cache.get(connectionId);
     if (cached?.key === key) return cached.ms;
     const runs = this.deps.snapshots
@@ -92,10 +94,10 @@ export class RefreshCalibration {
     return ms;
   }
 
-  /** The interval when calibration set it above the owner's, else null. */
+  /** The interval when calibration set it at least a minute above the owner's, else null. */
   slowedIntervalMs(connectionId: string): number | null {
     const ms = this.intervalMs(connectionId);
-    return ms > this.deps.floorMs() ? ms : null;
+    return ms - this.deps.floorMs() >= minuteMs ? ms : null;
   }
 
   /** Drop the results of connections that no longer exist. */
