@@ -111,7 +111,7 @@ function amountText(value: number, singular: string): string {
   return `${formatNumber(value, decimals)} ${value === 1 ? singular : `${singular}s`}`;
 }
 
-function titleCase(text: string): string {
+export function titleCase(text: string): string {
   return text
     .split(/[\s_-]+/)
     .filter((word) => word !== "")
