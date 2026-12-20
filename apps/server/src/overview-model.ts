@@ -12,11 +12,19 @@ import { type PaceReading, paceOf } from "@headroom/view-model/pace";
 
 import type { AppContext } from "./bootstrap.ts";
 import { metricJson, ms, resetCreditJson } from "./routes/serialize.ts";
+import { isScheduled } from "./scheduler.ts";
 
 /** What the overview rows need from the context. A narrow pick lets bootstrap call it before the context exists. */
 export type OverviewSource = Pick<
   AppContext,
-  "config" | "sqlite" | "order" | "connections" | "actions" | "accountEvents" | "automation"
+  | "config"
+  | "sqlite"
+  | "order"
+  | "connections"
+  | "actions"
+  | "accountEvents"
+  | "automation"
+  | "refreshCalibration"
 >;
 
 /** How far back the overview carries account events. */
@@ -323,6 +331,9 @@ export function overviewConnections(source: OverviewSource, now: number) {
             error: run.sanitizedError,
             failureStreak: failureStreak(connectionRuns),
           }
+        : null,
+      slowedIntervalMs: isScheduled(connection.state)
+        ? source.refreshCalibration.slowedIntervalMs(connection.id)
         : null,
       snapshot: snapshot
         ? {

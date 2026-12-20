@@ -127,7 +127,7 @@ Provider-side invalidation is a validation item per dossier: for example `grok l
 
 ## Scheduling
 
-Use a per-connection lease for login, refresh, collection and actions. Bound every request with a timeout. Respect `Retry-After` and apply backoff with jitter. Never trigger a model request as a health check. An internal "Refresh now" control enqueues one run under the same lease and rate limit and is otherwise identical to a scheduled run.
+Use a per-connection lease for login, refresh, collection and actions. Bound every request with a timeout. Respect `Retry-After` and apply backoff with jitter; each connection's interval grows after a slow-down ([ADR 0008](../decisions/0008-refresh-auto-calibration.md)). Never trigger a model request as a health check. An internal "Refresh now" control enqueues one run under the same lease and rate limit and is otherwise identical to a scheduled run.
 
 Store attempt time, successful observation time and a sanitized error separately. A failed run never produces a fresh-looking copy of old values.
 

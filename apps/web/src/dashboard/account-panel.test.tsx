@@ -147,3 +147,25 @@ describe("refresh failed notice", () => {
     }
   });
 });
+
+const renderSlowed = (slowedIntervalMs: number | null) =>
+  renderToString(
+    <AccountPanel
+      connection={connection("claude", { slowedIntervalMs })}
+      closed={false}
+      onChanged={async () => undefined}
+      onDisconnected={() => undefined}
+    />,
+  );
+
+describe("AccountPanel refresh interval", () => {
+  test("shows the longer interval after slow-downs, with the reason for screen readers", () => {
+    const html = renderSlowed(30 * 60_000);
+    expect(html).toContain("Every 30 min");
+    expect(html).toContain("Claude slowed Headroom down, so this account refreshes every 30 min.");
+  });
+
+  test("shows nothing while the account refreshes on the owner's interval", () => {
+    expect(renderSlowed(null)).not.toContain("Every ");
+  });
+});

@@ -45,8 +45,13 @@ function span(ms: number): string | null {
   return `${days} days`;
 }
 
+/** "25 min", "1 h"; "Under 1 min" below a minute. */
+export function durationText(ms: number): string {
+  return span(ms) ?? "Under 1 min";
+}
+
 export function countdown(target: number, now: number): string {
-  return span(target - now) ?? "Under 1 min";
+  return durationText(target - now);
 }
 
 export function age(past: number, now: number): string {

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, ne, notInArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, ne, notInArray } from "drizzle-orm";
 
 import type { Capability, ClassifiedError, CollectResult } from "./connector.ts";
 import { type Db, schema } from "./db/index.ts";
@@ -79,6 +79,21 @@ export class SnapshotStore {
         .limit(1)
         .get() ?? null
     );
+  }
+
+  /** Start time and outcome of every run that started at or after `since`, oldest first. */
+  runsSince(
+    connectionId: string,
+    since: Date,
+  ): { startedAt: Date; outcome: SyncRunOutcome | null }[] {
+    return this.db
+      .select({ startedAt: schema.syncRuns.startedAt, outcome: schema.syncRuns.outcome })
+      .from(schema.syncRuns)
+      .where(
+        and(eq(schema.syncRuns.connectionId, connectionId), gte(schema.syncRuns.startedAt, since)),
+      )
+      .orderBy(schema.syncRuns.startedAt)
+      .all();
   }
 
   /**

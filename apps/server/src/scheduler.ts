@@ -1,16 +1,20 @@
 import type {
   AttemptStore,
+  ConnectionState,
   CollectionService,
   ConnectionStore,
   ConnectService,
   SnapshotStore,
 } from "@headroom/core";
 
+import type { RefreshCalibration } from "./refresh-calibration.ts";
+
 /**
  * Periodic tick: expire overdue attempts, then collect every connection that is due and run the
  * watch hook on every ready connection.
- * Due means no run yet, a Retry-After that has passed, an urgent need, or the interval plus a
- * per-connection jitter elapsed since the last run started. One connection at a time.
+ * Due means no run yet, a Retry-After that has passed, an urgent need, or the connection's
+ * calibrated interval plus a per-connection jitter elapsed since the last run started. One
+ * connection at a time.
  */
 export interface SchedulerOptions {
   readonly connections: ConnectionStore;
@@ -36,8 +40,8 @@ export interface SchedulerOptions {
    * about to expire. A Retry-After or a run in progress still holds it back.
    */
   readonly urgent?: (connectionId: string, now: number) => boolean;
-  /** A getter lets a settings change apply at the next tick without a restart. */
-  readonly intervalMs: number | (() => number);
+  /** Each connection's interval, calibrated from its slow-downs (ADR 0008). */
+  readonly calibration: Pick<RefreshCalibration, "intervalMs" | "forgetExcept">;
   readonly tickMs?: number;
   /** Runs after each tick that did its work, for example to deliver notifications. Its failure never stops the scheduler. */
   readonly afterTick?: (now: number) => Promise<void> | void;
@@ -125,11 +129,13 @@ export class Scheduler {
           this.fail("expire attempt", `expiring attempt ${id} failed: ${errorClass(error)}`, error);
         }
       }
-      for (const connection of this.deps.connections.list()) {
+      const connections = this.deps.connections.list();
+      this.deps.calibration.forgetExcept(new Set(connections.map((connection) => connection.id)));
+      for (const connection of connections) {
         if (this.stopped) break;
         // One connection failing (deleted mid-tick, a decrypt error) must not skip the others.
         try {
-          if (connection.state !== "ready" && connection.state !== "partial") continue;
+          if (!isScheduled(connection.state)) continue;
           if (this.isDue(connection.id)) {
             // Sequential on purpose: one provider request at a time keeps rate limits predictable.
             // eslint-disable-next-line no-await-in-loop -- collections must not run concurrently
@@ -210,11 +216,15 @@ export class Scheduler {
     // An open run is in progress, unless it is older than a lease lasts: its owner is gone.
     if (!run.finishedAt) return now - run.startedAt.getTime() >= this.deps.collection.leaseTtlMs;
     if (run.retryAfter) return now >= run.retryAfter.getTime();
-    const { intervalMs } = this.deps;
-    const interval = typeof intervalMs === "function" ? intervalMs() : intervalMs;
+    const interval = this.deps.calibration.intervalMs(connectionId);
     if (now - run.startedAt.getTime() >= interval + jitter(connectionId, interval)) return true;
     return this.deps.urgent?.(connectionId, now) === true;
   }
+}
+
+/** Whether the scheduler refreshes a connection in this state. */
+export function isScheduled(state: ConnectionState): boolean {
+  return state === "ready" || state === "partial";
 }
 
 function errorClass(error: unknown): string {
