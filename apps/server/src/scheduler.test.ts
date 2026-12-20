@@ -374,6 +374,55 @@ describe("Scheduler", () => {
     expect(await scheduler.tick()).toEqual([connection.id]);
   });
 
+  test("a slow-down without Retry-After doubles that connection's interval", () => {
+    const { ctx, connection, scheduler, advance } = setup();
+    ctx.snapshots.finishRun(ctx.snapshots.startRun(connection.id).id, "succeeded");
+    advance(15 * 60_000);
+    ctx.snapshots.finishRun(ctx.snapshots.startRun(connection.id).id, "rate_limited");
+    // The owner's 15 minutes plus the most jitter it can add have passed.
+    advance(17 * 60_000);
+    expect(scheduler.isDue(connection.id)).toBe(false);
+    // 30 minutes plus the most jitter it can add.
+    advance(16 * 60_000);
+    expect(scheduler.isDue(connection.id)).toBe(true);
+  });
+
+  test("Retry-After still wins over the calibrated interval", () => {
+    const { ctx, connection, scheduler, advance } = setup();
+    ctx.snapshots.finishRun(ctx.snapshots.startRun(connection.id).id, "succeeded");
+    advance(15 * 60_000);
+    ctx.snapshots.finishRun(ctx.snapshots.startRun(connection.id).id, "rate_limited", {
+      category: "rate_limited",
+      class: "transient",
+      message: "429",
+      retryAfterMs: 5 * 60_000,
+    });
+    advance(5 * 60_000 - 1);
+    expect(scheduler.isDue(connection.id)).toBe(false);
+    advance(1);
+    expect(scheduler.isDue(connection.id)).toBe(true);
+  });
+
+  test("a new owner interval applies at once to a calibrated connection", () => {
+    const { ctx, connection, advance } = setup();
+    let floor = 15 * 60_000;
+    const scheduler = new Scheduler({
+      connections: ctx.connections,
+      attempts: ctx.attempts,
+      connect: ctx.connect,
+      snapshots: ctx.snapshots,
+      collection: ctx.collection,
+      intervalMs: () => floor,
+      now: ctx.now,
+    });
+    ctx.snapshots.finishRun(ctx.snapshots.startRun(connection.id).id, "rate_limited");
+    advance(35 * 60_000);
+    expect(scheduler.isDue(connection.id)).toBe(true);
+    floor = 30 * 60_000;
+    // Doubled from the new 30 minutes: 60 minutes.
+    expect(scheduler.isDue(connection.id)).toBe(false);
+  });
+
   test("stop resolves only after the tick in flight has finished", async () => {
     const { connector, scheduler } = setup();
     const started = gate();
