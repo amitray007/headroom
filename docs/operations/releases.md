@@ -94,7 +94,7 @@ The cask's livecheck matches only `macos-v*` releases. It keeps the explicit `de
 
 To retry, open Actions > macOS > Run workflow on `main` and enter the version without `macos-v`. It must already have a release and tag. A draft retry replaces draft assets and verifies them before publication. A retry after publication leaves the assets unchanged and uses the published checksum for the cask, so a fresh build cannot change an existing release. Use this retry after a cask smoke test or commit failure. Only the owner runs publishing workflows.
 
-The clean-runner cask install proves the installed app starts. Widget availability, notification permission and the Keychain prompt across an update still require the owner's checks on an installed copy. Local builds do not establish that evidence.
+The clean-runner cask install proves the installed app starts. Widget availability and notification permission still require the owner's checks on an installed copy. Local builds do not establish that evidence.
 
 ### Mac rollback
 

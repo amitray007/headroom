@@ -53,7 +53,6 @@ func refusedSources(_ value: String) {
   try await vault.setToken(nil, for: a)
   #expect(try await vault.token(for: a) == nil)
   #expect(try await vault.token(for: b) == "synthetic-b")
-  #expect(KeychainTokenVault.service == "club.theblank.headroom.mac")
 }
 
 @Test func feedCacheRoundTripsETagAndNullableMetricsPerSource() async throws {

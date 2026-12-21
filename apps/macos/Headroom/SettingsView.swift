@@ -1061,7 +1061,7 @@ struct SourceEditor: View {
       }
       VStack(alignment: .leading, spacing: 4) {
         Text(
-          "Create a token in this source's dashboard, Settings, Devices. It stays in this Mac's Keychain. A new URL needs a new token."
+          "Create a token in this source's dashboard, Settings, Devices. It stays on this Mac. A new URL needs a new token."
         )
         .font(HR.popoverFont(12)).foregroundStyle(HR.textMuted).lineSpacing(1.5)
         .fixedSize(horizontal: false, vertical: true)

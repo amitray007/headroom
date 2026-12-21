@@ -11,7 +11,7 @@ Headroom for Mac is a menu bar app with desktop widgets and notifications. It re
  ┌──────────────────────────────┐               ┌───────────────────────────────────────┐
  │ scheduler → snapshots        │               │ Headroom.app (menu bar, not sandboxed)│
  │ view-model → feed + notices  │  HTTPS / LAN  │  Poller ─ sources in parallel         │
- │ GET /api/app/v1/feed  ◄──────┼── Bearer ─────┤  Keychain: one item, every token      │
+ │ GET /api/app/v1/feed  ◄──────┼── Bearer ─────┤  tokens.json (0600): every token      │
  │ API tokens (read scope)      │   token       │  Feed cache, notice store             │
  └──────────────────────────────┘               │  Popover · Settings · Banners         │
                                                 │        │ writes widget cache          │
@@ -25,7 +25,7 @@ Headroom for Mac is a menu bar app with desktop widgets and notifications. It re
 | --- | --- |
 | `apps/macos/Headroom` | App target with a 600 pt SwiftUI popover presented by `NSStatusItem` and `NSPopover`, a summary line, one ledger row per account with disclosures, inline notices, five Settings panes and notification banners |
 | `apps/macos/Widgets` | Sandboxed widget extension with static configurations; Settings, Widgets chooses accounts and limits. It draws the round 10 Ledger design: the popover's ten-cell meters per limit. Small offers Account and Overall, Medium shows three accounts, Large shows up to eight accounts, and Extra Large shows every limit in two columns. It reads its own cache only |
-| `apps/macos/HeadroomKit` | Swift 6.2 package: `HeadroomAPI` generates public types and a GET client; `HeadroomKit` owns sources, one Keychain token map, polling, feed and notice stores, formatting and widget-cache writing |
+| `apps/macos/HeadroomKit` | Swift 6.2 package: `HeadroomAPI` generates public types and a GET client; `HeadroomKit` owns sources, one token file, polling, feed and notice stores, formatting and widget-cache writing |
 | `apps/macos/Shared` | The app and widget views share Geist, provider marks, artwork and surface tokens |
 | `apps/macos/Contract/openapi.json` | Generated from Zod; never edited by hand |
 | `packages/view-model/src/app-feed.ts` | Feed schema (Zod) and the builder that turns the overview into the feed |
@@ -80,7 +80,7 @@ Rules carried from the dashboard: unknown is null, never 0; units stay separate;
 
 ### Sources
 
-A source is `{ id, name, baseURL }` in the app's settings, plus its token, kept with the other tokens in one Keychain item keyed by source id. "This Mac" is a source with `http://127.0.0.1:<port>`: the server listens on 4323 or the next free port up to 4342 (8080 for installs from before that), and the app finds it by asking each of those ports for `/healthz`, which answers 200 with `"status":"ok"` and needs no token. The source is This Mac when a server is installed here and its address is loopback on one of those ports. When it stops answering and another candidate port answers, the app moves the source to that port and keeps its token, after the new address accepts the token. The app gets a source's token by pairing ([Pairing](#pairing)); pasting a read-only token from the dashboard stays as a fallback.
+A source is `{ id, name, baseURL }` in the app's settings, plus its token, kept with the other tokens in one owner-only file, `tokens.json`, keyed by source id. "This Mac" is a source with `http://127.0.0.1:<port>`: the server listens on 4323 or the next free port up to 4342 (8080 for installs from before that), and the app finds it by asking each of those ports for `/healthz`, which answers 200 with `"status":"ok"` and needs no token. The source is This Mac when a server is installed here and its address is loopback on one of those ports. When it stops answering and another candidate port answers, the app moves the source to that port and keeps its token, after the new address accepts the token. The app gets a source's token by pairing ([Pairing](#pairing)); pasting a read-only token from the dashboard stays as a fallback.
 
 | Source state | When | Shown |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ The app carries a Headroom server at `Contents/Resources/headroom` and sets it u
 
 ### Pairing
 
-The app connects by approving in the browser, with no token to copy. `POST /api/app/v1/pair` with the device name ("Headroom for Mac · " and the Mac's name, 40 characters at most) returns a short code, a secret device code, `expiresIn` and `interval`. The app opens `<server>/#/pair/<code>`, shows the code, and polls `POST /api/app/v1/pair/token` every `interval` seconds until the owner presses Allow (on a server with no owner yet, creating the account approves too). `approved` carries a read-only token once; the app checks it with `whoami` and keeps it in the Keychain. A 404 from the poll means the pairing is unknown or already claimed, and counts as expired. A 404 from the start means the server predates pairing, and the app offers the token form. Neither call needs a token. Closing the window or sheet cancels the poll.
+The app connects by approving in the browser, with no token to copy. `POST /api/app/v1/pair` with the device name ("Headroom for Mac · " and the Mac's name, 40 characters at most) returns a short code, a secret device code, `expiresIn` and `interval`. The app opens `<server>/#/pair/<code>`, shows the code, and polls `POST /api/app/v1/pair/token` every `interval` seconds until the owner presses Allow (on a server with no owner yet, creating the account approves too). `approved` carries a read-only token once; the app checks it with `whoami` and keeps it in its token file. A 404 from the poll means the pairing is unknown or already claimed, and counts as expired. A 404 from the start means the server predates pairing, and the app offers the token form. Neither call needs a token. Closing the window or sheet cancels the poll.
 
 ### Polling and cache
 
@@ -137,7 +137,7 @@ The app never refuses a server by its version number, because a server built fro
 
 ## Security
 
-- Tokens stay in the Keychain, never in files, logs or the widget cache. The widget cache holds the account names, figures and times the widget shows, nothing else.
+- Tokens stay in `tokens.json` (mode 0600), never in other files, logs or the widget cache. ADR 0004 records why not the Keychain. The widget cache holds the account names, figures and times the widget shows, nothing else.
 - `http:` is allowed only for loopback, private LAN and link-local addresses, `.local` names and Tailscale addresses (100.64.0.0/10); any other address needs `https:`.
 - The app makes no request to any host except the configured sources.
 - The app never calls a mutating route. The client has no `POST`, `PUT`, `PATCH` or `DELETE` method.
@@ -149,7 +149,7 @@ The app never refuses a server by its version number, because a server built fro
 | Xcode | Swift 6.2 or newer, Swift 6 language mode, macOS 15 deployment target. The skeleton is built locally with Xcode 27 beta; CI will use Xcode 26.x |
 | Commands | `mise run mac:contract` regenerates the OpenAPI document; `mise run mac:fixtures` regenerates test feeds; `mise run mac:test` runs Swift Testing in `HeadroomKit`; `mise run mac:build` builds the app and extension into git-ignored `apps/macos/.derived-data` and unregisters the result; `mise run mac:install` builds a Release app with a rising build number, unregisters every other Headroom copy, and installs the only registered copy in `/Applications`, where the cask installs; sandboxed Notification Center and System Settings cannot read an app icon from `~/Applications`. It refuses while the cask is installed. WidgetKit picks any registered copy of the widget extension, so a stale build can supply old widget code |
 | Gate | `mise run check` includes the contract freshness check; it does not build Swift, so Linux CI is unchanged |
-| Local data | Sources live in `Application Support/club.theblank.headroom.mac/sources.json`, apart from a native server's `Application Support/Headroom`; tokens live in one Keychain item. Settings verifies a source with `GET /api/app/v1/whoami` before saving. A changed URL requires a new token. Tests use committed synthetic feeds |
+| Local data | Sources live in `Application Support/club.theblank.headroom.mac/sources.json`, apart from a native server's `Application Support/Headroom`; tokens live in `tokens.json` in the same folder, mode 0600. Settings verifies a source with `GET /api/app/v1/whoami` before saving. A changed URL requires a new token. Tests use committed synthetic feeds |
 | Fixtures | Synthetic only, generated by `scripts/mac-fixtures.ts` from Demo Mode with synthetic account labels and explicit unknown and exhausted limits. Resources live in `HeadroomKit/Tests/HeadroomKitTests/Fixtures` |
 
 The build plugin reads a symlink from `HeadroomAPI/openapi.json` to the committed contract. The export script converts nullable `anyOf` pairs to equivalent OpenAPI 3.1 type unions so the generator retains those fields. It also drops `additionalProperties: false`, so the app ignores fields a newer server adds (D46). Zod remains the source of truth.
