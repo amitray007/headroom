@@ -19,7 +19,8 @@ final class SetupWindowController: NSObject, NSWindowDelegate {
     let flow = SetupFlow(mode: mode)
     self.flow = flow
     let window = NSWindow(
-      contentViewController: NSHostingController(rootView: SetupView(model: model, flow: flow)))
+      contentViewController: NSHostingController(
+        rootView: SetupView(model: model, flow: flow) { [weak self] in self?.window?.close() }))
     window.title = "Set Up Headroom"
     window.styleMask = [.titled, .closable]
     window.isReleasedWhenClosed = false
@@ -47,6 +48,8 @@ final class SetupWindowController: NSObject, NSWindowDelegate {
 struct SetupView: View {
   let model: AppModel
   let flow: SetupFlow
+  /// Closes this window. The key window can be another app's, or none, when Done is pressed.
+  let closeWindow: () -> Void
   @Environment(\.openSettings) private var openSettings
 
   var body: some View {
@@ -143,7 +146,7 @@ struct SetupView: View {
 
   @ViewBuilder private var footer: some View {
     if flow.finished {
-      Button("Done") { NSApp.keyWindow?.close() }.buttonStyle(WebButtonStyle())
+      Button("Done") { closeWindow() }.buttonStyle(WebButtonStyle())
       Button("Open dashboard") {
         model.openConnectPage(model.thisMacURL)
       }.buttonStyle(WebButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction)
@@ -177,8 +180,7 @@ struct SetupView: View {
 
   private var useToken: some View {
     Button("Use a token instead") {
-      flow.close()
-      NSApp.keyWindow?.close()
+      closeWindow()
       model.requestSourceSheet(.localToken, openSettings)
     }.buttonStyle(WebButtonStyle(kind: .quiet))
   }
