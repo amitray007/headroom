@@ -103,7 +103,7 @@ The app carries a Headroom server at `Contents/Resources/headroom` and sets it u
 | Keep running | A display preference, on by default. Off stops the app's server when the app quits and starts it when the app launches |
 | App updates | At launch, when the running server's `/healthz` version differs from `headroom --version` of the bundled binary, the app restarts the server so the new binary runs |
 | Stopped | The popover keeps the last readings and says "Headroom on this Mac stopped." with Start it |
-| States | No sources and nothing installed: Set up Headroom, with "Set up on this Mac" and "I already have a Headroom server" (Settings, Sources, Add a server). An existing install not yet added: Headroom is on this Mac, with Connect. A source with no accounts: Connect your first AI account, with Open dashboard |
+| States | No sources and nothing installed: Set up Headroom, with "Set up on this Mac" and "I already have a Headroom server" (Settings, Sources, Add a server). An existing install not yet added: Headroom is on this Mac, with Connect. A source with no accounts: Connect your first AI account, with Connect an account, which opens the dashboard's connect page |
 
 ### Pairing
 

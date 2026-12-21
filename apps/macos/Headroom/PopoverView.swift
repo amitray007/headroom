@@ -545,12 +545,9 @@ private struct AccountsPage: View {
             "\(name) runs Headroom \($0). This app needs \(minimum) or later."
           } ?? "\(name) runs a Headroom version older than \(minimum), which this app needs."
         ) {
-          HStack(spacing: 14) {
-            Link(destination: ServerCompatibility.updateGuide) {
-              Label("How to update", systemImage: "arrow.up.right").labelStyle(TrailingIcon())
-            }.buttonStyle(PopoverActionStyle())
-            Button("Open dashboard") { model.openDashboard(snapshot.source) }.buttonStyle(.plain)
-          }
+          Link(destination: ServerCompatibility.updateGuide) {
+            Label("How to update", systemImage: "arrow.up.right").labelStyle(TrailingIcon())
+          }.buttonStyle(PopoverActionStyle())
         }
       }
     } else if let snapshot = model.popoverSources.first(where: { $0.state != .connected }) {
@@ -558,10 +555,9 @@ private struct AccountsPage: View {
         art: snapshot.state == .signedOut ? "signed-out" : "source-offline",
         title: sourceNote(snapshot), message: "Readings appear when this source is available."
       ) {
+        // Open dashboard is in the footer.
         if isStopped(snapshot) {
           Button("Start it") { Task { await model.startLocal() } }.buttonStyle(PopoverActionStyle())
-        } else {
-          Button("Open dashboard") { model.openDashboard(snapshot.source) }.buttonStyle(.plain)
         }
       }
     } else {

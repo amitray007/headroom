@@ -143,7 +143,7 @@ struct SettingsView: View {
         .opacity(refreshWritable.isEmpty ? 0.5 : 1)
       }
       .help(
-        "To change a read-only source, create a token with Can Change Refresh Every in its dashboard, Settings, Devices."
+        "To change it from this Mac, create a Read & Write token in the source's dashboard, Settings, Devices."
       )
       SettingsRow(title: "Check every", note: "How often this Mac reads your servers.") {
         WebSelect(value: Self.checkLabel(model.preferences.checkSeconds)) {
@@ -205,7 +205,7 @@ struct SettingsView: View {
       .map(\.source.name)
     // Nothing here can change it until one source has a token that may. A paired token reads only.
     guard !refreshWritable.isEmpty else {
-      if !readOnly.isEmpty { return "Read-only token. Use one that can change Refresh Every." }
+      if !readOnly.isEmpty { return "Set in the dashboard. This Mac's token can only read." }
       return model.sources.contains { model.refreshAccess[$0.id] == nil }
         ? "Checking this Mac's access." : "Could not check this Mac's access."
     }
@@ -1199,6 +1199,10 @@ private struct SettingsWindowChrome: NSViewRepresentable {
       Task { @MainActor [weak self] in self?.place() }
     }
 
+    private static func descendants(of view: NSView) -> [NSView] {
+      view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
     private func place() {
       guard !placing, let window, let container = WindowButtons.container(of: window) else {
         return
@@ -1210,10 +1214,12 @@ private struct SettingsWindowChrome: NSViewRepresentable {
       frame.origin.y = window.frame.height - SettingsWindowChrome.barHeight
       if container.frame != frame { container.frame = frame }
       // Its scroll pocket blurs the pane title and draws a lighter band with a hard edge when the
-      // pointer enters the bar. Over this window's own surfaces it adds nothing.
-      for view in container.subviews where view.className == "NSTitlebarBackgroundView" {
-        view.isHidden = true
+      // pointer enters the bar. Over this window's own surfaces it adds nothing. It sits inside
+      // the title bar view, a level below the container.
+      let backgrounds = Self.descendants(of: container).filter {
+        $0.className == "NSTitlebarBackgroundView"
       }
+      for view in backgrounds { view.isHidden = true }
       let buttons = WindowButtons.all(of: window)
       // Keep macOS's own spacing between the three buttons.
       let step = buttons.count > 1 ? buttons[1].frame.minX - buttons[0].frame.minX : 20

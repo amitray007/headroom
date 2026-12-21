@@ -61,7 +61,8 @@ struct NoAccountsState: View {
           Button {
             model.openConnectPage(source.baseURL)
           } label: {
-            Label("Open dashboard", systemImage: "arrow.up.right").labelStyle(TrailingIcon())
+            // The footer already offers Open dashboard; this goes straight to adding an account.
+            Label("Connect an account", systemImage: "arrow.up.right").labelStyle(TrailingIcon())
           }.buttonStyle(PopoverActionStyle())
         }
       }
