@@ -101,7 +101,7 @@ final class AppModel {
   private var generation = 0
   private var sourceStore = SourceStore()
   private var displayStore = DisplayPreferenceStore()
-  private var vault: any TokenVault = KeychainTokenVault()
+  private var vault: any TokenVault = FileTokenVault()
   private var noticeStore: NoticeStore?
   private var feedCache = FeedCache()
 
