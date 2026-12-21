@@ -53,7 +53,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     guard let button = item.button else { return }
     popover.animates = true
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-    popover.contentViewController?.view.window?.makeKey()
+    guard let window = popover.contentViewController?.view.window else { return }
+    window.makeKey()
+    // With Keyboard Navigation on, AppKit focuses a header button and rings it on every open.
+    window.makeFirstResponder(nil)
   }
   /// The Share window is a normal window, so the transient popover gives way to it.
   private func openShare(_ accounts: Set<String>) {
