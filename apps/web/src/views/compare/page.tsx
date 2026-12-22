@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
 import { groupByProvider, providerName } from "@headroom/view-model/labels";
 import { useSettings } from "../../lib/settings.tsx";
+import { usePhone } from "../../lib/use-phone.ts";
 import { ProviderTabs } from "../../ui/provider-tabs.tsx";
 import { Segmented } from "../../ui/segmented.tsx";
 import type { ViewProps } from "../props.ts";
@@ -20,7 +21,7 @@ import {
   type Sort,
 } from "./compare-model.ts";
 import type { Look } from "./figure.ts";
-import { Matrix } from "./matrix.tsx";
+import { Matrix, MetricCards } from "./matrix.tsx";
 import { Recommended } from "./recommended.tsx";
 import { SingleCard } from "./singles.tsx";
 import { CompareSkeleton } from "./skeleton.tsx";
@@ -52,6 +53,7 @@ export function ComparePage(props: ViewProps) {
   const panelId = useId();
   const [chosen, setChosen] = useState<Chosen>({ provider: null, sort: defaultSort });
   const [retrying, setRetrying] = useState(false);
+  const phone = usePhone();
 
   const groups: Group[] = groupByProvider(connections ?? [], providerOrder).map((group) => ({
     provider: group.provider,
@@ -131,15 +133,24 @@ export function ComparePage(props: ViewProps) {
           className="cmp-stage"
         >
           <Recommended pick={pick} providerName={name} total={active.rows.length} look={look} />
-          <Matrix
-            rows={rows}
-            columns={columnsOf(active.rows)}
-            sort={sort}
-            onSort={(key) => setChosen({ provider: active.provider, sort: nextSort(sort, key) })}
-            bestId={pick.best?.connection.id ?? null}
-            look={look}
-            caption={`${name} accounts and their limits`}
-          />
+          {phone ? (
+            <MetricCards
+              rows={rows}
+              columns={columnsOf(active.rows)}
+              bestId={pick.best?.connection.id ?? null}
+              look={look}
+            />
+          ) : (
+            <Matrix
+              rows={rows}
+              columns={columnsOf(active.rows)}
+              sort={sort}
+              onSort={(key) => setChosen({ provider: active.provider, sort: nextSort(sort, key) })}
+              bestId={pick.best?.connection.id ?? null}
+              look={look}
+              caption={`${name} accounts and their limits`}
+            />
+          )}
         </div>
       )}
       {singles.length === 0 ? null : (

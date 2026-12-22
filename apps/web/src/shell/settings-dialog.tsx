@@ -1,4 +1,4 @@
-import { useContext, useId, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 
 import {
   historyRetentionOptions,
@@ -10,11 +10,13 @@ import type { OverviewConnection } from "@headroom/view-model/overview";
 
 import { useDevicePrefs } from "../lib/device-prefs.ts";
 import { isDemoSite } from "../lib/site.ts";
+import { usePhone } from "../lib/use-phone.ts";
 import { useSettings } from "../lib/settings.tsx";
 import type { SettingsPatch } from "../lib/settings-store.ts";
 import {
   AgentIcon,
   BellIcon,
+  ChevronRightIcon,
   EyeIcon,
   GearIcon,
   KeyIcon,
@@ -162,20 +164,6 @@ const tabs = sections.map((section) => ({
 
 /** The tabs of the dialog. */
 export type SettingsTab = (typeof sections)[number]["value"];
-
-/** Phones keep the sections as a row of tabs above the rows; wider windows list them in a sidebar. */
-const narrowQuery = "(max-width: 680px)";
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia(narrowQuery);
-      query.addEventListener("change", notify);
-      return () => query.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(narrowQuery).matches,
-    () => false,
-  );
-}
 
 function General(props: { readonly change: (patch: SettingsPatch) => void }) {
   const { settings } = useSettings();
@@ -493,7 +481,26 @@ function AccountActions(props: { readonly change: (patch: SettingsPatch) => void
   );
 }
 
-/** The owner's preferences, in tabs. Every change applies at once and is saved by the settings store. */
+/** The first level of Settings on a phone: one row per section, each opening its own screen. */
+function SectionList(props: { readonly onOpen: (tab: SettingsTab) => void }) {
+  return (
+    <ul className="set-list">
+      {sections.map((section) => (
+        <li key={section.value}>
+          <button type="button" onClick={() => props.onOpen(section.value)}>
+            <span className="set-icon" aria-hidden="true">
+              {section.icon}
+            </span>
+            {section.label}
+            <ChevronRightIcon />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The owner's preferences, in tabs; on a phone, a list of sections that each open a screen. Every change applies at once and is saved by the settings store. */
 export function SettingsDialog(props: {
   readonly open: boolean;
   /** The tab shown each time the dialog opens. */
@@ -513,12 +520,18 @@ export function SettingsDialog(props: {
   const [direction, setDirection] = useState<SwapDirection>("swap");
   const [wasOpen, setWasOpen] = useState(props.open);
   const panelId = useId();
-  const narrow = useNarrow();
+  const phone = usePhone();
+  // The phone's second level: the open section, or null on the list.
+  const [level, setLevel] = useState<"list" | "section">("list");
   const { demo } = useDevicePrefs();
   // The dialog opens on the tab that asked for it every time.
   if (props.open !== wasOpen) {
     setWasOpen(props.open);
-    if (props.open) setTab(props.openOn);
+    if (props.open) {
+      setTab(props.openOn);
+      setLevel(props.openOn === "general" ? "list" : "section");
+      setDirection("swap");
+    }
   }
   const retry = (): void => {
     setRetrying(true);
@@ -530,8 +543,31 @@ export function SettingsDialog(props: {
     setTab(next);
   };
   const change = (patch: SettingsPatch): void => void store.update(patch);
+  // The pressed row or the back button is gone after a move between levels, so focus goes to the new screen.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const shownLevel = useRef(level);
+  useEffect(() => {
+    if (shownLevel.current === level) return;
+    shownLevel.current = level;
+    if (phone && props.open) panelRef.current?.focus({ preventScroll: true });
+  }, [level, phone, props.open]);
+  const label = sections.find((section) => section.value === tab)?.label ?? "Settings";
+  const listing = phone && level === "list";
   return (
-    <Dialog open={props.open} onClose={props.onClose} title="Settings" variant="settings">
+    <Dialog
+      open={props.open}
+      onClose={props.onClose}
+      title={phone && !listing ? label : "Settings"}
+      variant="settings"
+      onBack={
+        phone && !listing
+          ? () => {
+              setDirection("prev");
+              setLevel("list");
+            }
+          : undefined
+      }
+    >
       {loadFailed ? (
         <section className="dsec">
           <ErrorNotice inline busy={retrying} onRetry={retry}>
@@ -540,57 +576,80 @@ export function SettingsDialog(props: {
         </section>
       ) : (
         <WaitingContext value={!loaded}>
-          <Tabs
-            label="Settings"
-            className="stabs"
-            tabClassName="stab"
-            indicator
-            orientation={narrow ? "horizontal" : "vertical"}
-            panelId={panelId}
-            tabs={tabs}
-            value={tab}
-            onChange={choose}
-          />
-          <div
-            id={panelId}
-            role="tabpanel"
-            className="spanel"
-            aria-label={sections.find((section) => section.value === tab)?.label}
-            aria-busy={!loaded}
-          >
-            {store.error === null ? null : (
-              <section className="dsec">
-                <p className="form-error" role="alert">
-                  {store.error}
-                </p>
-              </section>
-            )}
-            <SlideSwap swapKey={tab} direction={direction}>
-              {tab === "general" ? <General change={change} /> : null}
-              {tab === "providers" ? (
-                <ProvidersTab providers={props.providers} change={change} />
-              ) : null}
-              {tab === "notifications" ? (
-                <Notifications change={change} providers={props.providers} />
-              ) : null}
-              {tab === "automations" ? (
-                <AutomationsTab
-                  connections={props.connections}
-                  onChanged={props.onAccountsChanged}
-                />
-              ) : null}
-              {tab === "channels" ? <ChannelsTab /> : null}
-              {props.open && tab === "devices" ? <DevicesTab key={String(demo)} /> : null}
-              {props.open && tab === "agents" ? <AgentsTab key={String(demo)} /> : null}
-              {tab === "privacy" ? (
-                <>
-                  <Privacy />
-                  <UsageStats change={change} />
-                </>
-              ) : null}
-              {tab === "feedback" ? <FeedbackForm /> : null}
-            </SlideSwap>
-          </div>
+          {phone ? null : (
+            <Tabs
+              label="Settings"
+              className="stabs"
+              tabClassName="stab"
+              indicator
+              orientation="vertical"
+              panelId={panelId}
+              tabs={tabs}
+              value={tab}
+              onChange={choose}
+            />
+          )}
+          {listing ? (
+            <div
+              ref={panelRef}
+              className="spanel"
+              tabIndex={-1}
+              data-enter={direction === "prev" ? "prev" : undefined}
+            >
+              <SectionList
+                onOpen={(next) => {
+                  setTab(next);
+                  setLevel("section");
+                }}
+              />
+            </div>
+          ) : (
+            <div
+              // A phone opens each section as a screen of its own, from its top.
+              key={phone ? tab : "panel"}
+              ref={panelRef}
+              id={panelId}
+              role={phone ? "region" : "tabpanel"}
+              tabIndex={-1}
+              className="spanel"
+              data-enter={phone ? "next" : undefined}
+              aria-label={label}
+              aria-busy={!loaded}
+            >
+              {store.error === null ? null : (
+                <section className="dsec">
+                  <p className="form-error" role="alert">
+                    {store.error}
+                  </p>
+                </section>
+              )}
+              <SlideSwap swapKey={tab} direction={direction}>
+                {tab === "general" ? <General change={change} /> : null}
+                {tab === "providers" ? (
+                  <ProvidersTab providers={props.providers} change={change} />
+                ) : null}
+                {tab === "notifications" ? (
+                  <Notifications change={change} providers={props.providers} />
+                ) : null}
+                {tab === "automations" ? (
+                  <AutomationsTab
+                    connections={props.connections}
+                    onChanged={props.onAccountsChanged}
+                  />
+                ) : null}
+                {tab === "channels" ? <ChannelsTab /> : null}
+                {props.open && tab === "devices" ? <DevicesTab key={String(demo)} /> : null}
+                {props.open && tab === "agents" ? <AgentsTab key={String(demo)} /> : null}
+                {tab === "privacy" ? (
+                  <>
+                    <Privacy />
+                    <UsageStats change={change} />
+                  </>
+                ) : null}
+                {tab === "feedback" ? <FeedbackForm /> : null}
+              </SlideSwap>
+            </div>
+          )}
         </WaitingContext>
       )}
     </Dialog>

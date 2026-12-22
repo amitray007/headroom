@@ -20,11 +20,15 @@ export function AccountTitle(props: {
   readonly custom: string | null;
   readonly plan: string | null;
   readonly identity: string | null;
+  /** The name is a field now. The panel holds this, so a menu can start a rename too. */
+  readonly editing: boolean;
+  readonly onEditing: (editing: boolean) => void;
   readonly onRenamed: () => Promise<void>;
 }) {
-  const { id, name, custom, onRenamed } = props;
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const { id, name, custom, editing, onEditing, onRenamed } = props;
+  // What the owner typed; null until the first change, while the field shows the current name.
+  const [typed, setTyped] = useState<string | null>(null);
+  const draft = typed ?? name;
   const [saved, setSaved] = useState(false);
   // Demo Mode refuses a rename; the title says so for a moment.
   const [refused, setRefused] = useState(false);
@@ -40,6 +44,7 @@ export function AccountTitle(props: {
   }, []);
   useEffect(() => {
     if (editing) {
+      finished.current = false;
       input.current?.focus();
       input.current?.select();
     }
@@ -53,15 +58,11 @@ export function AccountTitle(props: {
     return () => clearTimeout(timer);
   }, [saved, refused]);
 
-  const start = (): void => {
-    finished.current = false;
-    setDraft(name);
-    setEditing(true);
-  };
   const finish = async (save: boolean): Promise<void> => {
     if (finished.current) return;
     finished.current = true;
-    setEditing(false);
+    onEditing(false);
+    setTyped(null);
     if (!save) return;
     const next = draft.trim();
     if (next === (custom ?? "") || (custom === null && next === name)) return;
@@ -86,7 +87,7 @@ export function AccountTitle(props: {
             maxLength={maxName}
             value={draft}
             style={{ width: `${Math.max(6, draft.length + 2)}ch` }}
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => setTyped(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") void finish(true);
               if (event.key === "Escape") void finish(false);
@@ -105,7 +106,12 @@ export function AccountTitle(props: {
           </span>
         )}
         {editing ? null : (
-          <button className="rename" type="button" aria-label="Rename this account" onClick={start}>
+          <button
+            className="rename"
+            type="button"
+            aria-label="Rename this account"
+            onClick={() => onEditing(true)}
+          >
             <PencilIcon />
           </button>
         )}

@@ -1146,3 +1146,15 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+
+/* One row of controls on a phone: the window type takes the room, the limits switch its own width. */
+@media (max-width: 720px) {
+  .tl-tools .tl-ctl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+  .tl-tools .tl-ctl .seg button {
+    padding: 0 9px;
+  }
+}

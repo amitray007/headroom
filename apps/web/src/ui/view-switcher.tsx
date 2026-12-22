@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { href, views, type ViewId } from "../router.ts";
+import { href, views as allViews, type ViewId } from "../router.ts";
 import { keepInView } from "./keep-in-view.ts";
 
 interface Pill {
@@ -15,7 +15,12 @@ interface Pill {
  * behind the links and slides to the active one. Links are plain anchors, so Tab, Enter, middle-click and the
  * back button all work. Own row and horizontal scroll on a phone come from the CSS.
  */
-export function ViewSwitcher(props: { readonly active: ViewId }) {
+export function ViewSwitcher(props: {
+  readonly active: ViewId;
+  /** The views to offer; all of them unless a phone splits them over its tabs. */
+  readonly views?: readonly (typeof allViews)[number][];
+}) {
+  const views = props.views ?? allViews;
   const root = useRef<HTMLElement>(null);
   const [pill, setPill] = useState<Pill | null>(null);
 

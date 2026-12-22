@@ -55,7 +55,9 @@ html[data-embed]::-webkit-scrollbar {
 .page {
   max-width: 1040px;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-5) 96px;
+  /* A large phone on its side gets this layout, and its notch takes one edge. */
+  padding: var(--space-6) max(var(--space-5), env(safe-area-inset-right)) 96px
+    max(var(--space-5), env(safe-area-inset-left));
 }
 @media (max-width: 720px) {
   .page {

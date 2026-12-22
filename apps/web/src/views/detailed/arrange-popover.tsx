@@ -10,10 +10,10 @@ import { SortableList } from "../../ui/sortable-list.tsx";
 import type { ViewProps } from "../props.ts";
 
 /**
- * The Arrange button and the small panel it opens: the providers in the owner's order, to drag. Moving one
- * shows at once and saves through the shared order; a failed save puts it back and says so.
+ * The providers in the owner's order, to drag. Moving one shows at once and saves through the shared order; a
+ * failed save puts it back and says so.
  */
-export function ArrangePopover(props: { readonly overview: ViewProps["overview"] }) {
+export function ProviderOrder(props: { readonly overview: ViewProps["overview"] }) {
   const { connections, providerOrder, applyOrder } = props.overview;
   const newest = useRef(0);
   const [error, setError] = useState<string | null>(null);
@@ -36,18 +36,7 @@ export function ArrangePopover(props: { readonly overview: ViewProps["overview"]
   };
 
   return (
-    <Popover
-      label="Arrange"
-      panelLabel="Provider Order"
-      panelClassName="notif arrange-pop"
-      triggerClassName={buttonClass("quiet", "sm", "d-arrange")}
-      trigger={
-        <>
-          <ReorderIcon />
-          Arrange
-        </>
-      }
-    >
+    <div className="arrange-body">
       <div className="arrange-head">
         <h2>Provider Order</h2>
         <p className="muted">Drag to reorder.</p>
@@ -66,6 +55,26 @@ export function ArrangePopover(props: { readonly overview: ViewProps["overview"]
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+/** The Arrange button and the small panel it opens. */
+export function ArrangePopover(props: { readonly overview: ViewProps["overview"] }) {
+  return (
+    <Popover
+      label="Arrange"
+      panelLabel="Provider Order"
+      panelClassName="notif arrange-pop"
+      triggerClassName={buttonClass("quiet", "sm", "d-arrange")}
+      trigger={
+        <>
+          <ReorderIcon />
+          Arrange
+        </>
+      }
+    >
+      <ProviderOrder overview={props.overview} />
     </Popover>
   );
 }

@@ -20,6 +20,7 @@ import {
   type IsoDate,
 } from "./calendar.ts";
 import { cx } from "./cx.ts";
+import { SheetGrip } from "./sheet-grip.tsx";
 import { useFloatingLayer } from "./floating.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import "./fields.css";
@@ -189,6 +190,7 @@ export function DatePicker(props: {
         style={layer.style}
         onKeyDown={onPanelKey}
       >
+        <SheetGrip onClose={() => layer.hide()} />
         <div className="cal-head">
           <h2 className="cal-title" aria-live="polite">
             <span key={view} data-dir={direction ?? undefined}>

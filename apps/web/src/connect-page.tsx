@@ -9,7 +9,7 @@ import { ConnectFlow } from "./connect/flow.tsx";
 import { CardsSkeleton } from "./connect/skeletons.tsx";
 import { defaultMethod } from "./connect/steps.ts";
 import { useLoad } from "./lib/load.ts";
-import { BrandMark, PlugIcon } from "./icons.tsx";
+import { BrandMark, ChevronRightIcon, PlugIcon } from "./icons.tsx";
 import { providerName } from "@headroom/view-model/labels";
 import { useSettings } from "./lib/settings.tsx";
 import { cx } from "./ui/cx.ts";
@@ -164,6 +164,9 @@ export function ConnectPage(
               <span className="head">
                 <BrandMark provider={entry.provider} size={24} />
                 {providerName(entry.provider)}
+                <span className="card-go" aria-hidden="true">
+                  <ChevronRightIcon />
+                </span>
               </span>
               {defaultMethod(entry.methods, entry.availability) === null &&
               entry.methods.length > 0 ? (

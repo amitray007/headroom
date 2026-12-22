@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { ApiError, api, type OverviewConnection } from "../api.ts";
 import { AlertIcon, ClockIcon, PauseIcon, PlayIcon, ResetIcon, RetryIcon } from "../icons.tsx";
@@ -17,6 +17,7 @@ import { autoResetSummary } from "@headroom/view-model/automation";
 import { presentPanel } from "@headroom/view-model/present";
 import { durationText } from "@headroom/view-model/time";
 import { usePanelDisplay, useSettings } from "../lib/settings.tsx";
+import { usePhone } from "../lib/use-phone.ts";
 import { When } from "../lib/when.tsx";
 import { ActionButton } from "../ui/action-button.tsx";
 import { resetOutcome, resetOutcomeOfError } from "../ui/action-state.ts";
@@ -27,6 +28,7 @@ import { HoldButton } from "../ui/hold-button.tsx";
 import { HealthyStatus, Pill, StatusPill, StatusSlot, statusKindOf } from "../ui/pill.tsx";
 import { href } from "../router.ts";
 import { PanelActions } from "./actions.tsx";
+import { PhoneActions } from "./phone-actions.tsx";
 import { AccountTitle } from "./account-title.tsx";
 import { CellView, cellColumns } from "./cells.tsx";
 import { SkeletonCells } from "./skeletons.tsx";
@@ -68,6 +70,8 @@ export function AccountPanel(props: {
   const { actionsEnabled } = useSettings();
   // In Demo Mode every change is refused, so the failed faces say why.
   const { demo } = useDevicePrefs();
+  const phone = usePhone();
+  const [renaming, setRenaming] = useState(false);
   const status = statusOf(connection);
   const now = useNow();
   const model = presentPanel(connection, now, usePanelDisplay(connection.provider));
@@ -175,7 +179,7 @@ export function AccountPanel(props: {
     banked !== null ||
     autoOn ||
     slowed !== null ||
-    !waiting;
+    !(waiting || phone);
   return (
     <div className={cx("collapse", props.closed && "closed")}>
       <section
@@ -190,10 +194,23 @@ export function AccountPanel(props: {
             custom={connection.name?.trim() ? connection.name.trim() : null}
             plan={planLabel(connection.plan)}
             identity={connection.identity}
+            editing={renaming}
+            onEditing={setRenaming}
             onRenamed={onChanged}
           />
           <div className="right">
             <StatusSlot statusKey={statusKey}>{right}</StatusSlot>
+            {phone && !waiting ? (
+              <PhoneActions
+                id={connection.id}
+                name={accountName(connection)}
+                paused={paused}
+                signedIn={!disconnected}
+                onRename={() => setRenaming(true)}
+                onChanged={onChanged}
+                onDisconnected={() => props.onDisconnected(connection.id)}
+              />
+            ) : null}
           </div>
         </header>
         {notice}
@@ -251,7 +268,7 @@ export function AccountPanel(props: {
                 {fact.label} <b>{fact.value}</b>
               </span>
             ))}
-            {waiting ? null : (
+            {waiting || phone ? null : (
               <PanelActions
                 id={connection.id}
                 paused={paused}

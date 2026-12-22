@@ -298,4 +298,22 @@ export const CalendarIcon = stroke(
 );
 
 /** Up and down arrows: reorder. */
+/** The phone's tabs: two stacked cards, spans on a time axis, a wallet, and bars. */
+export const AccountsIcon = stroke(
+  <>
+    <rect x="3" y="4" width="18" height="7" rx="2" />
+    <rect x="3" y="14" width="18" height="6" rx="2" />
+  </>,
+  1.8,
+);
+export const TimelineIcon = stroke(<path d="M3 6h9M8 12h11M5 18h8" />, 2.6);
+export const WalletIcon = stroke(
+  <>
+    <path d="M18 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6" />
+    <path d="M16.5 14h.01" />
+  </>,
+  1.8,
+);
+export const ChartIcon = stroke(<path d="M5 20v-7M12 20V4M19 20v-11" />, 2.6);
+export const SlidersIcon = stroke(<path d="M4 8h9M19 8h1M4 16h1M11 16h9M16 5v6M8 13v6" />, 1.8);
 export const ReorderIcon = stroke(<path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16" />);

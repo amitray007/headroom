@@ -12,6 +12,7 @@ import {
 
 import { CheckIcon } from "../icons.tsx";
 import { cx } from "./cx.ts";
+import { SheetGrip } from "./sheet-grip.tsx";
 import { useFloatingLayer } from "./floating.ts";
 import { extendQuery, groupItems, typeaheadMatch, typeaheadWindow } from "./listbox-model.ts";
 import "./fields.css";
@@ -235,6 +236,10 @@ export function ListboxPanel(props: {
       style={layer.style}
       onKeyDown={box.onPanelKeyDown}
     >
+      <SheetGrip onClose={() => layer.hide()} />
+      <div className="sheet-title" aria-hidden="true">
+        {label}
+      </div>
       {sections.map((section, at) =>
         section.heading === null ? (
           <Fragment key="loose">{section.items.map(row)}</Fragment>

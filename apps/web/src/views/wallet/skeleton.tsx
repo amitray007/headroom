@@ -1,5 +1,6 @@
 import { PencilIcon, PlusIcon, TrashIcon } from "../../icons.tsx";
 import { useSettings } from "../../lib/settings.tsx";
+import { usePhone } from "../../lib/use-phone.ts";
 import { topUpMonthCount } from "@headroom/view-model/wallet";
 import { currencyName, currencySymbol } from "@headroom/view-model/wallet-money";
 import { Button } from "../../ui/button.tsx";
@@ -271,7 +272,29 @@ function GroupRow() {
   );
 }
 
+/** An account or a top-up on a phone: two lines and the figure at the end. */
+function PhoneRow() {
+  return (
+    <li className="w-prow">
+      <span className="w-name">
+        <Sk kind="text" width={150} />
+      </span>
+      <span className="w-cost">
+        <span className="w-figure num">
+          <Sk kind="text" width={52} />
+        </span>
+      </span>
+      <Sk width={32} height={32} className="w-sk-round" />
+      <p className="w-facts">
+        <Sk kind="text" width={190} />
+      </p>
+    </li>
+  );
+}
+
 function AccountRow(props: { readonly usedLabel: string }) {
+  const phone = usePhone();
+  if (phone) return <PhoneRow />;
   return (
     <li className="w-row">
       <div className="w-who">
@@ -359,6 +382,8 @@ function AccountsCard() {
 }
 
 function TopUpRow() {
+  const phone = usePhone();
+  if (phone) return <PhoneRow />;
   return (
     <li className="w-row w-topup">
       <span className="w-date num">

@@ -54,6 +54,10 @@
   padding: 16px;
   border-radius: var(--radius-panel);
 }
+.arrange-body {
+  display: grid;
+  gap: var(--space-3);
+}
 .arrange-head h2 {
   margin: 0;
   font-size: var(--text-base);
@@ -280,6 +284,29 @@ div.d-head:active {
   height: var(--space-5);
 }
 
+/* The phone's View Options sheet: the order, the limits, then the provider order. */
+.d-options {
+  --sheet-gap: var(--space-5);
+  display: grid;
+  gap: var(--sheet-gap);
+}
+.d-option {
+  display: grid;
+  gap: var(--space-2);
+}
+.d-options > .sheet-title {
+  margin-bottom: calc(var(--space-3) * -1);
+}
+.d-options :is(.d-option, .arrange-head) h2 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.d-options .sortlist {
+  width: auto;
+}
+
 /* Tablets: the account, reset and status share the first line and the limit takes the full width below, so five
    columns never squeeze the names. */
 @media (min-width: 721px) and (max-width: 960px) {
@@ -352,28 +379,14 @@ div.d-head:active {
   .d-drawer > .fold-clip > .d-body {
     padding: var(--space-1) var(--space-4) var(--space-4);
   }
-  .d-tools {
-    align-items: stretch;
-  }
   .d-tools .ptokens {
-    flex: 1 1 100%;
+    flex: 1;
   }
-  /* The order fills a row; the limits switch and Arrange share the next one. */
-  .d-segs {
-    display: grid;
-    flex: 1 1 100%;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .d-tools {
+    flex-wrap: nowrap;
   }
-  .d-segs .seg {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .d-segs > .seg:first-child {
-    grid-column: 1 / -1;
-  }
-  .btn.d-arrange {
-    margin-right: -10px;
+  .d-tools > :not(.ptokens) {
+    flex: none;
   }
 }
 /* The smallest phones: a whole first name fits beside a status pill. */

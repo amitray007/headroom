@@ -1,16 +1,18 @@
 import { useState } from "react";
 
-import { BrandMark } from "../../icons.tsx";
+import { BrandMark, SlidersIcon } from "../../icons.tsx";
 import { AddAccountLink, LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
 import { providerName } from "@headroom/view-model/labels";
 import { useSettings } from "../../lib/settings.tsx";
+import { usePhone } from "../../lib/use-phone.ts";
 import { cx } from "../../ui/cx.ts";
 import { Fold } from "../../ui/fold.tsx";
+import { Popover } from "../../ui/menu.tsx";
 import { ProviderChips, type ProviderFilter } from "../../ui/provider-chips.tsx";
 import { Segmented } from "../../ui/segmented.tsx";
 import type { ViewProps } from "../props.ts";
 import { arrange, matches, providerCounts, type DetailedOrder, type Section } from "./arrange.ts";
-import { ArrangePopover } from "./arrange-popover.tsx";
+import { ArrangePopover, ProviderOrder } from "./arrange-popover.tsx";
 import { AccountRow } from "./row.tsx";
 import { DetailedSkeleton } from "./skeleton.tsx";
 import "./detailed.css";
@@ -63,6 +65,7 @@ export function DetailedPage(props: ViewProps) {
   // saving is not safe, so the choice stays on this page until reload.
   const [localOrder, setLocalOrder] = useState<DetailedOrder | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const phone = usePhone();
 
   const retry = (): void => {
     setRetrying(true);
@@ -96,6 +99,28 @@ export function DetailedPage(props: ViewProps) {
     lowThreshold: settings.lowThresholdPercent,
   });
 
+  const orderSwitch = (
+    <Segmented
+      full={phone}
+      label="Order"
+      value={order}
+      options={orders}
+      onChange={(next) => {
+        if (loadFailed) setLocalOrder(next);
+        else void store.update({ detailedOrder: next });
+      }}
+    />
+  );
+  const limitsSwitch = (
+    <Segmented
+      full={phone}
+      label="Show limits as"
+      value={settings.limitsView}
+      options={limitViews}
+      onChange={(limitsView) => void store.update({ limitsView })}
+    />
+  );
+
   return (
     <div className="reveal d-page">
       {stale ? <LoadFailed stale busy={retrying} onRetry={retry} /> : null}
@@ -111,24 +136,34 @@ export function DetailedPage(props: ViewProps) {
             count: entry.count,
           }))}
         />
-        <div className="d-segs">
-          <Segmented
-            label="Order"
-            value={order}
-            options={orders}
-            onChange={(next) => {
-              if (loadFailed) setLocalOrder(next);
-              else void store.update({ detailedOrder: next });
-            }}
-          />
-          <Segmented
-            label="Show limits as"
-            value={settings.limitsView}
-            options={limitViews}
-            onChange={(limitsView) => void store.update({ limitsView })}
-          />
-          <ArrangePopover overview={props.overview} />
-        </div>
+        {phone ? (
+          <Popover
+            label="View Options"
+            panelLabel="View Options"
+            panelClassName="notif d-options"
+            triggerClassName="bell"
+            trigger={<SlidersIcon />}
+          >
+            <div className="sheet-title" aria-hidden="true">
+              View Options
+            </div>
+            <div className="d-option">
+              <h2>Order</h2>
+              {orderSwitch}
+            </div>
+            <div className="d-option">
+              <h2>Limits</h2>
+              {limitsSwitch}
+            </div>
+            <ProviderOrder overview={props.overview} />
+          </Popover>
+        ) : (
+          <div className="d-segs">
+            {orderSwitch}
+            {limitsSwitch}
+            <ArrangePopover overview={props.overview} />
+          </div>
+        )}
       </div>
       <div className="d-list">
         {sections.map((section) => {

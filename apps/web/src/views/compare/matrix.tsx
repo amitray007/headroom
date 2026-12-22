@@ -288,3 +288,83 @@ export function Matrix(props: {
     </div>
   );
 }
+
+/** One account inside a metric: its name, and its email only when another account here has the same name. */
+function MetricRow(props: {
+  readonly row: Row;
+  readonly recommended: boolean;
+  readonly shared: boolean;
+  readonly children: ReactNode;
+}) {
+  const { row } = props;
+  return (
+    <li className={cx("cmp-m-row", row.inactive && "inactive")}>
+      <span className="cmp-m-name">
+        <span>
+          {row.name}
+          {row.plan === null ? null : <span className="plan">{` · ${row.plan}`}</span>}
+          {props.recommended ? <VerifiedSeal size="sm" label="Recommended right now" /> : null}
+        </span>
+        {props.shared && row.connection.identity !== null ? (
+          <span className="who">{row.connection.identity}</span>
+        ) : null}
+      </span>
+      {props.children}
+    </li>
+  );
+}
+
+const nameOf = (row: Row): string => `${row.name}\n${row.plan ?? ""}`;
+
+/**
+ * The comparison on a phone: one card per limit with the accounts under each other, so their bars line up and
+ * nothing scrolls sideways. Room Left comes first, as it does in the matrix.
+ */
+export function MetricCards(props: {
+  readonly rows: readonly Row[];
+  readonly columns: readonly Column[];
+  readonly bestId: string | null;
+  readonly look: Look;
+}) {
+  const { rows, look } = props;
+  const names = rows.map(nameOf);
+  const shared = (row: Row): boolean => names.filter((name) => name === nameOf(row)).length > 1;
+  const list = (render: (row: Row) => ReactNode, first = false) => (
+    <ul>
+      {rows.map((row) => (
+        <MetricRow
+          key={row.connection.id}
+          row={row}
+          recommended={first && row.connection.id === props.bestId}
+          shared={shared(row)}
+        >
+          {render(row)}
+        </MetricRow>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="cmp-metrics">
+      <section className="cmp-metric">
+        <h2>Room Left</h2>
+        {list(
+          (row) => (
+            <RoomCell row={row} look={look} />
+          ),
+          true,
+        )}
+      </section>
+      {props.columns.map((column) => (
+        <section key={column.key} className="cmp-metric">
+          <h2>
+            {column.label}
+            {column.window === null ? null : <span className="window">{column.window}</span>}
+          </h2>
+          {list((row) => (
+            <WindowCell row={row} column={column} look={look} />
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
