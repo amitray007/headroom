@@ -15,12 +15,26 @@ export interface PlanChange {
   readonly saves: number | null;
 }
 
+/** A plan that cannot be judged yet: too few finished windows, no known price, or only a limit of a few hours. */
+export interface OpenPlan {
+  readonly account: AccountSeries;
+  readonly reason: "new" | "price" | "session";
+}
+
+/** A plan that suits its use. */
+interface KeptPlan {
+  readonly account: AccountSeries;
+  /** Average peak of its finished windows, in percent of the limit. */
+  readonly average: number;
+  readonly highest: number;
+}
+
 export interface PlanChanges {
   readonly changes: readonly PlanChange[];
-  /** Plans to keep as they are. */
-  readonly keep: number;
-  /** Plans with too few finished windows to judge. */
-  readonly thin: number;
+  /** Plans to keep as they are, the fullest first. */
+  readonly keep: readonly KeptPlan[];
+  /** Plans without a verdict, the nearest to one first. */
+  readonly open: readonly OpenPlan[];
 }
 
 const minBlockedHours = 8;
@@ -104,11 +118,21 @@ function unblock(
   };
 }
 
+/** Windows of the range that ran to their reset. */
+const finished = (account: AccountSeries): number => account.story.primary.past.length;
+
+const isSession = (account: AccountSeries): boolean => account.story.primary.kind === "session";
+
+/** The highest percent of the limit used in any window of the range. */
+function highestOf({ story: { primary } }: AccountSeries): number {
+  return Math.max(primary.used, ...primary.past.map((window) => window.peak));
+}
+
 function shrink(account: AccountSeries, average: number): PlanChange | null {
-  const { primary, monthlyCost } = account.story;
-  const highest = Math.max(primary.used, ...primary.past.map((window) => window.peak));
+  const { monthlyCost } = account.story;
+  const highest = highestOf(account);
   const cancel = average < cancelAverage;
-  // A free or included plan costs nothing to keep.
+  // A free or included plan costs nothing to keep. Without a price, only a plan hardly used is worth naming.
   const worthIt = monthlyCost === null ? cancel : monthlyCost >= (cancel ? 1 : downsizePrice);
   if (average >= downsizeAverage || highest >= downsizePeak || !worthIt) return null;
   return {
@@ -119,6 +143,16 @@ function shrink(account: AccountSeries, average: number): PlanChange | null {
     blocked: 0,
     saves: monthlyCost === null ? null : (monthlyCost * (100 - average)) / 100,
   };
+}
+
+/** A plan with room to spare whose price decides whether a smaller one is worth the switch, and is not known. */
+function lacksPrice(account: AccountSeries): boolean {
+  const { monthlyCost, primary } = account.story;
+  return (
+    monthlyCost === null &&
+    (primary.averagePeak ?? 100) < downsizeAverage &&
+    highestOf(account) < downsizePeak
+  );
 }
 
 /** Blocked hours first, then money. The two units are never combined. */
@@ -149,9 +183,28 @@ export function planChangesOf(
     .map((account) => shrink(account, account.story.primary.averagePeak ?? 100))
     .filter((change) => change !== null);
   const changes = [...blocked, ...tooBig].toSorted(byImpact);
+  const changing = new Set(changes.map((change) => change.account));
+  const settled = judged.filter((account) => !changing.has(account));
+  const unpriced = settled.filter((account) => !busy.has(account) && lacksPrice(account));
+  const early = accounts
+    .filter((account) => !judged.includes(account))
+    .toSorted((a, b) => finished(b) - finished(a));
   return {
     changes,
-    keep: judged.length - changes.length,
-    thin: accounts.length - judged.length,
+    keep: settled
+      .filter((account) => !unpriced.includes(account))
+      .map((account) => ({
+        account,
+        average: account.story.primary.averagePeak ?? 0,
+        highest: highestOf(account),
+      }))
+      .toSorted((a, b) => b.average - a.average),
+    open: [
+      ...unpriced.map((account) => ({ account, reason: "price" as const })),
+      ...early
+        .filter((account) => !isSession(account))
+        .map((account) => ({ account, reason: "new" as const })),
+      ...early.filter(isSession).map((account) => ({ account, reason: "session" as const })),
+    ],
   };
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { MIN_WINDOWS } from "@headroom/view-model/analytics";
 import type { OverviewConnection } from "@headroom/view-model/overview";
 import { shortDate } from "@headroom/view-model/time";
 import { toneOf } from "@headroom/view-model/tone";
@@ -14,19 +15,21 @@ import { Pill, type PillTone } from "../../ui/pill.tsx";
 import { SparkBars } from "../../ui/spark-bars.tsx";
 import { AccountLabel } from "./common.tsx";
 import { runOutText, type Forecast } from "./forecast.ts";
-import { clockText, day, hourText, hoursText, plural, untilText } from "./format.ts";
+import { clockText, day, hourText, hoursText, midnightOf, plural, untilText } from "./format.ts";
 import {
   bandHours,
   busiestHour,
+  closestCallsOf,
+  daysLimited,
   lockedDaysOf,
   patternDays,
   weekdayHoursOf,
   type LockedDay,
 } from "./patterns.ts";
-import { planChangesOf, type PlanChange } from "./plan-changes.ts";
+import { planChangesOf, type OpenPlan, type PlanChange } from "./plan-changes.ts";
 import type { AccountSeries, Series } from "./series.ts";
-import type { DayUse, Today } from "./today.ts";
-import { wasteDays, wasteOf } from "./waste.ts";
+import { learningOf, minDays, type DayUse, type Learning, type Today } from "./today.ts";
+import { nextResetsOf, wasteDays, wasteOf } from "./waste.ts";
 import "./dashboard.css";
 
 /**
@@ -35,7 +38,7 @@ import "./dashboard.css";
  * limit; percentages of different accounts are never added.
  */
 
-function Empty(props: { readonly children: string }) {
+function Empty(props: { readonly children: ReactNode }) {
   return <p className="an-none muted">{props.children}</p>;
 }
 
@@ -73,6 +76,64 @@ function DayRow(props: { readonly use: DayUse; readonly most: number }) {
 
 const daysShown = 5;
 
+/** While no account has a usual day: how many comparable days each has collected. */
+function LearningRow({ account, days }: Learning) {
+  return (
+    <li>
+      <AccountLabel account={account} />
+      <div className="an-usual" data-learning="">
+        <Bar
+          thin
+          percent={(days / minDays) * 100}
+          tone="neutral"
+          valueNow={Math.round((days / minDays) * 100)}
+          label={`${account.label}, days collected of the ${minDays} needed`}
+        />
+      </div>
+      <span className="num">
+        {days < minDays ? (
+          <>
+            {days} <span className="muted">of {minDays} days</span>
+          </>
+        ) : (
+          <span className="muted">No use read today</span>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function LearningCard(props: { readonly series: Series; readonly weekend: boolean }) {
+  const rows = learningOf(props.series);
+  const kind = props.weekend ? "weekend days" : "weekdays";
+  // An account with enough days waits only for today's first reading.
+  const learning = rows.some((row) => row.days < minDays);
+  const { accounts } = props.series;
+  return (
+    <GlanceCard
+      title="Today vs Usual"
+      note={learning ? "Learning your usual day" : ""}
+      footer={
+        learning ? `The comparison starts after ${minDays} full ${kind} of readings` : undefined
+      }
+    >
+      {rows.length === 0 ? (
+        <Empty>
+          {accounts.every((account) => account.story.inactive)
+            ? "Reconnect to compare today with a usual day."
+            : "No current reading to compare."}
+        </Empty>
+      ) : (
+        <ul className="an-today">
+          {rows.slice(0, daysShown).map((row) => (
+            <LearningRow key={row.account.id} {...row} />
+          ))}
+        </ul>
+      )}
+    </GlanceCard>
+  );
+}
+
 function TodayCard(props: { readonly today: Today; readonly now: number }) {
   const { today, now } = props;
   const pill = dayPill(today);
@@ -89,17 +150,13 @@ function TodayCard(props: { readonly today: Today; readonly now: number }) {
     <GlanceCard
       title="Today vs Usual"
       note={pill === null ? "" : <Pill tone={pill.tone}>{pill.words}</Pill>}
-      footer={shown.length === 0 ? undefined : footer}
+      footer={footer}
     >
-      {shown.length === 0 ? (
-        <Empty>This needs a few days of readings to know what is usual.</Empty>
-      ) : (
-        <ul className="an-today">
-          {shown.map((use) => (
-            <DayRow key={use.account.id} use={use} most={most} />
-          ))}
-        </ul>
-      )}
+      <ul className="an-today">
+        {shown.map((use) => (
+          <DayRow key={use.account.id} use={use} most={most} />
+        ))}
+      </ul>
     </GlanceCard>
   );
 }
@@ -112,16 +169,34 @@ function WasteCard(props: {
   readonly connections: readonly OverviewConnection[];
 }) {
   const { now } = props.series;
-  const items = wasteOf(props.series, props.forecasts, props.connections);
-  const rest = items.length - wasteShown;
+  const waste = wasteOf(props.series, props.forecasts, props.connections);
+  const resets = waste.length === 0 ? nextResetsOf(props.forecasts, now) : [];
+  // Nothing to use up, and forecasts that say so; without any forecast the card claims nothing.
+  const none = resets.length > 0;
+  const items = none ? resets : waste;
+  const rest = waste.length - wasteShown;
   return (
     <GlanceCard
       title="Going to Waste"
-      note={`Next ${wasteDays} days`}
-      footer={rest > 0 ? `If the pace holds · ${rest} more` : "If the pace holds"}
+      note={none ? "Next resets" : `Next ${wasteDays} days`}
+      footer={
+        none
+          ? props.forecasts.every((forecast) => forecast.note === null)
+            ? `Nothing much goes to waste in the next ${wasteDays} days`
+            : "If the pace holds"
+          : waste.length === 0
+            ? undefined
+            : rest > 0
+              ? `If the pace holds · ${rest} more`
+              : "If the pace holds"
+      }
     >
       {items.length === 0 ? (
-        <Empty>Nothing is set to expire unused.</Empty>
+        <Empty>
+          {props.forecasts.every((forecast) => forecast.account.story.inactive)
+            ? "Reconnect to see what would go to waste."
+            : "Too early to tell what will be left at the next reset."}
+        </Empty>
       ) : (
         <ul className="w-renewals">
           {items.slice(0, wasteShown).map((item) => (
@@ -131,7 +206,7 @@ function WasteCard(props: {
                 <span>{shortDate(item.at).split(" ")[0]}</span>
               </span>
               <Entry account={item.account} name={item.account.label} caption={item.caption}>
-                {item.value}
+                {none ? <span className="muted">{item.value}</span> : item.value}
               </Entry>
             </li>
           ))}
@@ -241,8 +316,55 @@ function dayTitle(cell: LockedDay): string {
 const lockedState = (cell: LockedDay): string =>
   cell.hours > 0 ? "locked" : cell.known ? "open" : "unknown";
 
+/** One account's 30 days as squares, with a figure at the end. */
+function DayStrip(props: {
+  readonly account: AccountSeries;
+  readonly days: readonly LockedDay[];
+  /** The day the account came nearest to its limit, and its reading then. */
+  readonly peak?: { readonly at: number; readonly used: number };
+  readonly children: ReactNode;
+}) {
+  const { peak } = props;
+  return (
+    <li>
+      <AccountLabel account={props.account} />
+      <span className="an-strip" aria-hidden="true">
+        {props.days.map((cell) =>
+          cell.at === peak?.at ? (
+            <i
+              key={cell.at}
+              data-day="peak"
+              title={`${shortDate(cell.at)}: highest, ${Math.round(peak.used)}%`}
+            />
+          ) : (
+            <i key={cell.at} data-day={lockedState(cell)} title={dayTitle(cell)} />
+          ),
+        )}
+      </span>
+      <span className="num">
+        {props.children}
+        {peak === undefined ? null : <span className="sr"> on {shortDate(peak.at)}</span>}
+      </span>
+    </li>
+  );
+}
+
+function StripAxis(props: { readonly from: number }) {
+  return (
+    <li className="an-locked-axis" aria-hidden="true">
+      <span>
+        <span>{shortDate(props.from)}</span>
+        <span>Today</span>
+      </span>
+    </li>
+  );
+}
+
+const callsShown = 4;
+
 function LockedDays(props: { readonly series: Series }) {
-  const { accounts } = props.series;
+  const { now } = props.series;
+  const accounts = daysLimited(props.series.accounts);
   const rows = accounts
     .map((account) => {
       const days = lockedDaysOf(props.series, account);
@@ -250,37 +372,61 @@ function LockedDays(props: { readonly series: Series }) {
     })
     .filter((row) => row.hours > 0)
     .toSorted((a, b) => b.hours - a.hours);
+  const from = midnightOf(now, 1 - patternDays);
+  if (rows.length === 0) return <ClosestCalls series={props.series} from={from} />;
   const never = accounts.length - rows.length;
-  const first = rows[0]?.days[0];
+  return (
+    <GlanceCard
+      title="Locked Days"
+      note={`Last ${patternDays} days`}
+      footer={never === 0 ? undefined : `${plural(never, "account")} never locked`}
+    >
+      <ul className="an-locked">
+        {rows.map(({ account, days, hours }) => (
+          <DayStrip key={account.id} account={account} days={days}>
+            {hoursText(hours)}
+          </DayStrip>
+        ))}
+        <StripAxis from={from} />
+      </ul>
+    </GlanceCard>
+  );
+}
+
+/** With no locked day, the card shows how near each account came. */
+function ClosestCalls(props: { readonly series: Series; readonly from: number }) {
+  const calls = closestCallsOf(props.series);
+  const lasting = daysLimited(props.series.accounts).length;
+  const shortLimits = lasting < props.series.accounts.length;
   return (
     <GlanceCard
       title="Locked Days"
       note={`Last ${patternDays} days`}
       footer={
-        rows.length === 0 || never === 0 ? undefined : `${plural(never, "account")} never locked`
+        calls.length === 0
+          ? undefined
+          : `${shortLimits ? "No weekly or monthly limit was hit." : props.series.accounts.length === 1 ? "It never hit its limit." : "No account hit its limit."} The marked day came closest.`
       }
     >
-      {first === undefined ? (
-        <Empty>No account hit its limit.</Empty>
+      {calls.length === 0 ? (
+        <Empty>
+          {lasting === 0
+            ? "Limits of a few hours are not tracked day by day."
+            : `No readings in the last ${patternDays} days.`}
+        </Empty>
       ) : (
         <ul className="an-locked">
-          {rows.map(({ account, days, hours }) => (
-            <li key={account.id}>
-              <AccountLabel account={account} />
-              <span className="an-strip" aria-hidden="true">
-                {days.map((cell) => (
-                  <i key={cell.at} data-day={lockedState(cell)} title={dayTitle(cell)} />
-                ))}
-              </span>
-              <span className="num">{hoursText(hours)}</span>
-            </li>
+          {calls.slice(0, callsShown).map(({ account, days, peak, peakDay }) => (
+            <DayStrip
+              key={account.id}
+              account={account}
+              days={days}
+              peak={{ at: peakDay, used: peak }}
+            >
+              {Math.round(peak)}% <span className="muted">highest</span>
+            </DayStrip>
           ))}
-          <li className="an-locked-axis" aria-hidden="true">
-            <span>
-              <span>{shortDate(first.at)}</span>
-              <span>Today</span>
-            </span>
-          </li>
+          <StripAxis from={props.from} />
         </ul>
       )}
     </GlanceCard>
@@ -299,11 +445,49 @@ function changeValue(change: PlanChange): string {
   return change.saves === null ? "—" : `~$${Math.round(change.saves)} / month`;
 }
 
+/** Rows the card fills: the changes first, then plans that fit, then plans still too new to judge. */
+const plansShown = 4;
+
+const openCaptions: Readonly<Record<OpenPlan["reason"], string>> = {
+  new: "Too new to judge",
+  price: "Add its cost in the Wallet to judge its size",
+  session: "Has no weekly or monthly limit to judge",
+};
+
+/** Finished windows of the two a verdict needs: "1 of 2 weeks". */
+function windowsText({ story: { primary } }: AccountSeries): string {
+  const unit = primary.kind === "weekly" ? "weeks" : "months";
+  return `${primary.past.length} of ${MIN_WINDOWS} ${unit}`;
+}
+
+function PlanRow(props: {
+  readonly glyph: string;
+  readonly account: AccountSeries;
+  readonly name: string;
+  readonly caption: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <li>
+      <span className="w-day-tile" aria-hidden="true">
+        <b>{props.glyph}</b>
+      </span>
+      <Entry account={props.account} name={props.name} caption={props.caption}>
+        {props.children}
+      </Entry>
+    </li>
+  );
+}
+
 function PlanChangesCard(props: { readonly series: Series; readonly inView: Series }) {
-  const { changes, keep, thin } = planChangesOf(props.series, props.inView.accounts);
+  const { changes, keep, open } = planChangesOf(props.series, props.inView.accounts);
+  const kept = keep.slice(0, Math.max(0, plansShown - changes.length));
+  const waiting = open.slice(0, Math.max(0, plansShown - changes.length - kept.length));
+  const young = open.filter((plan) => plan.reason === "new").length;
   const footer = [
-    keep > 0 ? `${plural(keep, "plan")} to keep` : null,
-    thin > 0 ? `${thin} without enough history` : null,
+    changes.length === 0 && open.length === 0 && keep.length > 0 ? "No change needed" : null,
+    keep.length > 0 ? `${plural(keep.length, "plan")} to keep` : null,
+    young > 0 ? `${young} too new to judge` : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
@@ -313,19 +497,42 @@ function PlanChangesCard(props: { readonly series: Series; readonly inView: Seri
       note="Last 90 days"
       footer={footer === "" ? undefined : footer}
     >
-      {changes.length === 0 ? (
-        <Empty>No change is worth making.</Empty>
+      {changes.length + kept.length + waiting.length === 0 ? (
+        <Empty>No active plan to judge. Reconnect an account to see advice for it.</Empty>
       ) : (
         <ul className="w-renewals">
           {changes.map((change) => (
-            <li key={change.account.id}>
-              <span className="w-day-tile" aria-hidden="true">
-                <b>{changeGlyphs[change.kind]}</b>
-              </span>
-              <Entry account={change.account} name={change.title} caption={change.caption}>
-                {changeValue(change)}
-              </Entry>
-            </li>
+            <PlanRow
+              key={change.account.id}
+              glyph={changeGlyphs[change.kind]}
+              account={change.account}
+              name={change.title}
+              caption={change.caption}
+            >
+              {changeValue(change)}
+            </PlanRow>
+          ))}
+          {kept.map(({ account, average, highest }) => (
+            <PlanRow
+              key={account.id}
+              glyph="✓"
+              account={account}
+              name={`Keep ${account.label}`}
+              caption={`Highest ${Math.round(highest)}% of the limit`}
+            >
+              <span className="muted">{Math.round(average)}% on average</span>
+            </PlanRow>
+          ))}
+          {waiting.map(({ account, reason }) => (
+            <PlanRow
+              key={account.id}
+              glyph="…"
+              account={account}
+              name={account.label}
+              caption={openCaptions[reason]}
+            >
+              <span className="muted">{reason === "new" ? windowsText(account) : "—"}</span>
+            </PlanRow>
           ))}
         </ul>
       )}
@@ -346,31 +553,29 @@ function WhenYouWork(props: { readonly series: Series }) {
       note="Weekdays, last 30 days"
       footer={
         busiest === null
-          ? undefined
+          ? hours.every((value) => value === null)
+            ? "No weekday readings yet. The busiest hours show here after a working day."
+            : "No use on weekdays."
           : `Busiest ${hourText(busiest)} to ${hourText(busiest + bandHours)}`
       }
     >
-      {busiest === null ? (
-        <Empty>No weekday readings yet.</Empty>
-      ) : (
-        <div className="an-hours">
-          <SparkBars
-            label={
-              one
-                ? "Average use in each hour of a weekday"
-                : "Average accounts active in each hour of a weekday"
-            }
-            height={workPlot}
-            bars={hours.map((value, index) => ({
-              key: String(index),
-              label: hourText(index),
-              value: value ?? 0,
-              display: value === null ? "No reading" : `${value.toFixed(1)}${unit}`,
-              active: index >= busiest && index < busiest + bandHours,
-            }))}
-          />
-        </div>
-      )}
+      <div className="an-hours">
+        <SparkBars
+          label={
+            one
+              ? "Average use in each hour of a weekday"
+              : "Average accounts active in each hour of a weekday"
+          }
+          height={workPlot}
+          bars={hours.map((value, index) => ({
+            key: String(index),
+            label: hourText(index),
+            value: value ?? 0,
+            display: value === null ? "No reading" : `${value.toFixed(1)}${unit}`,
+            active: busiest !== null && index >= busiest && index < busiest + bandHours,
+          }))}
+        />
+      </div>
     </GlanceCard>
   );
 }
@@ -388,7 +593,11 @@ export function Dashboard(props: {
   return (
     <div className="an-stack">
       <div className="w-side">
-        <TodayCard today={props.today} now={inView.now} />
+        {props.today.uses.length === 0 ? (
+          <LearningCard series={inView} weekend={props.today.weekend} />
+        ) : (
+          <TodayCard today={props.today} now={inView.now} />
+        )}
         <WasteCard series={inView} forecasts={forecasts} connections={props.connections} />
       </div>
       <UntilReset forecasts={forecasts} now={inView.now} />

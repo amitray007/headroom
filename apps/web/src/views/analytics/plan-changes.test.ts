@@ -49,8 +49,15 @@ describe("plan changes", () => {
   test("suggests dropping a plan that is barely used", () => {
     const { changes, keep } = planChangesOf(seriesOf(now, flat("idle", 0.05)));
     expect(changes.map((change) => change.kind)).toEqual(["cancel"]);
-    expect(keep).toBe(0);
+    expect(keep).toEqual([]);
   });
+});
+
+test("a plan with room to spare and no known price asks for the price instead of a verdict", () => {
+  // A third of the limit each week, and the test accounts have no cost entered.
+  const { changes, keep, open } = planChangesOf(seriesOf(now, flat("roomy", 0.2)));
+  expect([changes, keep]).toEqual([[], []]);
+  expect(open.map((plan) => plan.reason)).toEqual(["price"]);
 });
 
 describe("locked days", () => {

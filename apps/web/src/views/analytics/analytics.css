@@ -25,8 +25,7 @@
   line-height: 1.2;
 }
 .an-status,
-.an-note,
-.an-empty {
+.an-note {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -34,9 +33,6 @@
 /* One quiet line under the header when history is short-kept or a load failed. */
 .an-note {
   margin: calc(-1 * var(--space-2)) 0 var(--space-4);
-}
-.an-empty {
-  padding: 24px var(--space-4);
 }
 
 /* The section selector: one card per section, naming its time span and stating its answer. */

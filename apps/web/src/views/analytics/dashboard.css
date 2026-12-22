@@ -13,8 +13,14 @@
   font-weight: 500;
   letter-spacing: -0.01em;
 }
+/* A card with only a sentence holds it in the middle, so a stretched card does not look unfinished. */
+.w-glance-card .w-card-body:has(> .an-none) {
+  align-content: center;
+  justify-items: center;
+}
 .an-none {
   margin: 0;
+  text-align: center;
   font-size: var(--text-sm);
 }
 .an-out {
@@ -57,7 +63,7 @@
   margin: 0;
 }
 /* The usual amount, as an upright tick across the bar. */
-.an-usual::after {
+.an-usual:not([data-learning])::after {
   content: "";
   position: absolute;
   top: -4px;
@@ -158,6 +164,9 @@
 }
 .an-strip i[data-day="locked"] {
   background: var(--danger);
+}
+.an-strip i[data-day="peak"] {
+  background: var(--text-secondary);
 }
 .an-strip i[data-day="unknown"] {
   background: repeating-linear-gradient(135deg, var(--track) 0 3px, transparent 3px 6px);

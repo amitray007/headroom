@@ -14,7 +14,7 @@ export interface DayUse {
 }
 
 /** Comparable days an account needs before its day is called usual or not. */
-const minDays = 4;
+export const minDays = 4;
 /** A gap under this many points of the limit never stands out, however large the ratio. */
 const minGap = 3;
 const busierRatio = 1.5;
@@ -53,25 +53,47 @@ function moodOf(today: number, usual: number): Mood {
   return "usual";
 }
 
-/** One account's day against its usual one; null when today has no reading or too few past days compare. */
-function dayUseOf(series: Series, account: AccountSeries): DayUse | null {
-  if (account.story.inactive || account.story.stale) return null;
+/** What an account used up to this time of day on each earlier comparable day that is known, latest first. */
+function pastDaysOf(series: Series, account: AccountSeries): number[] {
   const midnight = midnightOf(series.now);
-  const span = series.now - midnight;
-  const hours = account.hourly.slice(Math.max(0, Math.floor((midnight - series.from) / hour)));
-  const known = hours.filter((value) => value !== null);
-  if (known.length === 0) return null;
-  const today = known.reduce((sum, value) => sum + value, 0);
   const past: number[] = [];
   for (let back = 1; midnightOf(series.now, -back) >= series.from; back += 1) {
     const start = midnightOf(series.now, -back);
     if (isWeekend(start) !== isWeekend(midnight)) continue;
-    const used = usedAfter(series, account, start, span);
+    const used = usedAfter(series, account, start, series.now - midnight);
     if (used !== null) past.push(used);
   }
+  return past;
+}
+
+const isLive = ({ story }: AccountSeries): boolean => !story.inactive && !story.stale;
+
+/** One account's day against its usual one; null when today has no reading or too few past days compare. */
+function dayUseOf(series: Series, account: AccountSeries): DayUse | null {
+  if (!isLive(account)) return null;
+  const midnight = midnightOf(series.now);
+  const hours = account.hourly.slice(Math.max(0, Math.floor((midnight - series.from) / hour)));
+  const known = hours.filter((value) => value !== null);
+  if (known.length === 0) return null;
+  const today = known.reduce((sum, value) => sum + value, 0);
+  const past = pastDaysOf(series, account);
   if (past.length < minDays) return null;
   const usual = median(past);
   return { account, today, usual, mood: moodOf(today, usual) };
+}
+
+/** An account whose usual day is not known yet, and the comparable days it has so far. */
+export interface Learning {
+  readonly account: AccountSeries;
+  readonly days: number;
+}
+
+/** How far each account is from having a usual day, the nearest first. */
+export function learningOf(series: Series): Learning[] {
+  return series.accounts
+    .filter(isLive)
+    .map((account) => ({ account, days: Math.min(minDays, pastDaysOf(series, account).length) }))
+    .toSorted((a, b) => b.days - a.days);
 }
 
 export interface Today {

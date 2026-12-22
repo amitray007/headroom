@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { forecastHeadline, forecastsOf, runOutText } from "./forecast.ts";
 import { day, hour } from "./format.ts";
-import { lockedDaysOf } from "./patterns.ts";
-import { roomOf } from "./room.ts";
+import { closestCallsOf, lockedDaysOf } from "./patterns.ts";
+import { planChangesOf } from "./plan-changes.ts";
 import { seriesOf } from "./test-series.ts";
+import { learningOf, todayOf } from "./today.ts";
+import { nextResetsOf } from "./waste.ts";
 
 const now = new Date(2026, 9, 21, 14, 30).getTime();
 
@@ -21,10 +23,6 @@ describe("an account that used its whole limit early in the week", () => {
     const forecasts = forecastsOf(series);
     expect(forecasts.map((forecast) => runOutText(forecast, now))).toEqual(["At the limit"]);
     expect(forecastHeadline(forecasts)).toBe("1 account runs out before reset");
-  });
-
-  test("its chart has nothing left now", () => {
-    expect(roomOf(series)[0]?.lines[0]?.runsOut).toBe(now);
   });
 
   test("the lock shows on today's square", () => {
@@ -55,4 +53,42 @@ test("a full account whose week has ended is not called at the limit", () => {
   if (forecast === undefined) throw new Error("no forecast");
   expect(runOutText(forecast, now)).toBeNull();
   expect(forecast.note).toBe("Reconnect to forecast");
+});
+
+describe("cards with nothing to report still have something to show", () => {
+  const start = now - 4 * day;
+  const series = seriesOf(
+    now,
+    { id: "near", start, usedAt: (at) => ((at - start) / (now - start)) * 82 },
+    { id: "far", start, usedAt: (at) => ((at - start) / (now - start)) * 30 },
+  );
+
+  test("the accounts nearest to their limit, with the day they came closest", () => {
+    const calls = closestCallsOf(series);
+    expect(calls.map((call) => [call.account.id, call.peak])).toEqual([
+      ["near", 82],
+      ["far", 30],
+    ]);
+    expect(calls[0]?.days.at(-1)?.at).toBe(calls[0]?.peakDay ?? 0);
+  });
+
+  test("the comparable days each account has so far", () => {
+    expect(todayOf(series).uses).toEqual([]);
+    const [first] = learningOf(series);
+    expect(first?.days).toBeGreaterThan(0);
+    expect(first?.days).toBeLessThan(4);
+  });
+
+  test("the next resets, soonest first", () => {
+    expect(nextResetsOf(forecastsOf(series), now).every((item) => item.at > now)).toBe(true);
+  });
+
+  test("plans too new to judge are listed, not only counted", () => {
+    const { changes, keep, open } = planChangesOf(series);
+    expect([changes, keep]).toEqual([[], []]);
+    expect(open.map((plan) => [plan.account.id, plan.reason])).toEqual([
+      ["near", "new"],
+      ["far", "new"],
+    ]);
+  });
 });

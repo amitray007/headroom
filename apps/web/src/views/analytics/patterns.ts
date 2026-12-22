@@ -23,6 +23,35 @@ export function lockedDaysOf(series: Series, account: AccountSeries): LockedDay[
   });
 }
 
+/** How close an account came to its limit in the last 30 days. */
+export interface ClosestCall {
+  readonly account: AccountSeries;
+  readonly days: readonly LockedDay[];
+  /** The highest percent of the limit used. */
+  readonly peak: number;
+  /** Local midnight of the day it was read. */
+  readonly peakDay: number;
+}
+
+/** Accounts whose limit lasts days. A limit of a few hours keeps no past windows, so its locks are not known. */
+export const daysLimited = (accounts: readonly AccountSeries[]): AccountSeries[] =>
+  accounts.filter((account) => account.story.primary.kind !== "session");
+
+/** The accounts that came nearest to their limit, nearest first; one without a reading is left out. */
+export function closestCallsOf(series: Series): ClosestCall[] {
+  const from = midnightOf(series.now, 1 - patternDays);
+  return daysLimited(series.accounts)
+    .flatMap((account): ClosestCall[] => {
+      let peak: { used: number; at: number } | null = null;
+      for (const { at, used } of account.curves.flatMap((curve) => curve.readings))
+        if (used !== null && at >= from && (peak === null || used > peak.used)) peak = { used, at };
+      if (peak === null) return [];
+      const days = lockedDaysOf(series, account);
+      return [{ account, days, peak: peak.used, peakDay: midnightOf(peak.at) }];
+    })
+    .toSorted((a, b) => b.peak - a.peak);
+}
+
 /**
  * The average for each hour of a weekday; null where no reading covers it. Every account in view: accounts active,
  * a count. One account: points of its own limit used in the hour.

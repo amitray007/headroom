@@ -58,3 +58,20 @@ export function wasteOf(
   });
   return [...limits, ...credits].toSorted((a, b) => a.at - b.at);
 }
+
+/** The next resets with the room each is expected to leave, for when nothing is about to go to waste. */
+export function nextResetsOf(forecasts: readonly Forecast[], now: number): Waste[] {
+  return forecasts
+    .filter((forecast) => forecast.projected !== null)
+    .map(({ account, projected, end, used }) => ({
+      key: account.id,
+      account,
+      at: end,
+      caption: `Resets ${untilText(end, now)} · ${Math.round(Math.max(0, 100 - used))}% left now`,
+      value:
+        (projected ?? 100) >= 99.5
+          ? "All used"
+          : `~${Math.round(100 - (projected ?? 100))}% unused`,
+    }))
+    .toSorted((a, b) => a.at - b.at);
+}
