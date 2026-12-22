@@ -67,7 +67,10 @@ export function runOutText(forecast: Forecast, now: number): string | null {
 /** The Forecast section's answer, for its selector card. */
 export function forecastHeadline(forecasts: readonly Forecast[]): string {
   const known = forecasts.filter((forecast) => forecast.note === null);
-  if (known.length === 0) return "Too early to forecast";
+  if (known.length === 0) {
+    const notes = new Set(forecasts.map((forecast) => forecast.note));
+    return (notes.size === 1 ? forecasts[0]?.note : null) ?? "Too early to forecast";
+  }
   const out = known.filter((forecast) => forecast.runsOut !== null).length;
   if (out === 0) return "Nothing runs out before reset";
   return `${out} ${out === 1 ? "account runs" : "accounts run"} out before reset`;

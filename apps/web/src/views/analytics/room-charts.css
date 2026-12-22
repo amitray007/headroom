@@ -1,4 +1,4 @@
-/* The Forecast section: one card per provider with its room-left chart. */
+/* The Forecast section: one card per account with its room-left chart. */
 
 /* A card left alone in the last row takes the whole row. */
 .rm-cards > :last-child:nth-child(odd) {
@@ -21,8 +21,10 @@
   display: flex;
   flex-direction: column;
 }
+/* Room for two lines at the right, so charts side by side start at the same height. */
 .rm-top {
   display: flex;
+  min-height: 40px;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
@@ -32,6 +34,7 @@
   margin: 0;
 }
 .rm-figures {
+  color: var(--foreground);
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
@@ -41,9 +44,6 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.rm-figures .rm-key {
-  vertical-align: middle;
-}
 .rm-unit {
   color: var(--text-muted);
   font-size: var(--text-base);
@@ -51,6 +51,7 @@
   letter-spacing: 0;
 }
 .rm-verdict {
+  color: var(--foreground);
   display: grid;
   gap: 2px;
   font-size: var(--text-sm);
@@ -60,16 +61,6 @@
 .rm-verdict .muted {
   font-weight: 400;
 }
-.rm-key {
-  display: inline-block;
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--key);
-}
-
 /* The chart sits inside its box without setting its height, so the box can follow the card. */
 .rm-plot {
   position: relative;
@@ -115,28 +106,6 @@
   stroke-linecap: round;
   stroke-width: 3;
 }
-.rm-tip {
-  display: block;
-}
-
-.rm-accounts {
-  display: grid;
-  gap: 4px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  list-style: none;
-}
-.rm-accounts li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-}
-.rm-accounts b {
-  color: var(--foreground);
-  font-weight: 500;
-}
-
 @media (max-width: 900px) {
   .rm-cards {
     grid-template-columns: minmax(0, 1fr);

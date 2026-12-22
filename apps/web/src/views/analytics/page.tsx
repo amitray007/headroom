@@ -6,12 +6,14 @@ import { monthlyUsd } from "@headroom/view-model/wallet";
 import { demoWallet } from "@headroom/view-model/wallet-demo";
 
 import { LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
+import { ClockIcon } from "../../icons.tsx";
 import { useDevicePrefs } from "../../lib/device-prefs.ts";
 import { useExchangeRates } from "../../lib/exchange-rates.ts";
 import { lazyNamed } from "../../lib/lazy-named.ts";
 import { useNow } from "../../lib/now.ts";
 import { useSettings } from "../../lib/settings.tsx";
 import { useWallet } from "../../lib/wallet-store.ts";
+import { EmptyState } from "../../ui/empty-state.tsx";
 import { ErrorNotice } from "../../ui/error-notice.tsx";
 import type { ViewProps } from "../props.ts";
 import { AccountFilter } from "./common.tsx";
@@ -30,7 +32,7 @@ const LegacyReports = lazyNamed(() => import("./legacy/reports.tsx"), "LegacyRep
 
 /**
  * Analytics, in two sections shown one at a time. Dashboard: how today compares, what is about to expire, every
- * limit until its reset, and the patterns of the last weeks. Forecast: the room left per provider over the coming
+ * limit until its reset, and the patterns of the last weeks. Forecast: the room left per account over the coming
  * days. The header holds what both share, and each section's card states its answer, so both read without opening
  * one. Settings can bring back the earlier reports instead. A missing reading is a gap, not zero.
  */
@@ -178,13 +180,15 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
     return (
       <>
         <Head status={status} />
-        <section className="w-card" aria-label="Analytics">
-          <p className="an-empty">
-            {analytics.history.empty
-              ? "No history yet. Headroom reads your limits every few minutes; check back in a day."
-              : "No limits to chart yet. Analytics charts usage limits. Your accounts report money only."}
-          </p>
-        </section>
+        {analytics.history.empty ? (
+          <EmptyState framed icon={<ClockIcon />} title="No History Yet">
+            Headroom reads your limits every few minutes. The first charts show here within a day.
+          </EmptyState>
+        ) : (
+          <EmptyState framed icon={<ClockIcon />} title="No Limits to Chart">
+            Your accounts report money only. Connect one with a usage limit to see it here.
+          </EmptyState>
+        )}
       </>
     );
   }

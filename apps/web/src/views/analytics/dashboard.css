@@ -13,12 +13,39 @@
   font-weight: 500;
   letter-spacing: -0.01em;
 }
+/* A card with only a sentence holds it in the middle, so a stretched card does not look unfinished. */
+.w-glance-card .w-card-body:has(> :is(.an-none, .an-blank)) {
+  align-content: center;
+  justify-items: center;
+}
 .an-none {
   margin: 0;
+  text-align: center;
   font-size: var(--text-sm);
 }
 .an-out {
   color: var(--danger);
+  font-weight: 500;
+}
+
+/* A drawing over a title and one line. */
+.an-blank {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.an-blank .an-art {
+  width: 138px;
+  height: 108px;
+  margin-bottom: var(--space-2);
+}
+.an-blank p {
+  margin: 0;
+}
+.an-blank p:not(.muted) {
   font-weight: 500;
 }
 
@@ -57,7 +84,7 @@
   margin: 0;
 }
 /* The usual amount, as an upright tick across the bar. */
-.an-usual::after {
+.an-usual:not([data-learning])::after {
   content: "";
   position: absolute;
   top: -4px;
@@ -158,6 +185,9 @@
 }
 .an-strip i[data-day="locked"] {
   background: var(--danger);
+}
+.an-strip i[data-day="peak"] {
+  background: var(--text-secondary);
 }
 .an-strip i[data-day="unknown"] {
   background: repeating-linear-gradient(135deg, var(--track) 0 3px, transparent 3px 6px);

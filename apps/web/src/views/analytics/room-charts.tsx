@@ -4,37 +4,24 @@ import { useId, useRef, type PointerEvent } from "react";
 import { shortDate } from "@headroom/view-model/time";
 
 import { BrandMark } from "../../icons.tsx";
-import { cssVars } from "../../ui/css-vars.ts";
 import { cx } from "../../ui/cx.ts";
 import { useSize, useTipLayer } from "./common.tsx";
-import { forecastOf, isReadable, runOutText } from "./forecast.ts";
-import { midnightOf, plural, stampOf } from "./format.ts";
-import {
-  drySpans,
-  horizonOf,
-  roomOf,
-  sizeNote,
-  type Point,
-  type ProviderRoom,
-  type RoomLine,
-} from "./room.ts";
+import { forecastOf, runOutText } from "./forecast.ts";
+import { midnightOf, stampOf } from "./format.ts";
+import { drySpans, expectedAt, horizonOf, roomsOf, type Point, type Room } from "./room.ts";
 import { nextDays } from "./sections.ts";
 import type { AccountSeries, Series } from "./series.ts";
 import "./room-charts.css";
 
-/** The Forecast section: one chart of room left per provider, all in view at once. */
+/** The Forecast section: one chart of room left per account, all in view at once. */
 
-/** Claude and Codex keep one colour each; a provider alone on its chart needs no colour to tell it apart. */
-const providerColors: Partial<Record<ProviderRoom["provider"], string>> = {
+/** A colour per provider, so its accounts read as a pair. The providers with a black and white mark stay neutral. */
+const providerColors: Partial<Record<AccountSeries["story"]["provider"], string>> = {
   claude: "var(--series-3)",
   codex: "var(--series-1)",
+  antigravity: "var(--series-4)",
+  copilot: "var(--series-2)",
 };
-const lineColors = ["var(--series-1)", "var(--series-3)", "var(--series-4)", "var(--series-2)"];
-
-function colorOf(room: ProviderRoom, index: number): string {
-  if (room.lines.length === 1) return providerColors[room.provider] ?? "var(--accent)";
-  return lineColors[index] ?? "var(--series-5)";
-}
 
 const plotTop = 22;
 const plotFoot = 24;
@@ -82,40 +69,30 @@ function labelStep(width: number): number {
   return width < 760 ? 2 : 1;
 }
 
-function readingText(line: RoomLine, at: number, now: number): string {
-  if (at > now && line.next.length === 0) return "too early to forecast";
-  const left = (at > now ? line.next : line.past).findLast((point) => point.at <= at)?.left ?? null;
-  if (left === null) return "no reading";
+function readingText({ past, next }: Room, at: number, now: number): string {
+  if (at > now && next.length === 0) return "No forecast";
+  const left =
+    at > now ? expectedAt(next, at) : (past.findLast((point) => point.at <= at)?.left ?? null);
+  if (left === null) return "No reading";
   return `${at > now ? "~" : ""}${Math.round(left)}% left`;
 }
 
-function Line(props: {
-  readonly line: RoomLine;
-  readonly color: string;
-  readonly now: number;
-  readonly scale: Scale;
-  /** Shade under the line; only a line alone on its chart. */
-  readonly shaded: boolean;
-}) {
-  const { line, scale } = props;
+function Line(props: { readonly room: Room; readonly now: number; readonly scale: Scale }) {
+  const { room, now, scale } = props;
   const fade = useId();
   return (
-    <g style={{ color: props.color }}>
-      {props.shaded ? (
-        <>
-          <defs>
-            <linearGradient id={fade} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={areaPath(line.past, scale)} fill={`url(#${fade})`} />
-          <path d={areaPath(line.next, scale)} fill={`url(#${fade})`} opacity="0.4" />
-        </>
-      ) : null}
-      <path className="rm-line" d={tracePath(line.past, scale)} />
-      <path className="rm-line" data-expected="" d={tracePath(line.next, scale)} />
-      {drySpans(line.next).map((span) => (
+    <>
+      <defs>
+        <linearGradient id={fade} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath(room.past, scale)} fill={`url(#${fade})`} />
+      <path d={areaPath(room.next, scale)} fill={`url(#${fade})`} opacity="0.4" />
+      <path className="rm-line" d={tracePath(room.past, scale)} />
+      <path className="rm-line" data-expected="" d={tracePath(room.next, scale)} />
+      {drySpans(room.next).map((span) => (
         <line
           key={span.from}
           className="rm-dry"
@@ -125,14 +102,15 @@ function Line(props: {
           y2={scale.y(0)}
         />
       ))}
-      <circle className="rm-dot" cx={scale.x(props.now)} cy={scale.y(line.left)} r="5" />
-    </g>
+      {room.left !== null && room.past.at(-1)?.at === now ? (
+        <circle className="rm-dot" cx={scale.x(now)} cy={scale.y(room.left)} r="5" />
+      ) : null}
+    </>
   );
 }
 
-function RoomChart(props: { readonly room: ProviderRoom; readonly now: number }) {
+function RoomChart(props: { readonly room: Room; readonly now: number }) {
   const { room, now } = props;
-  const { lines } = room;
   const box = useRef<HTMLDivElement>(null);
   const cross = useRef<SVGLineElement>(null);
   const size = useSize(box);
@@ -140,7 +118,7 @@ function RoomChart(props: { readonly room: ProviderRoom; readonly now: number })
   const width = Math.max(gutter + 1, size.width);
   const plot = Math.max(minPlot, size.height - plotTop - plotFoot);
   const floor = plotTop + plot;
-  const from = lines[0]?.past[0]?.at ?? now;
+  const from = room.past[0]?.at ?? now;
   const until = horizonOf(now);
   const scale: Scale = {
     x: (at) => gutter + ((at - from) / (until - from)) * (width - gutter),
@@ -160,23 +138,17 @@ function RoomChart(props: { readonly room: ProviderRoom; readonly now: number })
     tip.show(
       event.clientX,
       event.clientY,
-      lines.map((line) => (
-        <span key={line.key} className="rm-tip">
-          {lines.length === 1 ? null : `${line.label}: `}
-          {readingText(line, at, now)}
-        </span>
-      )),
+      readingText(room, at, now),
       `${tickDay.format(at)}, ${shortDate(at)}${at > now ? " · expected" : ""}`,
     );
   };
-  const summary = lines.map((line) => `${line.label} ${Math.round(line.left)}% left`).join(", ");
   return (
     <div ref={box} className="rm-plot" style={{ minHeight: plotTop + minPlot + plotFoot }}>
       <svg
         width={width}
         height={floor + plotFoot}
         role="img"
-        aria-label={`${summary}. The last days and the next ${nextDays}.`}
+        aria-label={`${room.account.label}, ${room.left === null ? "no current reading" : `${Math.round(room.left)}% left`}. The last days and the next ${nextDays}.`}
         onPointerMove={move}
         onPointerLeave={leave}
       >
@@ -205,16 +177,7 @@ function RoomChart(props: { readonly room: ProviderRoom; readonly now: number })
         <text className="rm-axis" data-now="" x={scale.x(now)} y={12} textAnchor="middle">
           Now
         </text>
-        {lines.map((line, index) => (
-          <Line
-            key={line.key}
-            line={line}
-            color={colorOf(room, index)}
-            now={now}
-            scale={scale}
-            shaded={lines.length === 1}
-          />
-        ))}
+        <Line room={room} now={now} scale={scale} />
         <line ref={cross} className="rm-now" y1={plotTop} y2={floor} opacity="0" />
       </svg>
       {tip.node}
@@ -222,107 +185,45 @@ function RoomChart(props: { readonly room: ProviderRoom; readonly now: number })
   );
 }
 
-function verdictOf(lines: readonly RoomLine[], now: number): { text: string; out: boolean } {
-  const times = lines.map((line) => line.runsOut).filter((at) => at !== null);
-  const gone = times.filter((at) => at <= now).length;
-  if (gone > 0)
-    return {
-      text: gone === lines.length ? "Nothing left" : `${gone} of ${lines.length} at the limit`,
-      out: true,
-    };
-  if (times.length > 0) return { text: `Runs out ${stampOf(Math.min(...times), now)}`, out: true };
-  if (lines.every((line) => line.next.length === 0))
-    return { text: "Too early to forecast", out: false };
-  return { text: `Lasts past ${shortDate(horizonOf(now))}`, out: false };
-}
+const perDayText = (perDay: number): string =>
+  perDay > 0 && perDay < 0.5 ? "under 1%" : `${Math.round(perDay)}%`;
 
-function Key(props: { readonly color: string }) {
-  return <i className="rm-key" style={cssVars({ "--key": props.color })} aria-hidden="true" />;
-}
-
-function Figures(props: { readonly room: ProviderRoom; readonly now: number }) {
+function RoomCard(props: { readonly room: Room; readonly now: number }) {
   const { room, now } = props;
-  const only = room.lines.length === 1 ? room.lines[0] : undefined;
-  const verdict = verdictOf(room.lines, now);
-  const perDay = only?.perDay ?? null;
-  return (
-    <div className="rm-top">
-      <p className="rm-figures">
-        {room.lines.map((line, index) => (
-          <span key={line.key}>
-            {only === undefined ? <Key color={colorOf(room, index)} /> : null}
-            {Math.round(line.left)}%
-          </span>
-        ))}
-        <span className="rm-unit">left</span>
-      </p>
-      <p className="rm-verdict">
-        <span className={cx(verdict.out && "an-out")}>{verdict.text}</span>
-        <span className="muted">
-          {perDay === null ? "If the pace holds" : `Using ${Math.round(perDay)}% a day`}
-        </span>
-      </p>
-    </div>
-  );
-}
-
-function AccountLine(props: {
-  readonly account: AccountSeries;
-  readonly color: string | null;
-  readonly now: number;
-}) {
-  const { account, now } = props;
+  const { account, perDay } = room;
+  const headingId = useId();
   const forecast = forecastOf(account, now);
   const out = runOutText(forecast, now);
-  const status = isReadable(account, now) ? null : forecast.note;
-  return (
-    <li>
-      <span>
-        {props.color === null ? null : <Key color={props.color} />}
-        <b>{account.label}</b> {Math.round(100 - Math.min(100, forecast.used))}% left
-      </span>
-      <span className={out === null ? "muted" : "an-out"}>
-        {out ?? status ?? `Resets ${stampOf(forecast.end, now)}`}
-      </span>
-    </li>
-  );
-}
-
-function ProviderCard(props: { readonly room: ProviderRoom; readonly now: number }) {
-  const { room, now } = props;
-  const headingId = useId();
-  const colorFor = (account: AccountSeries): string | null => {
-    const index = room.lines.findIndex((line) => line.key === account.id);
-    return index < 0 ? null : colorOf(room, index);
-  };
-  const note = [plural(room.accounts.length, "account"), sizeNote(room)]
-    .filter((part) => part !== null)
-    .join(" · ");
+  const color = providerColors[account.story.provider] ?? "var(--accent)";
   return (
     <section className="w-glance-card" aria-labelledby={headingId}>
       <div className="w-card">
         <header className="w-card-head">
           <h2 id={headingId} className="rm-name">
-            <BrandMark provider={room.provider} />
-            {room.name}
+            <BrandMark provider={account.story.provider} />
+            {account.label}
           </h2>
-          <span className="muted">{note}</span>
+          <span className="muted">
+            {forecast.end > now ? `Resets ${stampOf(forecast.end, now)}` : "Reset passed"}
+          </span>
         </header>
-        <div className="w-card-body rm-body">
-          {room.lines.length === 0 ? (
-            <p className="an-none muted">No current reading.</p>
-          ) : (
-            <>
-              <Figures room={room} now={now} />
-              <RoomChart room={room} now={now} />
-            </>
-          )}
+        <div className="w-card-body rm-body" style={{ color }}>
+          <div className="rm-top">
+            <p className="rm-figures">
+              {room.left === null ? "—" : `${Math.round(room.left)}%`}
+              <span className="rm-unit">left</span>
+            </p>
+            <p className="rm-verdict">
+              <span className={cx(out !== null && "an-out")}>
+                {out ?? forecast.note ?? "Lasts to its reset"}
+              </span>
+              {perDay === null ? null : (
+                <span className="muted">Using {perDayText(perDay)} a day</span>
+              )}
+            </p>
+          </div>
+          <RoomChart room={room} now={now} />
         </div>
-        <ul className="w-card-foot rm-accounts">
-          {room.accounts.map((account) => (
-            <AccountLine key={account.id} account={account} color={colorFor(account)} now={now} />
-          ))}
-        </ul>
       </div>
     </section>
   );
@@ -331,8 +232,8 @@ function ProviderCard(props: { readonly room: ProviderRoom; readonly now: number
 export function RoomCharts(props: { readonly series: Series }) {
   return (
     <div className="w-side rm-cards">
-      {roomOf(props.series).map((room) => (
-        <ProviderCard key={room.provider} room={room} now={props.series.now} />
+      {roomsOf(props.series).map((room) => (
+        <RoomCard key={room.account.id} room={room} now={props.series.now} />
       ))}
     </div>
   );
