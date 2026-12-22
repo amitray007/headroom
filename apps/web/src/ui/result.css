@@ -1,6 +1,7 @@
 /* Result: a round tick or alert beside a title and a line. */
 .ok {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 28px;
   height: 28px;

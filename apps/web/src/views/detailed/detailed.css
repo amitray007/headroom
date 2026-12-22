@@ -40,6 +40,12 @@
   height: 15px;
 }
 
+@media (pointer: coarse) {
+  .btn.d-arrange {
+    height: 36px;
+  }
+}
+
 /* The Arrange panel: a title, one line, and the provider list. */
 .notif.arrange-pop {
   display: grid;
@@ -301,17 +307,32 @@ div.d-head:active {
   }
 }
 @media (max-width: 720px) {
+  /* The status stays beside the name, and the provider and email get the full width beneath both. */
   .d-head {
-    grid-template-columns: minmax(0, 1fr) auto 18px;
+    grid-template-columns: 20px minmax(0, 1fr) auto 18px;
     grid-template-areas:
-      "who state chev"
-      "limit limit limit"
-      "reset reset reset";
-    gap: var(--space-3);
-    padding: var(--space-3);
+      "brand name state chev"
+      "brand sub sub sub"
+      "limit limit limit limit"
+      "reset reset reset reset";
+    gap: 0 var(--space-3);
+    padding: var(--space-4);
   }
-  .d-head > .d-who {
-    grid-area: who;
+  .d-head :is(.d-who, .d-titles) {
+    display: contents;
+  }
+  .d-who > :first-child {
+    grid-area: brand;
+  }
+  .d-name {
+    grid-area: name;
+  }
+  .d-sub {
+    grid-area: sub;
+  }
+  .d-card.dim .d-who > :first-child,
+  .d-card.dim :is(.d-name, .d-sub) {
+    opacity: 0.55;
   }
   .d-head > .d-state {
     grid-area: state;
@@ -321,10 +342,11 @@ div.d-head:active {
   }
   .d-head > .d-limit {
     grid-area: limit;
+    margin-top: var(--space-3);
   }
   .d-head > .d-reset {
     grid-area: reset;
-    margin-top: -4px;
+    margin-top: var(--space-2);
     text-align: left;
   }
   .d-drawer > .fold-clip > .d-body {
@@ -335,5 +357,28 @@ div.d-head:active {
   }
   .d-tools .ptokens {
     flex: 1 1 100%;
+  }
+  /* The order fills a row; the limits switch and Arrange share the next one. */
+  .d-segs {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .d-segs .seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .d-segs > .seg:first-child {
+    grid-column: 1 / -1;
+  }
+  .btn.d-arrange {
+    margin-right: -10px;
+  }
+}
+/* The smallest phones: a whole first name fits beside a status pill. */
+@media (max-width: 360px) {
+  .d-name {
+    font-size: var(--text-base);
   }
 }

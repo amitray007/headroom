@@ -84,9 +84,11 @@
   .accounts tr.tgroup-row {
     display: block;
   }
+  /* Provider rows and account rows start at one line, past the gutter that holds the grip. */
   .accounts tr.tgroup-row > th {
     display: flex;
     align-items: center;
+    padding-left: 32px;
   }
   .accounts tbody tr:not(.tgroup-row) {
     position: relative;
@@ -140,6 +142,10 @@
   .accounts .tacts {
     grid-area: acts;
   }
+  /* The menu's dots, not the button's edge, line up with the figures below. */
+  .accounts .tacts .kebab {
+    margin-right: -8px;
+  }
   /* Reconnect is a wide split button; beside the name it would squeeze the email, so it takes its own line. */
   .accounts tbody tr:has(> .tacts .split) {
     grid-template-areas:
@@ -150,6 +156,15 @@
   }
   .accounts tbody tr:has(> .tacts .split) > .tacts {
     justify-self: end;
+  }
+}
+/* On a phone the card's header keeps the same inset as every other card. */
+@media (max-width: 720px) {
+  .connect-page .tablecard .thead-row {
+    padding: var(--space-4) var(--space-4) 14px;
+  }
+  .connect-page .tablecard .table-note {
+    padding-inline: var(--space-4);
   }
 }
 /* A tablet has room for the limit beside the name: name, limit and menu on one line, status and refresh time under
@@ -173,9 +188,13 @@
 }
 
 /* Drag to reorder: a grip on each provider row and each account row. Only the grip starts a drag. */
-.accounts .tgroup-row th,
-.accounts .tname {
+.accounts .tgroup-row th {
   position: relative;
+}
+@media (min-width: 1011px) {
+  .accounts .tname {
+    position: relative;
+  }
 }
 .drag-handle {
   position: absolute;

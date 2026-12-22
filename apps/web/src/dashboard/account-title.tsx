@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, demoRefusal, isDemoRefusal } from "../api.ts";
 import { AlertIcon, CheckIcon, PencilIcon } from "../icons.tsx";
+import { Breakable } from "../ui/breakable.tsx";
 
 const maxName = 40;
 const savedMs = 1600;
@@ -121,7 +122,9 @@ export function AccountTitle(props: {
       </h3>
       {props.identity === null ? null : (
         <div className="ident">
-          <span className="who">{props.identity}</span>
+          <span className="who">
+            <Breakable text={props.identity} />
+          </span>
         </div>
       )}
     </div>

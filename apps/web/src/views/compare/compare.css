@@ -516,16 +516,6 @@
   .cmp-best-tip {
     margin-left: auto;
   }
-  /* The button sits at the card's right edge, so the tip opens leftwards from it. */
-  .cmp-best-tip .tip {
-    left: auto;
-    right: -8px;
-    translate: 0 5px;
-    transform-origin: bottom right;
-  }
-  .cmp-best-tip .info.open .tip {
-    translate: 0 0;
-  }
   .cmp-chips {
     order: 6;
     flex: 1 1 100%;
@@ -537,9 +527,9 @@
 /* ---------- Phone ---------- */
 @media (max-width: 720px) {
   .cmp-matrix th:first-child {
-    min-width: 124px;
-    max-width: 124px;
-    padding-left: var(--space-3);
+    min-width: 136px;
+    max-width: 136px;
+    padding-left: var(--space-4);
     padding-right: var(--space-2);
   }
   .cmp-acct .name {
@@ -553,11 +543,22 @@
   .cmp-acct .name .plan .sep {
     display: none;
   }
-  /* The narrow account column wraps an email at any character; it never runs into the next column. */
+  /* The narrow account column wraps an email between its parts; it never runs into the next column. */
   .cmp-acct .sub .who {
     display: block;
+    font-size: var(--text-xs);
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 720px) {
+  .cmp-matrix th:last-child,
+  .cmp-matrix td:last-child {
+    padding-right: var(--space-4);
+  }
+  .cmp-single {
+    padding: var(--space-4);
   }
 }
 

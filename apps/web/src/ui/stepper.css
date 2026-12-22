@@ -54,3 +54,14 @@
   color: var(--danger);
   border-color: color-mix(in oklab, var(--danger) 30%, var(--border));
 }
+/* Four steps share one row on a phone. */
+@media (max-width: 480px) {
+  .stepper {
+    gap: var(--space-1);
+  }
+  .stepper li {
+    gap: 6px;
+    padding: 3px 8px 3px 3px;
+    font-size: var(--text-xs);
+  }
+}

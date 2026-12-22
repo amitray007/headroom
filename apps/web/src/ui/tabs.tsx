@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 import { cx } from "./cx.ts";
+import { keepInView } from "./keep-in-view.ts";
 import "./tabs.css";
 
 /** One tab: the value it selects and what it shows. */
@@ -44,6 +45,8 @@ export function Tabs<T extends string>(props: {
         markEl.removeAttribute("data-on");
         return;
       }
+      // On a phone the row can scroll: keep the chosen tab in sight.
+      if (!vertical) keepInView(listEl, chosen);
       const arriving = !markEl.hasAttribute("data-on");
       if (arriving) markEl.setAttribute("data-snap", "");
       markEl.style.setProperty("--tab-x", `${chosen.offsetLeft}px`);
@@ -60,7 +63,7 @@ export function Tabs<T extends string>(props: {
     const watcher = new ResizeObserver(place);
     watcher.observe(listEl);
     return () => watcher.disconnect();
-  }, [at, indicator]);
+  }, [at, indicator, vertical]);
 
   const move = (event: KeyboardEvent<HTMLDivElement>): void => {
     const forward = vertical ? "ArrowDown" : "ArrowRight";

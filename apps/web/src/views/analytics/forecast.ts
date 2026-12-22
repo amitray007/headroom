@@ -61,7 +61,7 @@ export function runOutText(forecast: Forecast, now: number): string | null {
   if (at === null) return null;
   if (forecast.used >= 100) return "At the limit";
   // Past six days the hour adds nothing.
-  return `Runs out ${at - now >= 6 * day ? shortDate(at) : stampOf(at, now)}`;
+  return `Runs out ${at - now >= 6 * day ? shortDate(at).replace(" ", "\u00a0") : stampOf(at, now)}`;
 }
 
 /** The Forecast section's answer, for its selector card. */

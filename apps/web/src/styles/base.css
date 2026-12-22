@@ -80,11 +80,10 @@ html [popover]:not(:popover-open) {
   display: none;
 }
 
-/* Touch keyboards zoom into a field under 16px; on a touch screen every text field is 16px. */
+/* Touch keyboards zoom into a field under 16px; on a touch screen every text field is 16px, whatever size the
+   component gives it (hence the doubled :root). */
 @media (pointer: coarse) {
-  input:not([type="checkbox"], [type="radio"], [type="range"]),
-  textarea,
-  select {
+  :root:root :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
     font-size: var(--text-md);
   }
 }

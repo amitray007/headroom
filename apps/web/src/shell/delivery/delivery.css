@@ -3,6 +3,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 0;
 }
+/* The smallest phones: two cards side by side would push a name into its border. */
+@media (max-width: 360px) {
+  .dl-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .dl-cards .card {
   align-content: center;
   gap: 6px;

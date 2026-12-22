@@ -32,10 +32,10 @@ export function clockText(at: number): string {
 /** "08:00", for an hour of the day. */
 export const hourText = (value: number): string => `${pad(value)}:00`;
 
-/** "Thu 22:21"; a date once the weekday would be ambiguous (six days or more ahead): "Oct 24 01:17". */
+/** "Thu 22:21"; a date once the weekday would be ambiguous (six days or more ahead): "Oct 24 01:17". Never splits over two lines. */
 export function stampOf(at: number, now: number): string {
   const name = at - now >= 6 * day ? shortDate(at) : (dayNames[new Date(at).getDay()] ?? "");
-  return `${name} ${clockText(at)}`;
+  return `${name} ${clockText(at)}`.replaceAll(" ", "\u00a0");
 }
 
 /** "in 5 h", "in 3 days". */

@@ -59,6 +59,11 @@
     color: var(--foreground);
   }
 }
+@media (pointer: coarse) {
+  .ptoken {
+    height: 36px;
+  }
+}
 .ptokens > .sk {
   flex: none;
 }

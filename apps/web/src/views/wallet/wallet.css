@@ -127,9 +127,9 @@
 }
 /* On a touch screen a caption link is a 32px-tall target; the caption gives the extra height back with its margin. */
 @media (pointer: coarse) {
-  .w-cap {
+  .w-cap:has(.w-cap-trigger) {
     align-items: center;
-    margin-block: -6px;
+    margin-block: -7px;
   }
   .w-cap-trigger {
     min-height: 32px;
@@ -180,6 +180,20 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     width: 100%;
+  }
+}
+
+/* The smallest phones: "$660.70 / month" beside "Subscriptions" and its attention icon needs a smaller figure. */
+@media (max-width: 360px) {
+  .w-stat .w-num {
+    gap: 4px;
+    font-size: 20px;
+  }
+  .w-stat .w-num .unit {
+    font-size: var(--text-xs);
+  }
+  .w-group {
+    gap: var(--space-2);
   }
 }
 
@@ -234,6 +248,7 @@
 }
 .w-group .muted {
   font-size: var(--text-sm);
+  white-space: nowrap;
 }
 .w-group .w-subtotal {
   margin-left: auto;
@@ -427,33 +442,15 @@ html[data-density="compact"] .w-row {
   }
   .w-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "who act"
-      "cost cost"
-      "used used"
-      "renew renew"
-      "spend spend"
-      "credits credits";
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
+    padding: var(--space-3) var(--space-4);
   }
   .w-who {
-    grid-area: who;
+    grid-area: 1 / 1;
   }
-  .w-c-cost {
-    grid-area: cost;
-  }
-  .w-c-used {
-    grid-area: used;
-  }
-  .w-c-renew {
-    grid-area: renew;
-  }
-  .w-c-spend {
-    grid-area: spend;
-  }
-  .w-c-credits {
-    grid-area: credits;
+  /* The cells flow one under another, so a missing one leaves no gap. */
+  .w-row > .w-col {
+    grid-column: 1 / -1;
   }
   /* Stacked, the column header is gone, so a cell names itself. */
   .w-col[data-label],
@@ -474,12 +471,14 @@ html[data-density="compact"] .w-row {
     display: none;
   }
   .w-row > .w-act {
-    grid-area: act;
+    grid-area: 1 / 2;
+    /* The last icon, not its button's edge, lines up with the figures below. */
+    margin-right: -12px;
   }
   .w-topup {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "account act"
+      "account ."
       "date paid"
       "credits credits"
       "note note";
@@ -707,6 +706,12 @@ html[data-density="compact"] .w-row {
   border-color: var(--border-strong);
   background: var(--surface);
   color: var(--foreground);
+}
+@media (pointer: coarse) {
+  .w-chip {
+    min-height: 36px;
+    border-radius: var(--radius-control);
+  }
 }
 .w-chip:active {
   scale: 0.97;

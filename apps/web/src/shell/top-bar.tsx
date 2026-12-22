@@ -27,7 +27,11 @@ export function TopBar(props: {
       {props.view === null ? null : <ViewSwitcher active={props.view} />}
       <nav aria-label="Page">
         {props.view === null ? (
-          <ButtonLink href={href({ page: "overview" })}>Back to Accounts</ButtonLink>
+          <ButtonLink href={href({ page: "overview" })}>
+            <span>
+              Back<span className="back-to"> to Accounts</span>
+            </span>
+          </ButtonLink>
         ) : (
           <ButtonLink variant="primary" icon={<PlusIcon />} href={href({ page: "connect" })}>
             Connect

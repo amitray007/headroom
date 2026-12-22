@@ -35,7 +35,7 @@ export function wasteOf(
         key: account.id,
         account,
         at: end,
-        caption: `Resets ${untilText(end, now)} · ${Math.round(100 - used)}% left now`,
+        caption: `Resets ${untilText(end, now)} · ${Math.round(100 - used)}% left`,
         value: `~${Math.round(100 - projected)}% unused`,
       },
     ];
@@ -67,7 +67,7 @@ export function nextResetsOf(forecasts: readonly Forecast[], now: number): Waste
       key: account.id,
       account,
       at: end,
-      caption: `Resets ${untilText(end, now)} · ${Math.round(Math.max(0, 100 - used))}% left now`,
+      caption: `Resets ${untilText(end, now)} · ${Math.round(Math.max(0, 100 - used))}% left`,
       value:
         (projected ?? 100) >= 99.5
           ? "All used"

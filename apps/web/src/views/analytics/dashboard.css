@@ -230,6 +230,9 @@
     gap: 6px var(--space-3);
     padding: 9px 0;
   }
+  .an-table thead tr {
+    padding-top: 0;
+  }
   .an-table tbody tr:last-child {
     padding-bottom: 0;
   }
@@ -238,6 +241,9 @@
     max-width: none;
     min-width: 0;
     padding: 0;
+    white-space: normal;
+  }
+  .an-table .an-who-name {
     white-space: normal;
   }
   .an-table td.an-table-bar {

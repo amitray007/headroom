@@ -254,7 +254,7 @@ html[data-privacy] .menu-who:hover b {
   bottom: calc(100% + 6px);
   translate: -50% 5px;
   scale: 0.97;
-  transform-origin: bottom center;
+  transform-origin: calc(50% - var(--tip-shift, 0px)) 100%;
   min-width: 0;
   max-width: min(22rem, calc(100vw - 20px));
   padding: 12px 14px;
@@ -263,7 +263,7 @@ html[data-privacy] .menu-who:hover b {
     opacity 140ms var(--ease-standard),
     translate 140ms var(--ease-standard),
     scale 140ms var(--ease-standard),
-    visibility 0s linear 140ms;
+    display 140ms allow-discrete;
 }
 .info.open .tip {
   scale: 1;
@@ -271,7 +271,21 @@ html[data-privacy] .menu-who:hover b {
     opacity var(--dur-fast) var(--ease-enter),
     translate var(--dur-spring) var(--ease-spring),
     scale var(--dur-spring) var(--ease-spring),
-    visibility 0s;
+    display var(--dur-spring) allow-discrete;
+}
+@starting-style {
+  .info.open .tip {
+    opacity: 0;
+    translate: -50% 5px;
+    scale: 0.97;
+  }
+}
+/* A long line wraps on a phone instead of running out of the panel. */
+@media (max-width: 720px) {
+  .tip {
+    width: max-content;
+    white-space: normal;
+  }
 }
 .infobtn:focus-visible {
   outline: 2px solid var(--ring);

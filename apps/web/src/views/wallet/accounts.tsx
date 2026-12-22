@@ -14,6 +14,7 @@ import {
 
 import { useNow } from "../../lib/now.ts";
 import { useSettings } from "../../lib/settings.tsx";
+import { Breakable } from "../../ui/breakable.tsx";
 import { Button } from "../../ui/button.tsx";
 import { Pill } from "../../ui/pill.tsx";
 import { headlineOf, RowLimit } from "../detailed/limit.tsx";
@@ -118,12 +119,15 @@ function AccountRow(props: {
               <span className="sep" aria-hidden="true">
                 ·
               </span>
+              <wbr />
               {plan}
             </span>
           )}
         </span>
         {connection.identity === null ? null : (
-          <span className="w-sub who">{connection.identity}</span>
+          <span className="w-sub who">
+            <Breakable text={connection.identity} />
+          </span>
         )}
       </div>
       <div className="w-col w-c-cost" data-label="Cost / Month">

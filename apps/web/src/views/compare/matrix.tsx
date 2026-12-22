@@ -4,6 +4,7 @@ import { AlertIcon, PauseIcon } from "../../icons.tsx";
 import { formatNumber } from "@headroom/view-model/present";
 import { When } from "../../lib/when.tsx";
 import { Bar } from "../../ui/bar.tsx";
+import { Breakable } from "../../ui/breakable.tsx";
 import { cx } from "../../ui/cx.ts";
 import { VerifiedSeal } from "../../ui/verified-seal.tsx";
 import {
@@ -199,7 +200,9 @@ function AccountCell(props: { readonly row: Row; readonly recommended: boolean }
         </>
       ) : row.connection.identity === null ? null : (
         <span className="sub">
-          <span className="who">{row.connection.identity}</span>
+          <span className="who">
+            <Breakable text={row.connection.identity} />
+          </span>
         </span>
       )}
     </div>

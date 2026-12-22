@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { href, views, type ViewId } from "../router.ts";
+import { keepInView } from "./keep-in-view.ts";
 
 interface Pill {
   readonly x: number;
@@ -25,9 +26,7 @@ export function ViewSwitcher(props: { readonly active: ViewId }) {
       const link = nav.querySelector<HTMLElement>(`[data-view="${props.active}"]`);
       if (link === null) return;
       // On a phone the row can scroll: keep the active view in sight.
-      const right = link.offsetLeft + link.offsetWidth;
-      if (right > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = right - nav.clientWidth;
-      else if (link.offsetLeft < nav.scrollLeft) nav.scrollLeft = link.offsetLeft;
+      keepInView(nav, link);
       const next = { x: link.offsetLeft, width: link.offsetWidth };
       setPill((current) =>
         current?.x === next.x && current.width === next.width

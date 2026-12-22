@@ -89,6 +89,7 @@
 .sp-dot {
   width: 8px;
   height: 8px;
+  flex: none;
   border-radius: 50%;
 }
 .sp-table .sp-mix-head,
@@ -182,6 +183,9 @@
   }
 }
 @media (max-width: 640px) {
+  .sp-body {
+    padding: var(--space-4);
+  }
   .sp-table .sp-n,
   .sp-table td.num:not(.sp-total, .sp-share) {
     display: none;
