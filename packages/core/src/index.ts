@@ -136,6 +136,7 @@ export {
   ActionNotConfirmedError,
   UnsupportedActionError,
   ActionNotAllowedError,
+  isActionLeaseHolder,
   type ActionOutcome,
   type PerformActionInput,
 } from "./services/actions.ts";

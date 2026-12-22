@@ -5,6 +5,7 @@ import {
   accountActionKindSchema,
   authMethodSchema,
   autoResetRuleSchema,
+  isActionLeaseHolder,
   notificationAmountUnitSchema,
   spendBudgetInputSchema,
   type DisconnectResult,
@@ -247,28 +248,21 @@ export function connectionRoutes(ctx: AppContext): Hono<Env> {
   });
 
   /**
-   * Disconnect: provider revocation where documented, then delete everything local. Runs under
-   * the connection's lease, waiting briefly for a collection in flight, so the delete never
-   * pulls the connection out from under it.
+   * Disconnect: provider revocation where documented, then delete everything local. A collection in
+   * flight does not delay it: the delete cascades, the collection's later writes fail on their
+   * foreign keys, and it ends skipped.
    */
   app.delete("/:id", async (c) => {
     const connection = ctx.connections.get(c.req.param("id"));
     if (!connection) return c.json({ error: "not_found" }, 404);
     const holder = `disconnect:${Bun.randomUUIDv7()}`;
-    let acquired: boolean;
     try {
-      acquired = await ctx.leases.acquireWithin(
-        connection.id,
-        holder,
-        ctx.collection.leaseTtlMs,
-        ctx.disconnectWaitMs,
-      );
+      await leaseAfterAccountActions(ctx, connection.id, holder);
     } catch (error) {
       // Deleted by another request while this one waited.
       if (!ctx.connections.get(connection.id)) return c.json({ error: "not_found" }, 404);
       throw error;
     }
-    if (!acquired) return c.json({ error: "connection_busy" }, 409);
     try {
       const connector = ctx.registry.get(connection.provider);
       const record = ctx.credentials.get(connection.id);
@@ -292,4 +286,24 @@ export function connectionRoutes(ctx: AppContext): Hono<Env> {
   });
 
   return app;
+}
+
+const actionPollMs = 250;
+
+/**
+ * Take the lease for Disconnect where it can. An account action may already have reached the
+ * provider, so Disconnect waits until the action records its outcome; any other holder is passed.
+ */
+async function leaseAfterAccountActions(
+  ctx: AppContext,
+  connectionId: string,
+  holder: string,
+): Promise<void> {
+  while (
+    !ctx.leases.acquire(connectionId, holder, ctx.collection.leaseTtlMs) &&
+    isActionLeaseHolder(ctx.leases.holderOf(connectionId))
+  ) {
+    // eslint-disable-next-line no-await-in-loop -- polling for the action to finish
+    await Bun.sleep(actionPollMs);
+  }
 }

@@ -126,6 +126,41 @@ describe("account actions route", () => {
     expect(s.connector.calls.filter((c) => c.startsWith("action:"))).toHaveLength(1);
   });
 
+  test("disconnect waits for an action in flight, so its outcome is recorded first", async () => {
+    const s = await connectedCodex({});
+    allowActions(s.ctx);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    s.connector.performAction = async () => {
+      started.resolve();
+      await finish.promise;
+      return { status: "succeeded", providerReference: "credit-1", detail: null };
+    };
+    const action = s.app.request(
+      url(s.ctx, `/api/connections/${s.connectionId}/actions`),
+      jsonPost(
+        s.ctx,
+        { action: "consume_reset_credit", creditId: "credit-1", confirm: true },
+        { cookie: s.cookie },
+      ),
+    );
+    await started.promise;
+    const disconnect = s.app.request(url(s.ctx, `/api/connections/${s.connectionId}`), {
+      method: "DELETE",
+      headers: { cookie: s.cookie, origin: url(s.ctx, "") },
+    });
+    await Bun.sleep(30);
+    expect(s.ctx.connections.get(s.connectionId)).not.toBeNull();
+    finish.resolve();
+    const done = await action;
+    expect(done.status).toBe(200);
+    expect(z.object({ action: z.object({ state: z.string() }) }).parse(await done.json())).toEqual({
+      action: { state: "succeeded" },
+    });
+    expect((await disconnect).status).toBe(200);
+    expect(s.ctx.connections.get(s.connectionId)).toBeNull();
+  });
+
   test("a signed-out caller cannot trigger an action", async () => {
     const s = await connectedCodex({});
     const response = await s.app.request(

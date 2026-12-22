@@ -303,7 +303,7 @@ describe("connection actions", () => {
     expect(connector.calls.filter((call) => call === "collect")).toHaveLength(1);
   });
 
-  test("disconnect waits for a collection in flight instead of failing it", async () => {
+  test("disconnect does not wait for a collection in flight; the collection ends skipped", async () => {
     const { connector, ctx, app, cookie, post, connectionId } = await connected();
     connector.calls.length = 0;
     const started = gate();
@@ -315,30 +315,17 @@ describe("connection actions", () => {
     };
     const refresh = post(`/api/connections/${connectionId}/refresh`);
     await started.promise;
-    const disconnect = app.request(url(ctx, `/api/connections/${connectionId}`), {
+    const disconnect = await app.request(url(ctx, `/api/connections/${connectionId}`), {
       method: "DELETE",
       headers: { cookie, origin: url(ctx, "") },
     });
-    await Bun.sleep(30);
-    expect(ctx.connections.get(connectionId)).not.toBeNull();
-    finish.open();
-    expect((await refresh).status).toBe(200);
-    expect((await disconnect).status).toBe(200);
+    expect(disconnect.status).toBe(200);
     expect(ctx.connections.get(connectionId)).toBeNull();
-  });
-
-  test("disconnect answers 409 connection_busy when the lease stays held", async () => {
-    const { ctx, cookie, connector, connectionId } = await connected();
-    const busy = { ...ctx, disconnectWaitMs: 40 };
-    const busyApp = createApp(busy);
-    expect(ctx.leases.acquire(connectionId, "collect:other", 60_000)).toBe(true);
-    const response = await busyApp.request(url(ctx, `/api/connections/${connectionId}`), {
-      method: "DELETE",
-      headers: { cookie, origin: url(ctx, "") },
+    finish.open();
+    expect(await (await refresh).json()).toMatchObject({
+      outcome: { status: "skipped", reason: "not_collectable" },
     });
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: "connection_busy" });
-    expect(ctx.connections.get(connectionId)).not.toBeNull();
-    expect(connector.calls).not.toContain("disconnect");
+    expect(ctx.credentials.get(connectionId)).toBeNull();
+    expect(ctx.snapshots.latest(connectionId)).toBeNull();
   });
 });

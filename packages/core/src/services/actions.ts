@@ -116,7 +116,7 @@ export class ActionService {
     try {
       result = await this.deps.leases.withLease(
         connection.id,
-        `action:${row.id}`,
+        actionLeaseHolder(row.id),
         this.leaseTtlMs,
         async () => {
           this.deps.actions.markSubmitted(row.id);
@@ -144,7 +144,7 @@ export class ActionService {
 
     switch (result.status) {
       case "succeeded": {
-        const collection = await this.deps.collection.run(connection.id, `action:${row.id}`);
+        const collection = await this.deps.collection.run(connection.id, actionLeaseHolder(row.id));
         const snapshotId = this.deps.snapshots.latest(connection.id)?.snapshot.id ?? null;
         const done = this.deps.actions.complete(row.id, "succeeded", {
           providerReference: result.providerReference,
@@ -178,6 +178,17 @@ export class ActionService {
     if (!credit?.usable) throw new ActionNotAllowedError("credit_not_usable");
     return credit.providerCreditId;
   }
+}
+
+const actionHolderPrefix = "action:";
+
+function actionLeaseHolder(actionId: string): string {
+  return `${actionHolderPrefix}${actionId}`;
+}
+
+/** True when an account action, or the collection that follows it, holds the lease. */
+export function isActionLeaseHolder(holder: string | null): boolean {
+  return holder?.startsWith(actionHolderPrefix) ?? false;
 }
 
 function assertNever(value: never): never {
