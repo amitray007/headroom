@@ -18,8 +18,10 @@ export function PhoneActions(props: {
   readonly id: string;
   readonly name: string;
   readonly paused: boolean;
-  /** A disconnected account has nothing to pause or refresh. */
-  readonly signedIn: boolean;
+  /** Disconnected, or before the first refresh, there is nothing to pause or refresh. */
+  readonly running: boolean;
+  /** The first refresh has not finished: only the name can change. */
+  readonly waiting: boolean;
   readonly onRename: () => void;
   /** Reload the overview; resolves when the new list is in. */
   readonly onChanged: () => Promise<void>;
@@ -73,14 +75,17 @@ export function PhoneActions(props: {
     <>
       {state === "failed" ? (
         <output className="saved refused">{demo ? "Demo Mode" : "Failed"}</output>
-      ) : null}
+      ) : (
+        <output className="sr">{state === "busy" ? `Updating ${name}` : ""}</output>
+      )}
       <Menu
         variant="row"
         label={`Actions for ${name}`}
         trigger={state === "busy" ? <Spinner /> : <DotsIcon />}
         triggerClassName="btn quiet sm kebab"
+        busy={state === "busy"}
       >
-        {props.signedIn ? (
+        {props.running ? (
           <>
             <MenuItem icon={<RetryIcon />} onSelect={() => void run(() => api.refresh(id))}>
               Refresh
@@ -96,9 +101,11 @@ export function PhoneActions(props: {
         <MenuItem icon={<PencilIcon />} onSelect={props.onRename}>
           Rename
         </MenuItem>
-        <MenuItem danger icon={<CloseIcon />} onSelect={() => setAsking(true)}>
-          Disconnect
-        </MenuItem>
+        {props.waiting ? null : (
+          <MenuItem danger icon={<CloseIcon />} onSelect={() => setAsking(true)}>
+            Disconnect
+          </MenuItem>
+        )}
       </Menu>
       <Dialog open={asking} onClose={() => setAsking(false)} title={`Disconnect ${name}?`}>
         <section className="dsec">

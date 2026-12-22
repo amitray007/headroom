@@ -10,9 +10,10 @@ export function useTabScroll(phone: boolean, view: ViewId | null): void {
   const places = useRef(new Map<ViewId | null, number>());
   const shown = useRef(view);
   useLayoutEffect(() => {
-    if (!phone) return;
-    if (shown.current !== view) window.scrollTo(0, places.current.get(view) ?? 0);
+    const moved = shown.current !== view;
     shown.current = view;
+    if (!phone) return;
+    if (moved) window.scrollTo(0, places.current.get(view) ?? 0);
     const onScroll = (): void => {
       if (view !== null) places.current.set(view, window.scrollY);
     };

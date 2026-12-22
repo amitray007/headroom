@@ -9,11 +9,10 @@ function subscribe(notify: () => void): () => void {
   return () => query.removeEventListener("change", notify);
 }
 
+/** Whether the window has the phone layout right now, for code outside rendering. */
+export const isPhone = (): boolean => window.matchMedia(phoneQuery).matches;
+
 /** True while the window has the phone layout: a tab bar, sheets, and rows instead of tables. */
 export function usePhone(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(phoneQuery).matches,
-    () => false,
-  );
+  return useSyncExternalStore(subscribe, isPhone, () => false);
 }

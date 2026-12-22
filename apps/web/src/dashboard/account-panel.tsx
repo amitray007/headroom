@@ -200,12 +200,13 @@ export function AccountPanel(props: {
           />
           <div className="right">
             <StatusSlot statusKey={statusKey}>{right}</StatusSlot>
-            {phone && !waiting ? (
+            {phone ? (
               <PhoneActions
                 id={connection.id}
                 name={accountName(connection)}
                 paused={paused}
-                signedIn={!disconnected}
+                running={!disconnected && !waiting}
+                waiting={waiting}
                 onRename={() => setRenaming(true)}
                 onChanged={onChanged}
                 onDisconnected={() => props.onDisconnected(connection.id)}

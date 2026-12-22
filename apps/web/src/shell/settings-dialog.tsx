@@ -500,7 +500,15 @@ function SectionList(props: { readonly onOpen: (tab: SettingsTab) => void }) {
   );
 }
 
-/** The owner's preferences, in tabs; on a phone, a list of sections that each open a screen. Every change applies at once and is saved by the settings store. */
+/** Opening Settings lands on the list; opening one section, as Send Feedback does, lands on that section. */
+function levelFor(openOn: SettingsTab): "list" | "section" {
+  return openOn === "general" ? "list" : "section";
+}
+
+/**
+ * The owner's preferences, in tabs; on a phone, a list of sections that each open a screen. Every change applies at
+ * once and is saved by the settings store.
+ */
 export function SettingsDialog(props: {
   readonly open: boolean;
   /** The tab shown each time the dialog opens. */
@@ -521,15 +529,15 @@ export function SettingsDialog(props: {
   const [wasOpen, setWasOpen] = useState(props.open);
   const panelId = useId();
   const phone = usePhone();
-  // The phone's second level: the open section, or null on the list.
-  const [level, setLevel] = useState<"list" | "section">("list");
+  // The phone's two levels: the list of sections, or the section in `tab`.
+  const [level, setLevel] = useState(() => levelFor(props.openOn));
   const { demo } = useDevicePrefs();
   // The dialog opens on the tab that asked for it every time.
   if (props.open !== wasOpen) {
     setWasOpen(props.open);
     if (props.open) {
       setTab(props.openOn);
-      setLevel(props.openOn === "general" ? "list" : "section");
+      setLevel(levelFor(props.openOn));
       setDirection("swap");
     }
   }
@@ -541,6 +549,7 @@ export function SettingsDialog(props: {
     const index = (value: SettingsTab): number => tabs.findIndex((entry) => entry.value === value);
     setDirection(index(next) > index(tab) ? "next" : "prev");
     setTab(next);
+    setLevel("section");
   };
   const change = (patch: SettingsPatch): void => void store.update(patch);
   // The pressed row or the back button is gone after a move between levels, so focus goes to the new screen.

@@ -30,6 +30,8 @@ interface LayerProps {
   readonly children: ReactNode;
   /** Open on a resting mouse pointer (not touch); a click pins it open. */
   readonly openOnHover?: boolean;
+  /** An action from this layer is running: the trigger keeps focus and ignores presses. */
+  readonly busy?: boolean;
 }
 
 function Trigger({
@@ -39,6 +41,7 @@ function Trigger({
   label,
   trigger,
   triggerClassName,
+  busy = false,
 }: Omit<LayerProps, "children"> & {
   readonly layer: FloatingLayer;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
@@ -53,10 +56,12 @@ function Trigger({
       aria-haspopup={popup}
       aria-expanded={layer.open}
       aria-controls={layer.panelId}
-      onClick={layer.toggle}
+      aria-disabled={busy ? true : undefined}
+      aria-busy={busy ? true : undefined}
+      onClick={busy ? undefined : layer.toggle}
       {...layer.triggerHover}
       onKeyDown={(event) => {
-        if (popup === "menu" && event.key === "ArrowDown" && !layer.open) {
+        if (!busy && popup === "menu" && event.key === "ArrowDown" && !layer.open) {
           event.preventDefault();
           layer.show();
         }
@@ -185,6 +190,7 @@ export function Menu(props: LayerProps & { readonly variant?: "account" | "row" 
         triggerClassName={props.triggerClassName}
         layer={layer}
         triggerRef={triggerRef}
+        busy={props.busy === true}
         popup="menu"
       />
       <CloseContext value={layer.hide}>

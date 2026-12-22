@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { ChevronLeftIcon, CloseIcon } from "../icons.tsx";
 import { Button } from "./button.tsx";
+import { isPhone } from "../lib/use-phone.ts";
 import { cx } from "./cx.ts";
 import { SheetGrip } from "./sheet-grip.tsx";
 
@@ -28,8 +29,8 @@ export function Dialog(props: {
     const dialog = ref.current;
     if (dialog === null) return;
     if (open && !dialog.open) {
-      // On a touch screen the sheet itself takes focus, so its first button does not open with a focus ring.
-      dialog.toggleAttribute("autofocus", window.matchMedia("(pointer: coarse)").matches);
+      // On a phone the sheet itself takes focus, so its first button does not open with a focus ring.
+      dialog.toggleAttribute("autofocus", isPhone());
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();

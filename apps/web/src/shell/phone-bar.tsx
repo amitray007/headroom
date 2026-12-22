@@ -24,7 +24,7 @@ export function PhoneBar(props: {
             <ChevronLeftIcon />
           </a>
         ) : null}
-        <p className="phone-title">{view === null ? "Connect" : tabTitle(view)}</p>
+        <h1 className="phone-title">{view === null ? "Connect" : tabTitle(view)}</h1>
         <nav aria-label="Page">
           {view === null ? null : (
             <a className="bell" href={href({ page: "connect" })} aria-label="Connect an Account">
