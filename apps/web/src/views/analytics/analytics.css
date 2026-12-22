@@ -105,16 +105,16 @@
 }
 
 /* The isometric drawing at the right of a section card. Neutral steps of the foreground; the lit block is the accent. */
-.an-art {
+.an-tab-art {
   flex: none;
   width: 92px;
   height: 72px;
   opacity: 0.6;
   transition: opacity 150ms ease;
 }
-.an-tab:hover .an-art,
-.an-tab[aria-selected="true"] .an-art,
-.an-tab[data-open="true"] .an-art {
+.an-tab:hover .an-tab-art,
+.an-tab[aria-selected="true"] .an-tab-art,
+.an-tab[data-open="true"] .an-tab-art {
   opacity: 1;
 }
 .an-art polygon {
@@ -163,13 +163,13 @@
     font-size: var(--text-base);
   }
   .an-tab-span,
-  .an-art {
+  .an-tab-art {
     display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .an-tab,
-  .an-art {
+  .an-tab-art {
     transition: none;
   }
 }

@@ -90,20 +90,37 @@ const forecast: readonly Block[] = [
   column(36, 2, 20, "ghost"),
 ];
 
+/** Three plan sizes in a row: the one that fits picked out between a smaller and a larger one. */
+const plans: readonly Block[] = [
+  { x: -22, y: -4, width: 71, depth: 27, ...slab },
+  { x: -16, y: 2, width: 15, depth: 15, height: 12, look: "plain" },
+  { x: 6, y: 2, width: 15, depth: 15, height: 28, look: "lit" },
+  { x: 28, y: 2, width: 15, depth: 15, height: 44, look: "ghost" },
+];
+
 const blocks: Readonly<Record<Section, readonly Block[]>> = { dashboard, forecast };
 
-/** The small isometric drawing on a section's selector card. */
-export function SectionArt(props: { readonly section: Section }) {
+function Drawing(props: { readonly blocks: readonly Block[]; readonly className: string }) {
   return (
     <svg
-      className="an-art"
+      className={props.className}
       viewBox={`0 0 ${viewBox.width} ${viewBox.height}`}
       aria-hidden="true"
       focusable="false"
     >
-      {blocks[props.section].map((block) => (
+      {props.blocks.map((block) => (
         <Prism key={`${block.x},${block.y}`} block={block} />
       ))}
     </svg>
   );
+}
+
+/** The small isometric drawing on a section's selector card. */
+export function SectionArt(props: { readonly section: Section }) {
+  return <Drawing blocks={blocks[props.section]} className="an-art an-tab-art" />;
+}
+
+/** The drawing in the middle of Plan Changes when it has no change to suggest. */
+export function PlansArt() {
+  return <Drawing blocks={plans} className="an-art" />;
 }

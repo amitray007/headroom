@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { MIN_WINDOWS } from "@headroom/view-model/analytics";
 import type { OverviewConnection } from "@headroom/view-model/overview";
 import { shortDate } from "@headroom/view-model/time";
 import { toneOf } from "@headroom/view-model/tone";
@@ -26,7 +25,8 @@ import {
   weekdayHoursOf,
   type LockedDay,
 } from "./patterns.ts";
-import { planChangesOf, type OpenPlan, type PlanChange } from "./plan-changes.ts";
+import { planChangesOf, type PlanChange, type PlanChanges } from "./plan-changes.ts";
+import { PlansArt } from "./section-art.tsx";
 import type { AccountSeries, Series } from "./series.ts";
 import { learningOf, minDays, type DayUse, type Learning, type Today } from "./today.ts";
 import { nextResetsOf, wasteDays, wasteOf } from "./waste.ts";
@@ -445,20 +445,8 @@ function changeValue(change: PlanChange): string {
   return change.saves === null ? "—" : `~$${Math.round(change.saves)} / month`;
 }
 
-/** Rows the card fills: the changes first, then plans that fit, then plans still too new to judge. */
+/** Rows the card fills: the changes first, then plans that fit. */
 const plansShown = 4;
-
-const openCaptions: Readonly<Record<OpenPlan["reason"], string>> = {
-  new: "Too new to judge",
-  price: "Add its cost in the Wallet to judge its size",
-  session: "Has no weekly or monthly limit to judge",
-};
-
-/** Finished windows of the two a verdict needs: "1 of 2 weeks". */
-function windowsText({ story: { primary } }: AccountSeries): string {
-  const unit = primary.kind === "weekly" ? "weeks" : "months";
-  return `${primary.past.length} of ${MIN_WINDOWS} ${unit}`;
-}
 
 function PlanRow(props: {
   readonly glyph: string;
@@ -479,13 +467,52 @@ function PlanRow(props: {
   );
 }
 
+/** Why the card has no change to suggest, in a title and one line. */
+function noChangeWords({ keep, open }: PlanChanges): { title: string; line: string } {
+  const count = (reason: string): number => open.filter((plan) => plan.reason === reason).length;
+  const young = count("new");
+  const unpriced = count("price");
+  if (keep.length > 0)
+    return {
+      title: "Your Plans Fit",
+      line: [
+        `${plural(keep.length, "plan")} to keep`,
+        young > 0 ? `${young} too new to judge` : null,
+        unpriced > 0 ? `${unpriced} without a cost` : null,
+      ]
+        .filter((part) => part !== null)
+        .join(" · "),
+    };
+  if (unpriced > 0)
+    return {
+      title: "Costs Missing",
+      line: "Add what each plan costs in the Wallet to get advice.",
+    };
+  if (young > 0)
+    return { title: "Too Early to Judge", line: "Advice starts after two full weeks or months." };
+  return open.length > 0
+    ? { title: "Nothing to Judge", line: "Plans with only a limit of a few hours get no advice." }
+    : { title: "No Active Plan", line: "Reconnect an account to get advice for it." };
+}
+
 function PlanChangesCard(props: { readonly series: Series; readonly inView: Series }) {
-  const { changes, keep, open } = planChangesOf(props.series, props.inView.accounts);
+  const plans = planChangesOf(props.series, props.inView.accounts);
+  const { changes, keep } = plans;
+  if (changes.length === 0) {
+    const { title, line } = noChangeWords(plans);
+    return (
+      <GlanceCard title="Plan Changes" note="Last 90 days">
+        <div className="an-blank">
+          <PlansArt />
+          <p>{title}</p>
+          <p className="muted">{line}</p>
+        </div>
+      </GlanceCard>
+    );
+  }
   const kept = keep.slice(0, Math.max(0, plansShown - changes.length));
-  const waiting = open.slice(0, Math.max(0, plansShown - changes.length - kept.length));
-  const young = open.filter((plan) => plan.reason === "new").length;
+  const young = plans.open.filter((plan) => plan.reason === "new").length;
   const footer = [
-    changes.length === 0 && open.length === 0 && keep.length > 0 ? "No change needed" : null,
     keep.length > 0 ? `${plural(keep.length, "plan")} to keep` : null,
     young > 0 ? `${young} too new to judge` : null,
   ]
@@ -497,45 +524,30 @@ function PlanChangesCard(props: { readonly series: Series; readonly inView: Seri
       note="Last 90 days"
       footer={footer === "" ? undefined : footer}
     >
-      {changes.length + kept.length + waiting.length === 0 ? (
-        <Empty>No active plan to judge. Reconnect an account to see advice for it.</Empty>
-      ) : (
-        <ul className="w-renewals">
-          {changes.map((change) => (
-            <PlanRow
-              key={change.account.id}
-              glyph={changeGlyphs[change.kind]}
-              account={change.account}
-              name={change.title}
-              caption={change.caption}
-            >
-              {changeValue(change)}
-            </PlanRow>
-          ))}
-          {kept.map(({ account, average, highest }) => (
-            <PlanRow
-              key={account.id}
-              glyph="✓"
-              account={account}
-              name={`Keep ${account.label}`}
-              caption={`Highest ${Math.round(highest)}% of the limit`}
-            >
-              <span className="muted">{Math.round(average)}% on average</span>
-            </PlanRow>
-          ))}
-          {waiting.map(({ account, reason }) => (
-            <PlanRow
-              key={account.id}
-              glyph="…"
-              account={account}
-              name={account.label}
-              caption={openCaptions[reason]}
-            >
-              <span className="muted">{reason === "new" ? windowsText(account) : "—"}</span>
-            </PlanRow>
-          ))}
-        </ul>
-      )}
+      <ul className="w-renewals">
+        {changes.map((change) => (
+          <PlanRow
+            key={change.account.id}
+            glyph={changeGlyphs[change.kind]}
+            account={change.account}
+            name={change.title}
+            caption={change.caption}
+          >
+            {changeValue(change)}
+          </PlanRow>
+        ))}
+        {kept.map(({ account, average, highest }) => (
+          <PlanRow
+            key={account.id}
+            glyph="✓"
+            account={account}
+            name={`Keep ${account.label}`}
+            caption={`Highest ${Math.round(highest)}% of the limit`}
+          >
+            <span className="muted">{Math.round(average)}% on average</span>
+          </PlanRow>
+        ))}
+      </ul>
     </GlanceCard>
   );
 }

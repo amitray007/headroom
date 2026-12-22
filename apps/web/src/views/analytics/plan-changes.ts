@@ -16,7 +16,7 @@ export interface PlanChange {
 }
 
 /** A plan that cannot be judged yet: too few finished windows, no known price, or only a limit of a few hours. */
-export interface OpenPlan {
+interface OpenPlan {
   readonly account: AccountSeries;
   readonly reason: "new" | "price" | "session";
 }
