@@ -142,10 +142,6 @@ function RoomFrame() {
           </div>
           <Sk kind="block" height={186} />
         </div>
-        <div className="w-card-foot rm-accounts">
-          <Sk kind="text" width="70%" />
-          <Sk kind="text" width="60%" />
-        </div>
       </div>
     </section>
   );

@@ -9,9 +9,8 @@ import type { Provider } from "@headroom/core/contracts";
  * read against the overview's current windows. Every current value comes from the overview, so it matches the
  * other views.
  *
- * Units: percentages are 0..100 of one limit window and are never added across providers, nor across plans without
- * weighting each by its size. Instants are milliseconds. An unknown value is null, never zero: an hour with no
- * reading stays a gap.
+ * Units: percentages are 0..100 of one limit window and are never added across providers or plans. Instants are
+ * milliseconds. An unknown value is null, never zero: an hour with no reading stays a gap.
  */
 
 export type RangeDays = 7 | 30 | 90;

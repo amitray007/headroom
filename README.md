@@ -43,7 +43,7 @@ Headroom holds the sign-in tokens for every AI account you connect. A hosted cop
 - **Every limit in one place.** 5-hour sessions, weekly pools, per-model limits, credit balances, banked resets and on-demand spend, side by side.
 - **Know which account to use next.** Compare ranks accounts of a provider by the room they have left and names the one to use.
 - **See resets coming.** Timeline lays every window on a calendar, so you know when headroom comes back.
-- **See how you use your limits.** Analytics compares today with your usual day, shows what will go to waste, and forecasts the room left in each provider, from the readings Headroom stores.
+- **See how you use your limits.** Analytics compares today with your usual day, shows what will go to waste, and forecasts the room left in each account, from the readings Headroom stores.
 - **Track what you pay.** Wallet totals subscriptions, usage spend and top-ups in one currency, with upcoming renewals.
 - **Get warned in time.** In-app notices, Telegram and signed webhooks for limits running low or on pace to run out before they reset, new and expiring resets, early resets, your own spend budgets and broken sign-ins.
 - **Automations you switch on.** Use a banked Codex reset when a limit runs out, and record credit top-ups in the Wallet as soon as a balance rises.
