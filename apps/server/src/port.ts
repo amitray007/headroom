@@ -106,6 +106,8 @@ export async function bindFirstFree(
         hostname,
         // Production behaviour everywhere: no Bun error pages with stack traces.
         development: false,
+        // Bun's default of 10 seconds cuts off a slow "Refresh now" or provider revocation mid-answer.
+        idleTimeout: 150,
         fetch: () => new Response("Headroom is starting", { status: 503 }),
       });
       return { server, port };

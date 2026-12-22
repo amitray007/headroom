@@ -103,8 +103,6 @@ export interface AppContext {
   /** Origins allowed for CORS, Better Auth and frame-ancestors. Always includes the base URL. */
   readonly trustedOrigins: readonly string[];
   readonly now: () => Date;
-  /** How long Disconnect waits for a collection in flight before answering 409. */
-  readonly disconnectWaitMs: number;
   readonly log: (level: "debug" | "info" | "warn" | "error", message: string) => void;
 }
 
@@ -128,8 +126,6 @@ export interface BootstrapOptions {
   readonly telemetryKey?: string;
   /** Override the install ID and watermark files; tests keep them in memory. */
   readonly telemetryState?: Pick<TelemetryOptions, "installId" | "watermark">;
-  /** Disconnect waits this long for a collection in flight; tests shorten it. Default 30 seconds. */
-  readonly disconnectWaitMs?: number;
   readonly now?: () => Date;
   readonly log?: AppContext["log"];
 }
@@ -289,7 +285,6 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     fetch: fetchFn,
     trustedOrigins,
     now,
-    disconnectWaitMs: options.disconnectWaitMs ?? 30_000,
     log,
   };
   const dispatcher = new NotificationDispatcher({
