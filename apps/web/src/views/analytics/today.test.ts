@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+
+import { seriesOf, type Weekly } from "./test-series.ts";
+import { todayHeadline, todayOf } from "./today.ts";
+
+const hour = 3_600_000;
+/** A Tuesday, 15:00 local time. */
+const now = new Date(2026, 9, 20, 15).getTime();
+const midnight = new Date(2026, 9, 20).getTime();
+/** The weekly window began on Sunday at midnight. */
+const start = new Date(2026, 9, 18).getTime();
+
+/** An account that uses `usual` points of its limit an hour, and `today` points an hour since midnight. */
+function steady(id: string, usual: number, today: number, weeks = 4): Weekly {
+  return {
+    id,
+    start,
+    weeks,
+    usedAt: (at, from) =>
+      ((Math.min(at, midnight) - from) / hour) * usual +
+      (Math.max(0, at - midnight) / hour) * today,
+  };
+}
+
+describe("today against a usual day", () => {
+  test("compares the same span of the day, not the whole day", () => {
+    const [use] = todayOf(seriesOf(now, steady("a", 0.4, 0.4))).uses;
+    // 15 hours at 0.4 points, today and on every earlier weekday.
+    expect(use?.today).toBeCloseTo(6, 1);
+    expect(use?.usual).toBeCloseTo(6, 1);
+    expect(use?.mood).toBe("usual");
+  });
+
+  test("calls out days well over or under the usual, before the ones that match", () => {
+    const today = todayOf(
+      seriesOf(now, steady("same", 0.4, 0.4), steady("busy", 0.4, 1.2), steady("quiet", 0.4, 0)),
+    );
+    expect(today.uses.map((use) => [use.account.id, use.mood])).toEqual([
+      ["busy", "busier"],
+      ["quiet", "quieter"],
+      ["same", "usual"],
+    ]);
+    expect(todayHeadline(today)).toBe("1 busier, 1 quieter than usual");
+  });
+
+  test("ignores a large ratio on a tiny amount", () => {
+    const today = todayOf(seriesOf(now, steady("small", 0.02, 0.1)));
+    expect(today.uses.map((use) => use.mood)).toEqual(["usual"]);
+    expect(todayHeadline(today)).toBe("Today is as usual");
+  });
+
+  test("leaves locked days out of the usual", () => {
+    // Runs out on Wednesday of every week; Thursday and Friday sat locked at no use.
+    const today = todayOf(seriesOf(now, steady("a", 1.2, 1.2)));
+    expect(today.uses[0]?.usual).toBeCloseTo(18, 0);
+  });
+
+  test("says nothing without enough comparable days", () => {
+    const today = todayOf(seriesOf(now, steady("new", 0.4, 0.4, 0)));
+    expect(today.uses).toEqual([]);
+    expect(todayHeadline(today)).toBe("Not enough history yet");
+  });
+});

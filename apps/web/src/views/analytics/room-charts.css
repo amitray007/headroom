@@ -1,0 +1,149 @@
+/* The Forecast section: one card per provider with its room-left chart. */
+
+/* A card left alone in the last row takes the whole row. */
+.rm-cards > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.rm-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rm-name .brand {
+  width: 18px;
+  height: 18px;
+}
+.rm-name .brand :is(svg, img) {
+  width: 100%;
+  height: 100%;
+}
+.rm-body {
+  display: flex;
+  flex-direction: column;
+}
+.rm-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.rm-top p {
+  margin: 0;
+}
+.rm-figures {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-display);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rm-figures .rm-key {
+  vertical-align: middle;
+}
+.rm-unit {
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.rm-verdict {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: right;
+}
+.rm-verdict .muted {
+  font-weight: 400;
+}
+.rm-key {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--key);
+}
+
+/* The chart sits inside its box without setting its height, so the box can follow the card. */
+.rm-plot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.rm-plot svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.rm-grid {
+  stroke: var(--border-subtle);
+}
+.rm-axis {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.rm-axis[data-now] {
+  fill: var(--text-secondary);
+}
+.rm-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.rm-line[data-expected] {
+  stroke-dasharray: 5 5;
+  stroke-width: 1.75;
+}
+.rm-now {
+  stroke: var(--border-strong);
+}
+.rm-dot {
+  fill: currentColor;
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.rm-dry {
+  stroke: var(--danger);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+.rm-tip {
+  display: block;
+}
+
+.rm-accounts {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+.rm-accounts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.rm-accounts b {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .rm-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .rm-verdict {
+    text-align: left;
+  }
+}

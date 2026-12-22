@@ -16,6 +16,8 @@ export function Bar(props: {
   readonly thin?: boolean;
   readonly unknown?: boolean;
   readonly limit?: number;
+  /** A second share, drawn weaker behind the fill: where the value is expected to end. */
+  readonly expected?: number;
   /** Value announced to assistive tech when it differs from the fill, for example used while the fill shows left. */
   readonly valueNow?: number;
   readonly label: string;
@@ -28,6 +30,8 @@ export function Bar(props: {
   }, []);
   const style: CSSProperties & Record<string, string> = {};
   if (percent !== undefined) style["--v"] = `${Math.min(100, Math.max(0, percent))}%`;
+  if (props.expected !== undefined)
+    style["--expected"] = `${Math.min(100, Math.max(0, props.expected))}%`;
   if (limit !== undefined) style["--limit"] = `${limit}%`;
   const className = cx(
     "bar",
@@ -56,6 +60,7 @@ export function Bar(props: {
         aria-label={label}
       />
       <div className={className} style={style} aria-hidden="true">
+        {props.expected === undefined ? null : <span className="fill expected" />}
         <span className="fill" />
       </div>
     </>

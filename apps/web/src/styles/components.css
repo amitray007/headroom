@@ -488,6 +488,11 @@ time.when {
 .bar.thin .fill {
   width: max(var(--v), 6px);
 }
+.bar .fill.expected,
+.bar.thin .fill.expected {
+  width: var(--expected);
+  opacity: 0.32;
+}
 /* "zero", not "empty": .empty is the empty-state block and would pad the bar into a large pill. */
 .bar.zero .fill {
   display: none;

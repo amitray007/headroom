@@ -13,7 +13,7 @@ const hour = 3_600_000;
 const day = 24 * hour;
 
 /** The rhythm and the actions read the last 30 days. */
-export const slotCount = 30 * 24;
+const slotCount = 30 * 24;
 
 /** One window of an account's main limit, as it filled hour by hour. */
 interface Curve {
