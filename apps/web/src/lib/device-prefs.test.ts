@@ -8,9 +8,11 @@ import {
   applyStoredPrefs,
   createDevicePrefsStore,
   demoKey,
+  analyticsViewKey,
   densityKey,
   readDemo,
   saveDemo,
+  readAnalyticsView,
   readDensity,
   readSessionHint,
   readUsername,
@@ -130,6 +132,10 @@ describe("stored prefs before first paint", () => {
     expect(el.style.colorScheme).toBe("dark");
     expect(el.attributes.has("data-privacy")).toBe(false);
     expect(el.dataset["density"]).toBe("compact");
+  });
+  test("the loading frame shows the legacy Analytics page only after the owner picked it", () => {
+    expect(readAnalyticsView(store({}))).toBe("current");
+    expect(readAnalyticsView(store({ [analyticsViewKey]: "legacy" }))).toBe("legacy");
   });
   test("an empty browser turns Privacy Mode on, Demo Mode off, and leaves density to the stylesheet", () => {
     const el = fullRoot();

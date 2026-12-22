@@ -10,24 +10,22 @@ import {
 
 import { shortDate } from "@headroom/view-model/time";
 
-import { cx } from "../../ui/cx.ts";
+import { cx } from "../../../ui/cx.ts";
+import { useTipLayer } from "../common.tsx";
+import { day, hour, hoursText } from "../format.ts";
 import {
   AccountLabel,
   CardTop,
-  day,
-  hour,
   Legend,
   Swatch,
   useHeadline,
-  useTipLayer,
   useWidth,
   ViewCard,
   type Line,
 } from "./common.tsx";
-import { useStoredView } from "./stored-view.ts";
-import { hoursText } from "./format.ts";
-import type { AccountSeries, Series } from "./series.ts";
-import { slotCount } from "./series.ts";
+import { useStoredView } from "../stored-view.ts";
+import type { AccountSeries, Series } from "../series.ts";
+import { slotCount } from "../series.ts";
 import "./now.css";
 
 /**

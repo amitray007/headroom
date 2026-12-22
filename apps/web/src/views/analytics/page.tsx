@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState } from "react";
 
 import { buildAnalytics } from "@headroom/view-model/analytics";
 import { demoHistory } from "@headroom/view-model/history-demo";
@@ -8,31 +8,31 @@ import { demoWallet } from "@headroom/view-model/wallet-demo";
 import { LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
 import { useDevicePrefs } from "../../lib/device-prefs.ts";
 import { useExchangeRates } from "../../lib/exchange-rates.ts";
+import { lazyNamed } from "../../lib/lazy-named.ts";
 import { useNow } from "../../lib/now.ts";
 import { useSettings } from "../../lib/settings.tsx";
 import { useWallet } from "../../lib/wallet-store.ts";
 import { ErrorNotice } from "../../ui/error-notice.tsx";
-import { Tabs } from "../../ui/tabs.tsx";
 import type { ViewProps } from "../props.ts";
 import { AccountFilter } from "./common.tsx";
-import { fitLine, PlanFitCard } from "./fit.tsx";
-import { Head, TabFace } from "./head.tsx";
-import { nowLine, RightNowCard } from "./now.tsx";
-import { reportKeys, reports, reportStore, type Report } from "./reports.ts";
-import { RhythmCard, summary } from "./rhythm.tsx";
+import { plural } from "./format.ts";
+import { Head } from "./head.tsx";
+import { LegacyFrame } from "./legacy/frame.tsx";
+import { SectionsView } from "./sections-view.tsx";
 import { buildSeries, narrowSeries } from "./series.ts";
 import { AnalyticsSkeleton } from "./skeleton.tsx";
-import { useStoredView } from "./stored-view.ts";
 import { useHistory } from "./use-history.ts";
 import "./analytics.css";
 import "./common.css";
 
+// Only owners who picked Legacy in Settings download the earlier reports.
+const LegacyReports = lazyNamed(() => import("./legacy/reports.tsx"), "LegacyReports");
+
 /**
- * Analytics: three questions, one report each, shown one at a time. Rhythm: when limits are used and where they
- * ran out. Forecast: what runs out before its reset. Plan fit: the changes worth making. The header holds what
- * every report shares, and each tab states its report's answer, so all three read without opening one. Each
- * report switches between views of the same answer. Percentages from different accounts are never added, and a
- * missing reading is a gap, not zero.
+ * Analytics, in two sections shown one at a time. Dashboard: how today compares, what is about to expire, every
+ * limit until its reset, and the patterns of the last weeks. Forecast: the room left per provider over the coming
+ * days. The header holds what both share, and each section's card states its answer, so both read without opening
+ * one. Settings can bring back the earlier reports instead. A missing reading is a gap, not zero.
  */
 export function AnalyticsPage(props: ViewProps) {
   const { connections, failed, stale, reload } = props.overview;
@@ -67,25 +67,17 @@ export function AnalyticsPage(props: ViewProps) {
 
 const rebuildEvery = 5 * 60_000;
 
-// Each card redraws only when its series changes, not on every clock tick of the page.
-const Rhythm = memo(RhythmCard);
-const RightNow = memo(RightNowCard);
-const PlanFit = memo(PlanFitCard);
+// Each section redraws only when its series changes, not on every clock tick of the page.
 
 type Connections = NonNullable<ViewProps["overview"]["connections"]>;
-
-const wholeDays = (days: number): string => {
-  const count = Math.floor(days);
-  return `${count} ${count === 1 ? "day" : "days"}`;
-};
 
 /** The header's status line: how much history there is and how many accounts it covers. */
 function statusLine(coverageDays: number | null, accounts: number): string {
   const covered =
     coverageDays === null
       ? null
-      : `${coverageDays < 1 ? "Less than a day" : wholeDays(coverageDays)} of history`;
-  const counted = `${accounts} ${accounts === 1 ? "account" : "accounts"}`;
+      : `${coverageDays < 1 ? "Less than a day" : plural(Math.floor(coverageDays), "day")} of history`;
+  const counted = plural(accounts, "account");
   return covered === null ? counted : `${covered} · ${counted}`;
 }
 
@@ -97,34 +89,10 @@ function historyNote(retentionDays: number): string | null {
 const clock = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-type Answer = { readonly big: ReactNode; readonly cap: ReactNode };
-
-/** The report tabs: each names its report and time span and states the report's answer. */
-function ReportTabs(props: {
-  readonly open: Report;
-  readonly answers: Readonly<Record<Report, Answer>>;
-  readonly onOpen: (report: Report) => void;
-}) {
-  const tabs = reports.map((entry) => ({
-    value: entry.value,
-    label: <TabFace {...entry} {...props.answers[entry.value]} />,
-  }));
-  return (
-    <Tabs
-      label="Reports"
-      tabs={tabs}
-      value={props.open}
-      onChange={props.onOpen}
-      panelId="an-report"
-      className="an-tabs"
-      tabClassName="an-tab"
-    />
-  );
-}
-
 function AnalyticsBoard(props: { readonly connections: Connections }) {
   const { connections } = props;
   const prefs = useDevicePrefs();
+  const { settings } = useSettings();
   const rates = useExchangeRates();
   // The Wallet's costs price each account; Demo Mode reads its own in-memory book.
   const wallet = useWallet(
@@ -162,7 +130,7 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
   const costs = useMemo(() => new Map(priced.map((item) => [item.id, item.usd])), [priced]);
   const priceNotes = useMemo(() => new Map(priced.map((item) => [item.id, item.note])), [priced]);
   const history = state.kind === "ready" ? state.history : null;
-  // History reaches back 90 days; the rhythm and the actions read the last 30 of them.
+  // Plans are judged on 90 days of history; the patterns read the last 30 of them.
   const analytics = useMemo(
     () =>
       history === null ? null : buildAnalytics(connections, history, now, 90, costs, priceNotes),
@@ -172,21 +140,14 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
     () => (analytics === null ? null : buildSeries(analytics, now)),
     [analytics, now],
   );
-  // One account filter for every report, in the page header. Null is every account.
+  // One account filter for the whole page, in its header. Null is every account.
   const [focus, setFocus] = useState<string | null>(null);
-  const [open, setOpen] = useStoredView<Report>(reportStore, reportKeys, "rhythm");
   // A picked account that left the list (removed, or Demo Mode turned on) falls back to every account.
   const inView = series?.accounts.find((account) => account.id === focus) ?? null;
   const focused = useMemo(
     () => (series === null ? null : narrowSeries(series, inView?.id ?? null)),
     [series, inView],
   );
-  // Each tab states its report's answer for the accounts in view: Rhythm's busiest hours, the Forecast and the
-  // Plan fit History. Worked out once per rebuild, not on each clock tick.
-  const answers = useMemo((): Readonly<Record<Report, Answer>> | null => {
-    if (series === null || focused === null) return null;
-    return { rhythm: summary(series, inView), now: nowLine(focused), fit: fitLine(focused) };
-  }, [series, focused, inView]);
   if (state.kind === "failed") {
     return (
       <ErrorNotice
@@ -200,13 +161,7 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
       </ErrorNotice>
     );
   }
-  if (
-    analytics === null ||
-    series === null ||
-    focused === null ||
-    answers === null ||
-    !wallet.loaded
-  ) {
+  if (analytics === null || series === null || focused === null || !wallet.loaded) {
     return <AnalyticsSkeleton />;
   }
   const note = [
@@ -223,7 +178,7 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
     return (
       <>
         <Head status={status} />
-        <section className="an2-card" aria-label="Analytics">
+        <section className="w-card" aria-label="Analytics">
           <p className="an-empty">
             {analytics.history.empty
               ? "No history yet. Headroom reads your limits every few minutes; check back in a day."
@@ -233,29 +188,20 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
       </>
     );
   }
+  const body = { series, inView: focused, account: inView, connections };
   return (
     <>
       <Head status={status}>
         <AccountFilter accounts={series.accounts} value={inView?.id ?? null} onChange={setFocus} />
       </Head>
       {note === "" ? null : <p className="an-note">{note}</p>}
-      <ReportTabs open={open} answers={answers} onOpen={setOpen} />
-      {/* Hidden, not unmounted: a view, range or pick made in one report survives a visit to another. */}
-      <div
-        id="an-report"
-        role="tabpanel"
-        aria-label={reports.find((entry) => entry.value === open)?.label}
-      >
-        <div hidden={open !== "rhythm"}>
-          <Rhythm series={series} focused={focused} account={inView} />
-        </div>
-        <div hidden={open !== "now"}>
-          <RightNow series={focused} />
-        </div>
-        <div hidden={open !== "fit"}>
-          <PlanFit series={focused} />
-        </div>
-      </div>
+      {settings.analyticsView === "legacy" ? (
+        <Suspense fallback={<LegacyFrame />}>
+          <LegacyReports {...body} />
+        </Suspense>
+      ) : (
+        <SectionsView {...body} />
+      )}
     </>
   );
 }

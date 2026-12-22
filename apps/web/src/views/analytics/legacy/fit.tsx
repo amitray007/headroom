@@ -7,25 +7,28 @@ import {
 import { shortDate } from "@headroom/view-model/time";
 import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 
-import { BrandMark } from "../../icons.tsx";
-import { cx } from "../../ui/cx.ts";
-import { InfoTip } from "../../ui/info-tip.tsx";
+import { BrandMark } from "../../../icons.tsx";
+import { cx } from "../../../ui/cx.ts";
+import { InfoTip } from "../../../ui/info-tip.tsx";
+import { FullName, useTipLayer } from "../common.tsx";
+import { hour } from "../format.ts";
 import {
   AccountLabel,
   CardTop,
-  FullName,
-  hour,
   Legend,
   Swatch,
   useHeadline,
-  useTipLayer,
   useWidth,
   ViewCard,
 } from "./common.tsx";
-import { useStoredView } from "./stored-view.ts";
-import { dollars } from "./format.ts";
-import { hourOfWeek, usedAt, type AccountSeries, type Series } from "./series.ts";
+import { useStoredView } from "../stored-view.ts";
+import { hourOfWeek, usedAt, type AccountSeries, type Series } from "../series.ts";
 import "./fit.css";
+
+/** Dollars for a price: whole when it is whole, else cents. */
+function dollars(value: number): string {
+  return Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`;
+}
 
 /**
  * Plan Fit (mockup): what each plan did over 90 days, and the few changes worth making.

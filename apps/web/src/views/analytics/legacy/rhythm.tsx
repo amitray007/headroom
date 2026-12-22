@@ -1,19 +1,17 @@
 import { useCallback, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
-import { BrandMark } from "../../icons.tsx";
-import { Segmented } from "../../ui/segmented.tsx";
+import { BrandMark } from "../../../icons.tsx";
+import { Segmented } from "../../../ui/segmented.tsx";
+import { FullName, useTipLayer } from "../common.tsx";
+import { day, hour } from "../format.ts";
 import {
   CardTop,
-  FullName,
   Legend,
   Swatch,
   UsageLanes,
   ViewCard,
-  day,
-  hour,
   useCardSwitch,
   useHeadline,
-  useTipLayer,
   useWidth,
   weekdays,
   type Line,
@@ -25,8 +23,8 @@ import {
   rhythmViews,
   type RhythmView,
 } from "./reports.ts";
-import { useStoredView } from "./stored-view.ts";
-import { hourOfWeek, slotCount, type AccountSeries, type Series } from "./series.ts";
+import { useStoredView } from "../stored-view.ts";
+import { hourOfWeek, slotCount, type AccountSeries, type Series } from "../series.ts";
 import "./rhythm.css";
 
 /**

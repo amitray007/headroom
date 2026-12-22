@@ -54,6 +54,8 @@ export const settingsSchema = z.object({
   timeStyle: z.enum(["countdown", "exact"]),
   clock: z.enum(["24h", "12h"]),
   density: z.enum(["comfortable", "compact"]),
+  /** Which Analytics page to show: the current one, or the Rhythm, Forecast and Plan fit reports it replaced (D54). */
+  analyticsView: z.enum(["current", "legacy"]),
   /** How the Detailed view sorts when the owner has not picked an order there. Provider and custom orders follow the saved display order. */
   detailedOrder: z.enum(["urgency", "provider", "custom"]),
   /** The Detailed view keeps paused and disconnected accounts at the bottom. */

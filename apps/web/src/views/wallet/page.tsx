@@ -26,6 +26,7 @@ import { SpendByProvider } from "./spend.tsx";
 import { SummaryBand } from "./summary.tsx";
 import { TopUpDialog } from "./topup-dialog.tsx";
 import { TopUpsSection } from "./topups.tsx";
+import "../../ui/glance-card.css";
 import "./wallet.css";
 
 /** "INR" with "₹ · Indian rupee" beside it. */

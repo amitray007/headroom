@@ -1,0 +1,236 @@
+/* The Dashboard section: cards from ui/glance-card.css, and the rows only Analytics draws. */
+.an-stack {
+  display: grid;
+  gap: 16px;
+}
+.an-stack .w-side,
+.an-stack .w-glance-card {
+  min-width: 0;
+}
+.an-heading {
+  margin: var(--space-4) 0 0 4px;
+  font-size: var(--text-md);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.an-none {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.an-out {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* ---------- Today vs Usual ---------- */
+.an-today,
+.an-locked {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.an-today {
+  gap: var(--space-3);
+}
+.an-today li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 118px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 28px;
+}
+:is(.an-today, .an-locked) .num {
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+.an-today .num .muted {
+  font-weight: 400;
+}
+.an-usual {
+  position: relative;
+}
+.an-usual .bar,
+.an-table .bar {
+  margin: 0;
+}
+/* The usual amount, as an upright tick across the bar. */
+.an-usual::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: min(var(--usual), calc(100% - 2px));
+  width: 2px;
+  border-radius: 1px;
+  background: var(--foreground);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* ---------- Until Reset ---------- */
+.an-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.an-table :is(th, td) {
+  padding: 9px 0 9px var(--space-4);
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.an-table :is(th:first-child, .an-table-bar) {
+  text-align: left;
+}
+/* A zero max-width lets the name take its share of the row and shorten, instead of widening the table. */
+.an-table th:first-child {
+  width: 30%;
+  max-width: 0;
+  padding-left: 0;
+}
+.an-table thead th {
+  padding-top: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.an-table tbody tr {
+  border-top: 1px solid var(--border-subtle);
+}
+.an-table tbody tr:last-child > * {
+  padding-bottom: 0;
+}
+.an-table tbody th,
+.an-table .an-table-used {
+  color: var(--foreground);
+}
+.an-table .an-table-used {
+  font-weight: 500;
+}
+.an-table .an-out {
+  color: var(--danger);
+  font-weight: 500;
+}
+.an-table .an-table-bar {
+  width: 38%;
+}
+.an-keys {
+  display: flex;
+  gap: var(--space-3);
+}
+.an-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.an-keys i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.an-keys i[data-kind="expected"] {
+  opacity: 0.45;
+}
+
+/* ---------- Locked Days ---------- */
+.an-locked {
+  gap: var(--space-3);
+}
+.an-locked li {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.an-strip {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 3px;
+}
+.an-strip i {
+  height: 20px;
+  border-radius: 3px;
+  background: var(--track);
+}
+.an-strip i[data-day="locked"] {
+  background: var(--danger);
+}
+.an-strip i[data-day="unknown"] {
+  background: repeating-linear-gradient(135deg, var(--track) 0 3px, transparent 3px 6px);
+}
+.an-locked-axis > span {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------- When You Work: 24 bars, a label every six hours that may run past its slot ---------- */
+.an-hours .spark-slot {
+  grid-template-columns: minmax(0, 1fr);
+}
+.an-hours .spark-bar {
+  width: 72%;
+}
+.an-hours .spark-tick {
+  overflow: visible;
+  text-align: left;
+}
+/* The range input is the plot's first child, so 00:00 is the second. */
+.an-hours .spark-slot:not(:nth-child(6n + 2)) .spark-tick {
+  visibility: hidden;
+}
+
+@media (max-width: 760px) {
+  .an-stack .w-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  /* Each row becomes the name and its two numbers, with the bar on a line of its own below. */
+  .an-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px 88px;
+    align-items: center;
+    gap: 6px var(--space-3);
+    padding: 9px 0;
+  }
+  .an-table tbody tr:last-child {
+    padding-bottom: 0;
+  }
+  .an-table tr > :is(th, td, th:first-child, .an-table-bar) {
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    padding: 0;
+    white-space: normal;
+  }
+  .an-table td.an-table-bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .an-table :is(thead .an-table-bar, .an-table-resets) {
+    display: none;
+  }
+  .an-today li,
+  .an-locked li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px var(--space-3);
+  }
+  .an-usual,
+  .an-strip {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .an-strip {
+    gap: 2px;
+  }
+  .an-locked .an-locked-axis > span {
+    grid-column: 1 / -1;
+  }
+}

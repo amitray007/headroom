@@ -152,6 +152,7 @@ The response carries no provider account id or workspace id. The detail route is
 | `timeStyle` | `countdown`, `exact` | `countdown` |
 | `clock` | `24h`, `12h` | `24h` |
 | `density` | `comfortable`, `compact` | `comfortable` |
+| `analyticsView` | `current`, `legacy` (the Rhythm, Forecast and Plan fit reports, D54) | `current` |
 | `detailedOrder` | `urgency`, `provider`, `custom` (how the Detailed view sorts by default; provider and custom orders come from the saved display order, `PUT /api/order`, not from settings) | `urgency` |
 | `keepInactiveLast` | boolean (the Detailed view keeps paused and disconnected accounts at the bottom) | true |
 | `historyRetentionDays` | 30, 90, 180, 365 (how long snapshots and sync runs are kept; the newest of each per connection is always kept) | 90 |

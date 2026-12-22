@@ -76,8 +76,8 @@ function office(days: number) {
   let used = 0;
   for (let at = first; at < end; at += hour) {
     const local = new Date(at);
-    points.push([at, used]);
     if (local.getDay() % 6 !== 0 && local.getHours() >= 9 && local.getHours() < 17) used += 1;
+    points.push([at, used]);
   }
   const metric = percent("weekly", 0, { scope: "window:604800s", resetsAt: end + day });
   const account = connection("claude", { metrics: [metric] });

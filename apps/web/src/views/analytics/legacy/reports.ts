@@ -1,4 +1,4 @@
-import { readStoredView } from "./stored-view.ts";
+import { readStoredView } from "../stored-view.ts";
 
 /**
  * The reports the Analytics page switches between, in tab order, each with the span of time it reads. The page
@@ -41,8 +41,3 @@ export const rhythmViewKeys: readonly RhythmView[] = rhythmViews.map((entry) => 
 /** The key `useStoredView` keeps Rhythm's view under, and the view a device without one opens on. */
 export const rhythmStore = "rhythm";
 export const rhythmDefault: RhythmView = "accounts";
-
-/** Rhythm's view picked last on this device, for the skeleton. */
-export function storedRhythmView(): RhythmView {
-  return readStoredView(rhythmStore, rhythmViewKeys, rhythmDefault);
-}
