@@ -5,6 +5,7 @@ import { ButtonLink } from "../ui/button.tsx";
 import { Lockup } from "../ui/lockup.tsx";
 import { ViewSwitcher } from "../ui/view-switcher.tsx";
 import { AccountMenu } from "./account-menu.tsx";
+import { BackLink } from "./back-link.tsx";
 import { NotificationCentre } from "./notification-centre.tsx";
 
 /**
@@ -27,11 +28,7 @@ export function TopBar(props: {
       {props.view === null ? null : <ViewSwitcher active={props.view} />}
       <nav aria-label="Page">
         {props.view === null ? (
-          <ButtonLink href={href({ page: "overview" })}>
-            <span>
-              Back<span className="back-to"> to Accounts</span>
-            </span>
-          </ButtonLink>
+          <BackLink />
         ) : (
           <ButtonLink variant="primary" icon={<PlusIcon />} href={href({ page: "connect" })}>
             Connect

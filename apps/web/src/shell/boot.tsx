@@ -12,6 +12,7 @@ import { DetailedSkeleton } from "../views/detailed/skeleton.tsx";
 import { AnalyticsSkeleton } from "../views/analytics/skeleton.tsx";
 import { TimelineSkeleton } from "../views/timeline/skeleton.tsx";
 import { WalletSkeleton } from "../views/wallet/skeleton.tsx";
+import { BackLink } from "./back-link.tsx";
 
 /** The skeleton the page itself shows first, so the boot frame hands over without a change. */
 function PageSkeleton(props: { readonly route: Route }) {
@@ -54,7 +55,7 @@ export function BootFrame(props: { readonly route: Route }) {
         {view === null ? null : <ViewSwitcher active={view} />}
         <nav aria-label="Page">
           {onConnectPage ? (
-            <ButtonLink href={href({ page: "overview" })}>Back to Accounts</ButtonLink>
+            <BackLink />
           ) : (
             <ButtonLink variant="primary" icon={<PlusIcon />} href={href({ page: "connect" })}>
               Connect

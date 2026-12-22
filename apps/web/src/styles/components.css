@@ -1702,10 +1702,9 @@ label.srow {
 /* Tabs at the top of the dialog body: text with a line that glides under the chosen one. They stay put while the
    rows scroll, and scroll sideways on a narrow phone. */
 .dlg.settings .stabs {
-  position: sticky;
-  top: 0;
-  z-index: 4;
+  position: relative;
   display: flex;
+  flex: none;
   gap: 2px;
   padding: 0 18px;
   overflow-x: auto;
@@ -1755,7 +1754,23 @@ label.srow {
 .dlg.settings .dsec:first-child {
   border-top: 0;
 }
-/* Wider windows list the sections in a sidebar; the rows scroll on their own beside it. */
+/* The rows scroll on their own under (or beside) the tabs, so none passes behind the tabs' faded edges. */
+.dlg.settings .dbody:has(> .stabs) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dlg.settings .spanel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.dlg.settings .spanel::-webkit-scrollbar {
+  display: none;
+}
+/* Wider windows list the sections in a sidebar. */
 .dlg.settings .stab-icon {
   display: inline-grid;
   place-items: center;
@@ -1781,7 +1796,6 @@ label.srow {
     overflow: hidden;
   }
   .dlg.settings .stabs {
-    position: relative;
     flex-direction: column;
     align-items: stretch;
     gap: 2px;
@@ -1799,15 +1813,6 @@ label.srow {
     padding: 0 10px;
     border-radius: 10px;
     text-align: start;
-  }
-  .dlg.settings .spanel {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: none;
-  }
-  .dlg.settings .spanel::-webkit-scrollbar {
-    display: none;
   }
 }
 @media (max-width: 680px) {

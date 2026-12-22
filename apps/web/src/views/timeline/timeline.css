@@ -1077,6 +1077,9 @@
   .tl-use b {
     min-width: 0;
   }
+  .tl-use.tl-unk {
+    width: auto;
+  }
   .tl-use .tl-mbar {
     flex: none;
     width: 100%;
