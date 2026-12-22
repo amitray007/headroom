@@ -2,6 +2,8 @@ import { providerName } from "@headroom/view-model/labels";
 
 import type { AccountStory, Analytics, Reading } from "@headroom/view-model/analytics";
 
+import { hour } from "./format.ts";
+
 /**
  * Hour-by-hour series for the Analytics cards, derived from the stored history in view-model analytics.
  *
@@ -9,11 +11,8 @@ import type { AccountStory, Analytics, Reading } from "@headroom/view-model/anal
  * accounts are never added. Combined measures count accounts instead. An unknown hour is null, never zero.
  */
 
-const hour = 3_600_000;
-const day = 24 * hour;
-
-/** The rhythm and the actions read the last 30 days. */
-const slotCount = 30 * 24;
+/** The hours of the last 30 days, the current one last. */
+export const slotCount = 30 * 24;
 
 /** One window of an account's main limit, as it filled hour by hour. */
 interface Curve {
@@ -169,14 +168,24 @@ function curvesOf(story: AccountStory, now: number): Curve[] {
   return [...closed, current];
 }
 
-/** Spread each rise between two readings over the slots it covers. A gap between readings stays unknown. */
-function hourlyOf(curves: readonly Curve[], from: number): (number | null)[] {
+/**
+ * Spread each rise between two readings over the slots it covers. A gap between readings stays unknown.
+ *
+ * A stored reading is the highest of its hour, stamped with the hour's start, so it holds at the end of that hour:
+ * the rise from the 09:00 reading to the 10:00 one happened after 10:00.
+ */
+function hourlyOf(curves: readonly Curve[], from: number, now: number): (number | null)[] {
   const values = Array.from({ length: slotCount }, () => 0);
   const seen = Array.from({ length: slotCount }, () => false);
   for (const curve of curves) {
-    for (let index = 1; index < curve.readings.length; index += 1) {
-      const a = curve.readings[index - 1];
-      const b = curve.readings[index];
+    const stop = Math.min(now, curve.end);
+    const readings = curve.readings.map(({ at, used }) => ({
+      at: Math.min(at + hour, stop),
+      used,
+    }));
+    for (let index = 1; index < readings.length; index += 1) {
+      const a = readings[index - 1];
+      const b = readings[index];
       if (a === undefined || b === undefined || b.at <= a.at) continue;
       if (a.used === null || b.used === null) continue;
       const rise = Math.max(0, b.used - a.used);
@@ -235,7 +244,7 @@ function totalsOf(
 
 /** Build the hourly series for the last 30 days from the Analytics model. */
 export function buildSeries(analytics: Analytics, now: number): Series {
-  const from = localHour(now - 30 * day);
+  const from = localHour(now) - (slotCount - 1) * hour;
   const labels = labelsOf(analytics.accounts);
   const accounts: AccountSeries[] = analytics.accounts.map((story) => {
     const curves = curvesOf(story, now);
@@ -245,7 +254,7 @@ export function buildSeries(analytics: Analytics, now: number): Series {
       story,
       label: labels.get(story.id) ?? providerName(story.provider),
       curves,
-      hourly: hourlyOf(curves, from),
+      hourly: hourlyOf(curves, from, now),
       locked: lockedOf(curves, from),
       evenHour: 100 / Math.max(1, length / hour),
     };
