@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { href, views, type ViewId } from "../router.ts";
+import { href, views as allViews, type ViewId } from "../router.ts";
+import { keepInView } from "./keep-in-view.ts";
 
 interface Pill {
   readonly x: number;
@@ -14,7 +15,12 @@ interface Pill {
  * behind the links and slides to the active one. Links are plain anchors, so Tab, Enter, middle-click and the
  * back button all work. Own row and horizontal scroll on a phone come from the CSS.
  */
-export function ViewSwitcher(props: { readonly active: ViewId }) {
+export function ViewSwitcher(props: {
+  readonly active: ViewId;
+  /** The views to offer; all of them unless a phone splits them over its tabs. */
+  readonly views?: readonly (typeof allViews)[number][];
+}) {
+  const views = props.views ?? allViews;
   const root = useRef<HTMLElement>(null);
   const [pill, setPill] = useState<Pill | null>(null);
 
@@ -25,9 +31,7 @@ export function ViewSwitcher(props: { readonly active: ViewId }) {
       const link = nav.querySelector<HTMLElement>(`[data-view="${props.active}"]`);
       if (link === null) return;
       // On a phone the row can scroll: keep the active view in sight.
-      const right = link.offsetLeft + link.offsetWidth;
-      if (right > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = right - nav.clientWidth;
-      else if (link.offsetLeft < nav.scrollLeft) nav.scrollLeft = link.offsetLeft;
+      keepInView(nav, link);
       const next = { x: link.offsetLeft, width: link.offsetWidth };
       setPill((current) =>
         current?.x === next.x && current.width === next.width

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { usePhone } from "../../lib/use-phone.ts";
 import { VerifiedSeal } from "../../ui/verified-seal.tsx";
 import { LoadingNote, Sk } from "../../ui/skeleton.tsx";
 // The skeleton is the Suspense fallback while this view's code loads, so its styles ship with the first screen.
@@ -70,11 +71,83 @@ function AccountGhost() {
   );
 }
 
+function MatrixGhost() {
+  return (
+    <div className="cmp-card">
+      <div className="cmp-scroll">
+        <table className="cmp-matrix">
+          <thead>
+            <tr>
+              <HeadGhost>
+                <b>Account</b>
+              </HeadGhost>
+              <HeadGhost>
+                <b>Room Left</b>
+              </HeadGhost>
+              {windowColumns.map((column) => (
+                <HeadGhost key={column}>
+                  <b>
+                    <Sk kind="text" width={56} />
+                  </b>
+                  <span className="window">
+                    <Sk kind="text" width={52} />
+                  </span>
+                </HeadGhost>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {accountRows.map((row) => (
+              <tr key={row}>
+                <th scope="row">
+                  <AccountGhost />
+                </th>
+                <td className="overall">
+                  <MiniGhost large />
+                </td>
+                {windowColumns.map((column) => (
+                  <td key={column}>
+                    <MiniGhost />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** The phone's cards: one per limit, with the accounts under each other. */
+function MetricGhosts() {
+  return (
+    <div className="cmp-metrics">
+      {["room", ...windowColumns].map((metric) => (
+        <section key={metric} className="cmp-metric">
+          <h2>{metric === "room" ? "Room Left" : <Sk kind="text" width={80} />}</h2>
+          <ul>
+            {accountRows.map((row) => (
+              <li key={row} className="cmp-m-row">
+                <span className="cmp-m-name">
+                  <Sk kind="text" width={96} />
+                </span>
+                <MiniGhost large={metric === "room"} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The Compare view before the overview loads, as a ghost of the real page. The words that do not depend on data
  * show for real; tabs, accounts, figures and window names are placeholders in the real boxes.
  */
 export function CompareSkeleton() {
+  const phone = usePhone();
   return (
     <div className="cmp cmp-sk" aria-busy="true">
       <LoadingNote>Loading accounts</LoadingNote>
@@ -106,49 +179,7 @@ export function CompareSkeleton() {
             <Sk width={96} height={28} className="sk-pill" />
           </span>
         </section>
-        <div className="cmp-card">
-          <div className="cmp-scroll">
-            <table className="cmp-matrix">
-              <thead>
-                <tr>
-                  <HeadGhost>
-                    <b>Account</b>
-                  </HeadGhost>
-                  <HeadGhost>
-                    <b>Room Left</b>
-                  </HeadGhost>
-                  {windowColumns.map((column) => (
-                    <HeadGhost key={column}>
-                      <b>
-                        <Sk kind="text" width={56} />
-                      </b>
-                      <span className="window">
-                        <Sk kind="text" width={52} />
-                      </span>
-                    </HeadGhost>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {accountRows.map((row) => (
-                  <tr key={row}>
-                    <th scope="row">
-                      <AccountGhost />
-                    </th>
-                    <td className="overall">
-                      <MiniGhost large />
-                    </td>
-                    {windowColumns.map((column) => (
-                      <td key={column}>
-                        <MiniGhost />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        {phone ? <MetricGhosts /> : <MatrixGhost />}
       </div>
       <div className="cmp-singles-head" aria-hidden="true">
         <h2>More Accounts</h2>

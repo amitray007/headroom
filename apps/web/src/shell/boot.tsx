@@ -2,6 +2,7 @@ import { Avatar, PlusIcon } from "../icons.tsx";
 import { browserStorage, readDemo, readUsername } from "../lib/device-prefs.ts";
 import { ConnectSkeleton } from "../connect/skeletons.tsx";
 import { DashboardSkeleton } from "../dashboard/skeletons.tsx";
+import { usePhone } from "../lib/use-phone.ts";
 import { href, viewOf, type Route } from "../router.ts";
 import { ButtonLink } from "../ui/button.tsx";
 import { Lockup } from "../ui/lockup.tsx";
@@ -12,6 +13,8 @@ import { DetailedSkeleton } from "../views/detailed/skeleton.tsx";
 import { AnalyticsSkeleton } from "../views/analytics/skeleton.tsx";
 import { TimelineSkeleton } from "../views/timeline/skeleton.tsx";
 import { WalletSkeleton } from "../views/wallet/skeleton.tsx";
+import { PhoneBar } from "./phone-bar.tsx";
+import { TabBar } from "./tab-bar.tsx";
 
 /** The skeleton the page itself shows first, so the boot frame hands over without a change. */
 function PageSkeleton(props: { readonly route: Route }) {
@@ -47,6 +50,24 @@ export function BootFrame(props: { readonly route: Route }) {
   // Demo Mode never shows the real owner, not even in the frame before the session loads.
   const username = storage === null || readDemo(storage) ? null : readUsername(storage);
   const onConnectPage = props.route.page === "connect" || props.route.page === "reconnect";
+  const phone = usePhone();
+  const actions = (
+    <>
+      <Sk width={36} height={36} className="sk-round" />
+      <span className="avatar" aria-hidden="true">
+        <Avatar seed={username} />
+      </span>
+    </>
+  );
+  if (phone) {
+    return (
+      <div className="page">
+        <PhoneBar view={view}>{actions}</PhoneBar>
+        <PageSkeleton route={props.route} />
+        {view === null ? null : <TabBar view={view} />}
+      </div>
+    );
+  }
   return (
     <div className="page">
       <header className="top">
@@ -60,10 +81,7 @@ export function BootFrame(props: { readonly route: Route }) {
               Connect
             </ButtonLink>
           )}
-          <Sk width={36} height={36} className="sk-round" />
-          <span className="avatar" aria-hidden="true">
-            <Avatar seed={username} />
-          </span>
+          {actions}
         </nav>
       </header>
       <PageSkeleton route={props.route} />

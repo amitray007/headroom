@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { InfoIcon } from "../icons.tsx";
 import { cx } from "./cx.ts";
 
 const hoverDelay = 250;
+/** Room kept between the tooltip and the edges of the window. */
+const edge = 10;
 
 /**
  * A small info button with a tooltip. Hover opens it after 250 ms; focus and click open it at once; leaving,
@@ -18,8 +20,19 @@ export function InfoTip(props: {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const root = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Centred on the button, then moved sideways as far as it takes to stay inside the window.
+  useLayoutEffect(() => {
+    const anchor = root.current;
+    const panel = tip.current;
+    if (!open || anchor === null || panel === null) return;
+    const box = anchor.getBoundingClientRect();
+    const left = box.left + (box.width - panel.offsetWidth) / 2;
+    const most = document.documentElement.clientWidth - edge - panel.offsetWidth;
+    panel.style.setProperty("--tip-shift", `${Math.max(edge, Math.min(left, most)) - left}px`);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent): void => {
@@ -59,7 +72,7 @@ export function InfoTip(props: {
       >
         <InfoIcon />
       </button>
-      <span className="tip" id={id} role="tooltip">
+      <span ref={tip} className="tip" id={id} role="tooltip">
         {props.children}
       </span>
     </span>

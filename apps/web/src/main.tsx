@@ -16,6 +16,7 @@ import "./dashboard/dashboard.css";
 import "./styles/states.css";
 import "./styles/buttons.css";
 import "./styles/controls.css";
+import "./styles/phone.css";
 
 // The static demo site answers /api/ in the page, so it is installed before anything asks. A normal build drops this.
 // The test is written out here, not imported, so the bundler can drop the dynamic import with its chunk.

@@ -516,16 +516,6 @@
   .cmp-best-tip {
     margin-left: auto;
   }
-  /* The button sits at the card's right edge, so the tip opens leftwards from it. */
-  .cmp-best-tip .tip {
-    left: auto;
-    right: -8px;
-    translate: 0 5px;
-    transform-origin: bottom right;
-  }
-  .cmp-best-tip .info.open .tip {
-    translate: 0 0;
-  }
   .cmp-chips {
     order: 6;
     flex: 1 1 100%;
@@ -534,34 +524,102 @@
   }
 }
 
-/* ---------- Phone ---------- */
-@media (max-width: 720px) {
-  .cmp-matrix th:first-child {
-    min-width: 124px;
-    max-width: 124px;
-    padding-left: var(--space-3);
-    padding-right: var(--space-2);
-  }
-  .cmp-acct .name {
-    font-size: var(--text-base);
-    white-space: normal;
-  }
-  .cmp-acct .name .plan {
-    display: block;
-    font-size: var(--text-sm);
-  }
-  .cmp-acct .name .plan .sep {
-    display: none;
-  }
-  /* The narrow account column wraps an email at any character; it never runs into the next column. */
-  .cmp-acct .sub .who {
-    display: block;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
 /* The page title in the toolbar row when there is nothing to compare. */
 .cmp-title {
   margin: 0 0 0 var(--space-1);
+}
+
+/* ---------- Phone: a card per limit, the accounts under each other ---------- */
+@media (max-width: 720px) {
+  .cmp-single {
+    padding: var(--space-4);
+  }
+  .cmp-tools {
+    flex-wrap: nowrap;
+  }
+  .cmp-tools .ptokens {
+    flex: 1;
+  }
+  .cmp-tools .seg {
+    flex: none;
+  }
+}
+.cmp-metrics {
+  display: grid;
+  gap: var(--space-3);
+}
+.cmp-metric {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.cmp-metric h2 {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.cmp-metric h2 .window {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.cmp-metric ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The name shares the first line of the figure beside it. */
+.cmp-m-row {
+  display: grid;
+}
+.cmp-m-row > * {
+  grid-area: 1 / 1;
+}
+.cmp-m-name {
+  display: grid;
+  align-self: start;
+  max-width: 60%;
+  font-weight: 500;
+}
+.cmp-m-name > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cmp-m-name .plan {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.cmp-m-name .who {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-m-row .cmp-mc,
+.cmp-m-row .cmp-mc.tight {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.cmp-m-row:has(.cmp-m-name > .who) .top-line {
+  min-height: 40px;
+}
+.cmp-m-row .top-line {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+.cmp-m-row .top-line .cmp-tag {
+  margin: 0;
+}
+.cmp-m-row.inactive {
+  opacity: 0.55;
 }

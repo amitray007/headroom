@@ -38,7 +38,7 @@ Scrolling the tour sends `navigate`. A view change inside the demo scrolls the p
 
 Until `ready` arrives, the frame shows a skeleton with the same size and scale as the iframe. `scripts/site.ts` makes it from the demo build in headless Chrome, so it always matches the current dashboard:
 
-- The top bar comes from the app's own loading frame, read while the session request is held open.
+- The top bar, or on a phone the title bar, view switch and tab bar, comes from the app's own loading frame, read while the session request is held open.
 - Everything under it comes from the demo's first screen, with every word, number and icon turned into a placeholder and meter fills left out.
 - Both colour schemes are read, and each colour is written as `light-dark()`, so the page's theme switch also applies to the skeleton.
 

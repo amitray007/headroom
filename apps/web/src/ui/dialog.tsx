@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
-import { CloseIcon } from "../icons.tsx";
+import { ChevronLeftIcon, CloseIcon } from "../icons.tsx";
 import { Button } from "./button.tsx";
+import { isPhone } from "../lib/use-phone.ts";
 import { cx } from "./cx.ts";
+import { SheetGrip } from "./sheet-grip.tsx";
 
 /**
  * A modal dialog on the native <dialog> element. It closes on Escape, on a press of the backdrop and on the
  * close button, then calls `onClose`; the browser returns focus to the control that opened it. The body
- * scrolls when the dialog is taller than the window.
+ * scrolls when the dialog is taller than the window. On a phone it is a bottom sheet that a pull down closes.
  */
 export function Dialog(props: {
   readonly open: boolean;
@@ -15,6 +17,8 @@ export function Dialog(props: {
   readonly title: string;
   /** "settings" is the wider dialog with rows. */
   readonly variant?: "default" | "settings";
+  /** Shows a back button before the title, for a sheet with a second level. */
+  readonly onBack?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   const { open, onClose } = props;
@@ -24,7 +28,11 @@ export function Dialog(props: {
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      // On a phone the sheet itself takes focus, so its first button does not open with a focus ring.
+      dialog.toggleAttribute("autofocus", isPhone());
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
@@ -46,10 +54,17 @@ export function Dialog(props: {
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       className={cx("dlg", props.variant === "settings" && "settings")}
       aria-labelledby={titleId}
     >
       <div className="dhead">
+        <SheetGrip onClose={() => ref.current?.close()} />
+        {props.onBack === undefined ? null : (
+          <Button variant="quiet" size="sm" aria-label="Back" onClick={props.onBack}>
+            <ChevronLeftIcon />
+          </Button>
+        )}
         <h2 id={titleId}>{props.title}</h2>
         <Button variant="quiet" size="sm" aria-label="Close" onClick={() => ref.current?.close()}>
           <CloseIcon />

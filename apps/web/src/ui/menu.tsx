@@ -12,6 +12,7 @@ import {
 
 import { cx } from "./cx.ts";
 import { useFloatingLayer, type FloatingLayer } from "./floating.ts";
+import { SheetGrip } from "./sheet-grip.tsx";
 import { Switch } from "./switch.tsx";
 
 /** Gap between trigger and panel: Arc's menu sits 8px away, its popover 6px. */
@@ -29,6 +30,8 @@ interface LayerProps {
   readonly children: ReactNode;
   /** Open on a resting mouse pointer (not touch); a click pins it open. */
   readonly openOnHover?: boolean;
+  /** An action from this layer is running: the trigger keeps focus and ignores presses. */
+  readonly busy?: boolean;
 }
 
 function Trigger({
@@ -38,6 +41,7 @@ function Trigger({
   label,
   trigger,
   triggerClassName,
+  busy = false,
 }: Omit<LayerProps, "children"> & {
   readonly layer: FloatingLayer;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
@@ -52,10 +56,12 @@ function Trigger({
       aria-haspopup={popup}
       aria-expanded={layer.open}
       aria-controls={layer.panelId}
-      onClick={layer.toggle}
+      aria-disabled={busy ? true : undefined}
+      aria-busy={busy ? true : undefined}
+      onClick={busy ? undefined : layer.toggle}
       {...layer.triggerHover}
       onKeyDown={(event) => {
-        if (popup === "menu" && event.key === "ArrowDown" && !layer.open) {
+        if (!busy && popup === "menu" && event.key === "ArrowDown" && !layer.open) {
           event.preventDefault();
           layer.show();
         }
@@ -125,7 +131,7 @@ function useRowHighlight(
 /**
  * A button that opens a floating menu. Items are `MenuItem`s and `MenuSwitch`es; arrow keys, Home and End move
  * between rows (Left and Right change the appearance option), Escape closes and returns focus to the trigger.
- * `variant="row"` is the compact menu used in table rows. `variant="account"` rises as a bottom sheet on phones.
+ * `variant="row"` is the compact menu used in table rows. On a phone every menu rises as a bottom sheet.
  */
 export function Menu(props: LayerProps & { readonly variant?: "account" | "row" }) {
   const { layer, triggerRef, panelRef } = useFloatingLayer(menuGap, props.openOnHover === true);
@@ -184,6 +190,7 @@ export function Menu(props: LayerProps & { readonly variant?: "account" | "row" 
         triggerClassName={props.triggerClassName}
         layer={layer}
         triggerRef={triggerRef}
+        busy={props.busy === true}
         popup="menu"
       />
       <CloseContext value={layer.hide}>
@@ -202,18 +209,8 @@ export function Menu(props: LayerProps & { readonly variant?: "account" | "row" 
             rowEvents.onPointerLeave();
             layer.panelHover.onPointerLeave?.(event);
           }}
-          onPointerDown={(event) => {
-            // On a phone the sheet has a scrim. A press on it lands on the panel itself, outside its box.
-            if (event.target !== event.currentTarget) return;
-            const box = event.currentTarget.getBoundingClientRect();
-            const inside =
-              event.clientX >= box.left &&
-              event.clientX <= box.right &&
-              event.clientY >= box.top &&
-              event.clientY <= box.bottom;
-            if (!inside) layer.hide();
-          }}
         >
+          <SheetGrip onClose={() => layer.hide()} />
           <span ref={highlight} className="menu-highlight" aria-hidden="true" />
           {props.children}
         </div>
@@ -265,6 +262,7 @@ export function Popover(
           style={layer.style}
           {...layer.panelHover}
         >
+          <SheetGrip onClose={() => layer.hide()} />
           {props.children}
         </div>
       </CloseContext>

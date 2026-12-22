@@ -4,6 +4,7 @@ import { BrandMark } from "../../icons.tsx";
 import { meterWindows } from "@headroom/view-model/accounts";
 import { accountName, planLabel, providerName, statusOf } from "@headroom/view-model/labels";
 import { displayMeter } from "@headroom/view-model/tone";
+import { Breakable } from "../../ui/breakable.tsx";
 import { cx } from "../../ui/cx.ts";
 import { StatusPill, statusKindOf } from "../../ui/pill.tsx";
 import { limitName, type Lane, type LaneGroup } from "./lanes.ts";
@@ -36,7 +37,9 @@ export function WhoCell(props: { readonly lane: Lane; readonly context: TipConte
         {status.word === "Active" ? null : <StatusPill kind={statusKindOf(status.word)} />}
       </div>
       {connection.identity === null ? null : (
-        <div className="who tl-ident">{connection.identity}</div>
+        <div className="who tl-ident">
+          <Breakable text={connection.identity} />
+        </div>
       )}
       <div className="tl-chips">
         {meterWindows(connection)

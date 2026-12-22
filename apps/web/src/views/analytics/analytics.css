@@ -98,6 +98,7 @@
   content: "· ";
 }
 .an-tab-big {
+  min-width: 0;
   font-size: var(--text-md);
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -171,5 +172,22 @@
   .an-tab,
   .an-tab-art {
     transition: none;
+  }
+}
+
+/* On a phone the title is in the bar above; the status line shares its row with the account filter. */
+@media (max-width: 720px) {
+  .an-title {
+    display: none;
+  }
+  .an-head {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .an-titles {
+    min-width: 0;
+  }
+  .an-filter .fld[data-size="sm"] .fld-trigger {
+    min-width: 0;
   }
 }

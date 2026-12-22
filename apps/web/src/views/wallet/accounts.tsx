@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { BrandMark, PencilIcon, PlusIcon } from "../../icons.tsx";
+import { BrandMark, DotsIcon, PencilIcon, PlusIcon } from "../../icons.tsx";
 import { accountName, planLabel, providerName } from "@headroom/view-model/labels";
 import { dayLabel } from "@headroom/view-model/wallet-dates";
 import { presentPanel } from "@headroom/view-model/present";
@@ -14,7 +14,10 @@ import {
 
 import { useNow } from "../../lib/now.ts";
 import { useSettings } from "../../lib/settings.tsx";
+import { usePhone } from "../../lib/use-phone.ts";
+import { Breakable } from "../../ui/breakable.tsx";
 import { Button } from "../../ui/button.tsx";
+import { Menu, MenuItem } from "../../ui/menu.tsx";
 import { Pill } from "../../ui/pill.tsx";
 import { headlineOf, RowLimit } from "../detailed/limit.tsx";
 import { figureText, originalNote } from "./amount.ts";
@@ -118,12 +121,15 @@ function AccountRow(props: {
               <span className="sep" aria-hidden="true">
                 ·
               </span>
+              <wbr />
               {plan}
             </span>
           )}
         </span>
         {connection.identity === null ? null : (
-          <span className="w-sub who">{connection.identity}</span>
+          <span className="w-sub who">
+            <Breakable text={connection.identity} />
+          </span>
         )}
       </div>
       <div className="w-col w-c-cost" data-label="Cost / Month">
@@ -174,6 +180,56 @@ function AccountRow(props: {
   );
 }
 
+/**
+ * An account on a phone: who and what it costs on one line, then the facts that exist in one quiet line. Its two
+ * actions open as a sheet. The used share is left out here; the Accounts tab has it.
+ */
+function PhoneRow(props: {
+  readonly account: WalletAccount;
+  readonly onEdit: () => void;
+  readonly onAddTopUp: () => void;
+}) {
+  const { account } = props;
+  const { connection, nextRenewal, usageSpend, credits } = account;
+  const plan = planLabel(connection.plan);
+  const facts = [
+    nextRenewal === null ? null : `Renews ${dayLabel(nextRenewal)}`,
+    usageSpend === null ? null : `${figureText(usageSpend)} usage`,
+    credits === null || credits.balance === null ? null : creditBalanceText(credits.balance),
+    credits === null || credits.resets === null ? null : bankedText(credits.resets),
+  ].filter((fact) => fact !== null);
+  return (
+    <li className="w-prow">
+      <div className="w-who">
+        <span className="w-name">
+          {accountName(connection)}
+          {plan === null ? null : <span className="plan">{` · ${plan}`}</span>}
+        </span>
+        {connection.identity === null ? null : (
+          <span className="w-sub who">
+            <Breakable text={connection.identity} />
+          </span>
+        )}
+      </div>
+      <CostCell account={account} />
+      <Menu
+        variant="row"
+        label={`Actions for ${accountName(connection)}`}
+        trigger={<DotsIcon />}
+        triggerClassName="btn quiet sm kebab"
+      >
+        <MenuItem icon={<PencilIcon />} onSelect={props.onEdit}>
+          {account.cost === null ? "Set Cost" : "Edit Cost"}
+        </MenuItem>
+        <MenuItem icon={<PlusIcon />} onSelect={props.onAddTopUp}>
+          Add Top-Up
+        </MenuItem>
+      </Menu>
+      {facts.length === 0 ? null : <p className="w-facts num">{facts.join(" · ")}</p>}
+    </li>
+  );
+}
+
 /** The provider's monthly subtotal: "$300 / month", or Not Set when no account has a cost. */
 function Subtotal(props: { readonly group: WalletProvider }) {
   const { group } = props;
@@ -216,6 +272,7 @@ export function AccountsTable(props: {
   readonly onAddTopUp: (connectionId: string) => void;
 }) {
   const headingId = useId();
+  const phone = usePhone();
   // The limit shows as used or as left, following the owner's Limits setting; the column says which.
   const usedLabel = useSettings().settings.limitsView === "left" ? "Left" : "Used";
   return (
@@ -236,15 +293,18 @@ export function AccountsTable(props: {
         <ul className="w-rows">
           {props.groups.flatMap((group) => [
             <GroupRow key={group.provider} group={group} />,
-            ...group.accounts.map((account) => (
-              <AccountRow
-                key={account.connection.id}
-                account={account}
-                usedLabel={usedLabel}
-                onEdit={() => props.onEdit(account.connection.id)}
-                onAddTopUp={() => props.onAddTopUp(account.connection.id)}
-              />
-            )),
+            ...group.accounts.map((account) => {
+              const row = {
+                account,
+                onEdit: () => props.onEdit(account.connection.id),
+                onAddTopUp: () => props.onAddTopUp(account.connection.id),
+              };
+              return phone ? (
+                <PhoneRow key={account.connection.id} {...row} />
+              ) : (
+                <AccountRow key={account.connection.id} usedLabel={usedLabel} {...row} />
+              );
+            }),
           ])}
         </ul>
       </div>

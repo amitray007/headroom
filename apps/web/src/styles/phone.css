@@ -1,0 +1,597 @@
+/*
+ * The phone layout, up to 720px wide: a title bar and a tab bar that stay put, sheets for everything that opens, and
+ * rows instead of cards. The same width is in lib/use-phone.ts. Rules for one view live in that view's stylesheet.
+ */
+.sheet-grip,
+.sheet-title {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --tab-bar: 52px;
+    /* A bar is a sheet of frosted surface: the page shows through as it passes under. */
+    --bar: color-mix(in oklab, var(--background) 94%, transparent);
+  }
+  body {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* A sheet is open: the page behind it stays where it is. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  .page {
+    padding: 0 max(var(--space-4), env(safe-area-inset-right)) var(--space-6)
+      max(var(--space-4), env(safe-area-inset-left));
+  }
+  .page:has(> .tab-bar) {
+    padding-bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + var(--space-5));
+  }
+
+  /* ---------- Title bar ---------- */
+  .phone-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 52px;
+    margin: 0 calc(var(--space-4) * -1) var(--space-3);
+    padding: env(safe-area-inset-top) var(--space-4) 0;
+    background: var(--bar);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+  }
+  .phone-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 22px; /* the page-title size the Wallet uses */
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .phone-bar nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .phone-back {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-left: -14px;
+    color: var(--foreground);
+  }
+  .phone-back svg {
+    width: 24px;
+    height: 24px;
+  }
+  .phone-back + .phone-title {
+    margin-left: -10px;
+    font-size: 18px;
+  }
+  /* The round buttons keep their size and take taps from the full bar height. */
+  .phone-bar :is(.bell, .avatar)::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+  .phone-bar .bell:active,
+  .phone-back:active {
+    opacity: 0.6;
+  }
+
+  /* ---------- Views of the Accounts tab ---------- */
+  .page > .view-switch {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    width: 100%;
+    margin-bottom: var(--space-4);
+  }
+  .page > .view-switch a {
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* ---------- Tab bar ---------- */
+  .tab-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: 0 max(var(--space-2), env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      max(var(--space-2), env(safe-area-inset-left));
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bar);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+  }
+  .tab-bar a {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 3px;
+    height: var(--tab-bar);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-touch-callout: none;
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      scale var(--dur-spring) var(--ease-spring);
+  }
+  .tab-bar a svg {
+    width: 23px;
+    height: 23px;
+  }
+  .tab-bar a[aria-current="page"] {
+    color: var(--foreground);
+  }
+  .tab-bar a:active {
+    scale: 0.94;
+    transition-duration: var(--dur-instant);
+  }
+  .tab-bar a:focus-visible {
+    outline-offset: -4px;
+  }
+
+  /* ---------- Sheets: dialogs, menus, pickers and the notification panel ----------
+     They rise from the bottom edge over a scrim, and leave the way they came. */
+  .dlg,
+  .menu,
+  .notif,
+  .notif.fpop {
+    position: fixed;
+    top: auto !important; /* over the position the script sets for a floating panel */
+    right: 0;
+    bottom: 0;
+    left: 0 !important;
+    width: auto;
+    min-width: 0 !important;
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 40px);
+    margin: 0;
+    padding: 24px var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    background: var(--surface-raised);
+    box-shadow: none;
+    opacity: 1;
+    translate: 0 100%;
+    scale: 1;
+    transition:
+      translate 240ms var(--ease-standard),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+  .dlg[open],
+  .menu:popover-open,
+  .notif:popover-open {
+    animation: none;
+    translate: 0 0;
+    transition:
+      translate 420ms var(--ease-enter),
+      overlay 420ms allow-discrete,
+      display 420ms allow-discrete;
+  }
+  /* Each panel sets its own width, padding and corners for the desktop, some in styles that load later. As a sheet
+     they all share one shape. */
+  :root:root:root :is(.menu, .notif) {
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 40px);
+    padding: 24px max(var(--space-4), env(safe-area-inset-right))
+      calc(var(--space-4) + env(safe-area-inset-bottom))
+      max(var(--space-4), env(safe-area-inset-left));
+    overflow: hidden auto;
+    border-radius: 24px 24px 0 0;
+  }
+  @starting-style {
+    .dlg[open],
+    .menu:popover-open,
+    .notif:popover-open {
+      opacity: 1;
+      translate: 0 100%;
+      scale: 1;
+    }
+  }
+  .dlg::backdrop,
+  .menu::backdrop,
+  .notif::backdrop {
+    background: oklch(0% 0 0 / 0.44);
+    backdrop-filter: none;
+    opacity: 0;
+    transition:
+      opacity 240ms var(--ease-standard),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+  .dlg[open]::backdrop,
+  .menu:popover-open::backdrop,
+  .notif:popover-open::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    .dlg[open]::backdrop,
+    .menu:popover-open::backdrop,
+    .notif:popover-open::backdrop {
+      opacity: 0;
+    }
+  }
+  /* The handle: a short bar, dragged from anywhere along the top of the sheet. */
+  .sheet-grip {
+    position: sticky;
+    top: -24px;
+    z-index: 5;
+    display: block;
+    height: 24px;
+    margin: -24px calc(var(--space-4) * -1) 0;
+    background: var(--surface-raised);
+    touch-action: none;
+    cursor: grab;
+  }
+  .sheet-grip::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    translate: -50% 0;
+    border-radius: var(--radius-pill);
+    background: var(--border-strong);
+  }
+  /* A panel that spaces its content with a gap names it in --sheet-gap, so the handle adds no space of its own. */
+  .sheet-grip + * {
+    margin-top: calc(var(--sheet-gap, 0px) * -1);
+  }
+  .sheet-title {
+    display: block;
+    padding: var(--space-1) 0 var(--space-3);
+    font-size: var(--text-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  /* Rows in a sheet are as tall as a fingertip. */
+  .menu {
+    --row: 50px;
+    --inset: 0px;
+  }
+  .menu .item,
+  .menu.menu-row .item {
+    height: var(--row);
+    padding: 0;
+    font-size: var(--text-md);
+  }
+  .menu .item svg {
+    width: 20px;
+    height: 20px;
+  }
+  .menu .item + .item {
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+  }
+  .menu .item:active,
+  .lb-opt:active {
+    opacity: 0.6;
+  }
+  .menu-highlight {
+    display: none;
+  }
+  .menu .menu-who {
+    margin: 0 0 var(--space-3);
+    padding: var(--space-1) 0 var(--space-4);
+  }
+  .menu .menu-sep {
+    margin: 0;
+  }
+  .menu .theme {
+    padding: 0 0 var(--space-3);
+  }
+  .menu .seg.full button {
+    height: 38px;
+  }
+  .lb-opt {
+    min-height: 48px;
+    padding: 6px 0;
+    font-size: var(--text-md);
+  }
+  .lb-opt + .lb-opt {
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+  }
+  .lb-opt[data-active] {
+    background: none;
+  }
+  .notif:focus-visible {
+    outline: none;
+  }
+  .notif:not(.fpop) {
+    font-size: var(--text-base);
+  }
+  .nhead {
+    padding: var(--space-1) 0 var(--space-3);
+  }
+  .nhead .btn {
+    margin-right: -12px;
+  }
+  .nhead h2 {
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .nlist {
+    margin: 0 calc(var(--space-2) * -1);
+    padding: 0;
+  }
+
+  /* ---------- Dialogs as sheets ---------- */
+  .dlg {
+    padding: 0;
+    outline: none;
+  }
+  .dlg[open] {
+    max-height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  }
+  .dhead {
+    position: relative;
+    gap: var(--space-1);
+    min-height: 60px;
+    padding: 20px var(--space-2) 6px var(--space-4);
+  }
+  .dhead h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .dhead .btn {
+    position: relative;
+    z-index: 6;
+    width: 40px;
+    padding: 0;
+  }
+  .dhead .btn:has(+ h2) {
+    margin-left: -10px;
+  }
+  .dhead .btn svg {
+    width: 20px;
+    height: 20px;
+  }
+  /* In a dialog the whole header is the handle; its buttons sit above it. */
+  .dhead .sheet-grip {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    margin: 0;
+    background: none;
+  }
+  .dbody {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .dlg .dsec,
+  .dlg.settings .dsec {
+    padding-inline: var(--space-4);
+  }
+  /* The last step of a sheet is two buttons that share its width. */
+  .dlg .dsec > .row:last-child {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .dlg .dsec > .row:last-child > .btn,
+  .w-foot .btn {
+    height: 44px;
+    border-radius: 22px;
+  }
+  .dlg .w-foot {
+    padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+  .dlg:has(.w-foot) .dbody {
+    padding-bottom: 0;
+  }
+  .w-foot .btn.primary {
+    flex: 1;
+  }
+
+  /* ---------- Settings: a list of sections, each opening a screen ---------- */
+  .dlg.settings {
+    width: auto;
+    height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  }
+  .dlg.settings .dhead {
+    border-bottom: 0;
+  }
+  .dlg.settings .dbody {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0;
+  }
+  .dlg.settings .spanel {
+    flex: 1;
+    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+    outline: none;
+  }
+  .spanel[data-enter] {
+    --from: 32px;
+    animation: screen-in 320ms var(--ease-enter);
+  }
+  .spanel[data-enter="prev"] {
+    --from: -32px;
+  }
+  .set-list {
+    margin: var(--space-2) var(--space-4) 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .set-list li + li {
+    border-top: 1px solid var(--border-subtle);
+  }
+  .set-list button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    height: 52px;
+    padding: 0 var(--space-3) 0 var(--space-4);
+    border: 0;
+    background: none;
+    color: var(--foreground);
+    font: 500 var(--text-md) / 1 var(--font);
+    text-align: left;
+  }
+  .set-list button:active {
+    background: var(--surface-muted);
+  }
+  .set-list button > svg {
+    width: 18px;
+    height: 18px;
+    margin-left: auto;
+    color: var(--text-muted);
+  }
+  .set-icon {
+    display: inline-grid;
+    color: var(--text-secondary);
+  }
+  .set-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+  .srow .sbody b {
+    font-size: var(--text-md);
+  }
+  .srow .sbody .muted {
+    font-size: var(--text-sm);
+  }
+  .srow {
+    gap: var(--space-4);
+    padding: var(--space-3) 0;
+  }
+  /* A picker is the row's value at its right edge, not a field under it. */
+  .srow-choice:has(> .srow-select) {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .srow-choice > .srow-select {
+    flex: none;
+    width: auto;
+  }
+  .srow-select .fld-trigger {
+    height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--text-md);
+  }
+  .srow-select .fld-value {
+    justify-content: flex-end;
+  }
+
+  /* ---------- An account card: one row per figure ---------- */
+  .provider > header {
+    margin-left: 0;
+  }
+  .panel > header {
+    margin-bottom: var(--space-4);
+  }
+  .panel > header .right {
+    gap: 0;
+    flex-wrap: nowrap;
+  }
+  .panel > header .rename {
+    display: none;
+  }
+  .kebab.btn {
+    width: 40px;
+    margin: -4px -12px -4px 0;
+    padding: 0;
+  }
+  .cells .cell {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 6px var(--space-3);
+  }
+  .cells .cell :is(.bar, .caption) {
+    grid-column: 1 / -1;
+  }
+  .cells .cell .bar {
+    height: 8px;
+    margin: 0;
+  }
+  .cells .cell .value {
+    min-height: 0;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .cells .cell .value :is(.unit, .of) {
+    font-size: var(--text-sm);
+  }
+  .cells .cell .caption {
+    margin-top: -1px;
+  }
+  .cells .cell.fact {
+    row-gap: 2px;
+  }
+  .panel .facts,
+  .d-body .facts {
+    margin-top: var(--space-4);
+    gap: 10px var(--space-5);
+  }
+  /* The actions are in the card's corner; only the loading placeholder still draws them here. */
+  .panel .facts > .acts {
+    display: none;
+  }
+  .facts .kv {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    translate: var(--from) 0;
+  }
+}
+
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .dlg,
+  .menu,
+  .notif,
+  .notif.fpop {
+    translate: 0 0;
+    transition: none;
+  }
+  .spanel[data-enter] {
+    animation: none;
+  }
+}
+@media (max-width: 720px) and (prefers-reduced-transparency: reduce) {
+  :root {
+    --bar: var(--background);
+  }
+}

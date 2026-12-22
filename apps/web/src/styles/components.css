@@ -213,6 +213,10 @@
   color: var(--text-secondary);
   transition: filter var(--dur-standard) var(--ease-standard);
 }
+/* An email's domain wraps as one piece; see ui/breakable.tsx. */
+.domain {
+  display: inline-block;
+}
 html[data-privacy] .who {
   filter: blur(5px);
   user-select: none;
@@ -577,7 +581,7 @@ time.when {
     row-gap: var(--space-3);
     margin-bottom: var(--space-6);
   }
-  .top > .view-switch + nav {
+  .top > nav:last-child {
     grid-column: 2;
     grid-row: 1;
   }
@@ -596,31 +600,33 @@ time.when {
   }
 }
 @media (max-width: 720px) {
-  /* With no switcher (the connect pages) the right group has the second row to itself. */
-  .top > .lockup + nav:last-child {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
   .facts > .lead {
     flex: 0 0 100%;
-    margin: 0;
-  }
-  /* Three actions at their desktop width overflow a phone panel: they spread across the row, and wrap only on the narrowest phones. */
-  .facts .acts {
-    flex: 0 0 100%;
     flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0;
-    margin: 0 -4px;
-  }
-  /* Quiet buttons have no fill, so a narrow inset still reads as a button; three fit a 360px phone. */
-  .facts .acts .btn {
-    min-width: 0;
-    padding-inline: 4px;
+    margin: 0;
   }
   .panel {
     padding: var(--space-4);
     border-radius: 16px;
+  }
+  /* The status stays beside the name, and the email gets the full width beneath both. */
+  .panel > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--space-3);
+  }
+  .panel > header .titles {
+    display: contents;
+  }
+  .panel > header .right {
+    grid-area: 1 / 2;
+  }
+  .panel > header .status-slot {
+    min-width: 0;
+  }
+  .panel > header .ident {
+    grid-area: 2 / 1 / auto / -1;
   }
   .cells {
     gap: var(--space-4);
@@ -639,23 +645,6 @@ time.when {
     margin-bottom: var(--space-6);
   }
 }
-/* The smallest phones: the mark alone keeps the actions on the logo's row (the name stays for screen readers), and
-   the five views take a smaller type so the last one is not cut. */
-@media (max-width: 360px) {
-  .top .lockup-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .top > .view-switch a {
-    padding: 0 4px;
-    font-size: var(--text-xs);
-  }
-}
-
 /* Buttons live in buttons.css. Top-bar links keep their hover here. */
 @media (hover: hover) and (pointer: fine) {
   .top nav:not(.view-switch) a:hover {
@@ -881,6 +870,16 @@ time.when {
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
 }
+/* On a touch screen the two answers are tall enough to press without hitting the other. */
+@media (pointer: coarse) {
+  .confirm {
+    height: 38px;
+  }
+  .confirm .btn.sm {
+    height: 30px;
+    padding: 0 12px;
+  }
+}
 .confirm .btn.sm.primary {
   background: var(--danger);
   border-color: var(--danger);
@@ -1103,6 +1102,13 @@ time.when {
   cursor: default;
 }
 
+/* On a touch screen the segments are as tall as the small buttons beside them. */
+@media (pointer: coarse) {
+  .seg button {
+    height: 32px;
+  }
+}
+
 /* View switcher: a segmented row of links with a pill that slides to the active one. */
 .view-switch {
   position: relative;
@@ -1136,11 +1142,6 @@ time.when {
   scale: 0.96;
   transition-duration: var(--dur-instant);
 }
-@media (max-width: 480px) {
-  .view-sep {
-    display: none;
-  }
-}
 /* A thin rule between the two groups of views. */
 .view-sep {
   flex: none;
@@ -1169,14 +1170,52 @@ time.when {
     color: var(--foreground);
   }
 }
-@media (max-width: 720px) {
-  .view-switch {
-    justify-self: stretch;
-  }
+@media (pointer: coarse) {
   .view-switch a {
-    flex: 1 0 auto;
-    justify-content: center;
-    padding: 0 10px;
+    height: 34px;
+  }
+}
+/* Rows that scroll sideways on a narrow screen fade at an edge while more waits past it. The fade follows the
+   scroll position; a row that fits has no scroll range, so it never fades. */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-start {
+  to {
+    --fade-start: 28px;
+  }
+}
+@keyframes fade-end {
+  from {
+    --fade-end: 28px;
+  }
+}
+@supports (animation-timeline: scroll(self inline)) {
+  @media (max-width: 880px) {
+    .view-switch,
+    .ptokens {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--fade-start),
+        #000 calc(100% - var(--fade-end)),
+        transparent
+      );
+      animation:
+        fade-start linear both,
+        fade-end linear both;
+      animation-timeline: scroll(self inline), scroll(self inline);
+      animation-range:
+        0% 28px,
+        calc(100% - 28px) 100%;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1598,32 +1637,42 @@ label.srow {
 .srow .switch {
   flex: none;
 }
-/* Tabs at the top of the dialog body: text with a line that glides under the chosen one. They stay put while the
-   rows scroll, and scroll sideways on a narrow phone. */
-.dlg.settings .stabs {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  display: flex;
-  gap: 2px;
-  padding: 0 18px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  background: var(--surface-raised);
+/* The sections stand in a list beside the rows, and each side scrolls on its own. A phone has no such list: it opens
+   one section at a time (phone.css). */
+.dlg.settings .dhead {
   border-bottom: 1px solid var(--border-subtle);
+}
+.dlg.settings .dbody:has(> .stabs) {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  overflow: hidden;
+}
+.dlg.settings .stabs {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 12px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-inline-end: 1px solid var(--border-subtle);
 }
 .dlg.settings .stabs::-webkit-scrollbar {
   display: none;
 }
 .dlg.settings .stab {
+  display: flex;
   flex: none;
-  height: 40px;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
   color: var(--text-muted);
   font: 500 var(--text-base) / 1 var(--font);
+  text-align: start;
   cursor: pointer;
   transition:
     color var(--dur-fast) var(--ease-standard),
@@ -1631,17 +1680,6 @@ label.srow {
 }
 .dlg.settings .stab[aria-selected="true"] {
   color: var(--foreground);
-}
-/* A phone fits all four tabs without the sideways scroll that hid the last one. */
-@media (max-width: 520px) {
-  .dlg.settings .stabs {
-    gap: 0;
-    padding: 0 var(--space-2);
-  }
-  .dlg.settings .stab {
-    flex: 1 0 auto;
-    padding: 0 6px;
-  }
 }
 .dlg.settings .stab:active {
   scale: 0.97;
@@ -1652,10 +1690,6 @@ label.srow {
     color: var(--foreground);
   }
 }
-.dlg.settings .dsec:first-child {
-  border-top: 0;
-}
-/* Wider windows list the sections in a sidebar; the rows scroll on their own beside it. */
 .dlg.settings .stab-icon {
   display: inline-grid;
   place-items: center;
@@ -1671,49 +1705,17 @@ label.srow {
 .dlg.settings .stab[aria-selected="true"] .stab-icon {
   color: var(--foreground);
 }
-@media (min-width: 681px) {
-  .dlg.settings .dhead {
-    border-bottom: 1px solid var(--border-subtle);
-  }
-  .dlg.settings .dbody:has(> .stabs) {
-    display: grid;
-    grid-template-columns: 196px minmax(0, 1fr);
-    overflow: hidden;
-  }
-  .dlg.settings .stabs {
-    position: relative;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    padding: 12px;
-    overflow-y: auto;
-    border-bottom: 0;
-    border-inline-end: 1px solid var(--border-subtle);
-    background: none;
-  }
-  .dlg.settings .stab {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 10px;
-    border-radius: 10px;
-    text-align: start;
-  }
-  .dlg.settings .spanel {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: none;
-  }
-  .dlg.settings .spanel::-webkit-scrollbar {
-    display: none;
-  }
+.dlg.settings .spanel {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
-@media (max-width: 680px) {
-  .dlg.settings .stab-icon {
-    display: none;
-  }
+.dlg.settings .spanel::-webkit-scrollbar {
+  display: none;
+}
+.dlg.settings .dsec:first-child {
+  border-top: 0;
 }
 /* The fading copy of the old tab sits on the dialog's own surface. */
 .dlg.settings .slide-swap-ghost {
@@ -1841,20 +1843,20 @@ label.srow {
 .infobtn:focus-visible {
   color: var(--foreground);
 }
+/* A closed tip is not displayed: an invisible one near the right edge would still widen the page. */
 .tip {
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--tip-shift, 0px));
   min-width: 220px;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-floating);
-  display: grid;
+  display: none;
   gap: 4px;
   font-size: var(--text-sm);
   color: var(--text-secondary);
   white-space: nowrap;
   opacity: 0;
-  visibility: hidden;
   z-index: 5;
 }
 .tip b {
@@ -1863,8 +1865,8 @@ label.srow {
   margin-bottom: 2px;
 }
 .info.open .tip {
+  display: grid;
   opacity: 1;
-  visibility: visible;
   translate: -50% 0;
 }
 
@@ -2594,4 +2596,45 @@ html[data-density="compact"] .accounts .tname {
 }
 .seg button[aria-pressed="true"] .seg-icon .brand img {
   opacity: 1;
+}
+
+/* The smallest phones: the name leaves room for the status, and the expiry of a banked reset takes a line of
+   its own under the count. */
+@media (max-width: 360px) {
+  .panel > header {
+    column-gap: var(--space-2);
+  }
+  .panel > header h3 {
+    flex-wrap: wrap;
+    font-size: var(--text-base);
+  }
+  .panel > header h3 :is(.plan, .rename) {
+    margin-left: 0;
+  }
+  .banked {
+    height: auto;
+  }
+  .banked-text {
+    flex-direction: column;
+    gap: 0;
+  }
+  .banked-dot {
+    display: none;
+  }
+}
+
+/* Small round icon buttons keep their look on a touch screen and take taps from a wider area around them. */
+@media (pointer: coarse) {
+  .rename,
+  .infobtn,
+  .w-attn-trigger {
+    position: relative;
+  }
+  .rename::after,
+  .infobtn::after,
+  .w-attn-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
 }

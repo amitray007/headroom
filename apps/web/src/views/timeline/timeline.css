@@ -82,6 +82,12 @@
   scale: 0.94;
   transition-duration: var(--dur-instant);
 }
+@media (pointer: coarse) {
+  .tl-step button,
+  .tl-ctl .seg button {
+    height: 32px;
+  }
+}
 .tl-step .tl-today-button {
   min-width: 64px;
   color: var(--foreground);
@@ -985,6 +991,15 @@
   bottom: 0;
   opacity: 0.6;
 }
+/* Marks on the phone list keep clear of the words: a bank tick stays below them, and the label starts after an
+   early-reset pin, which always stands at the window's start here. */
+.tl-mini .tl-tick:not(.tl-early) {
+  top: 23px;
+  bottom: 3px;
+}
+.tl-mini:has(.tl-early) .tl-cur .tl-txt {
+  left: 18px;
+}
 .tl-mcap {
   margin: 0;
   color: var(--text-secondary);
@@ -1021,7 +1036,7 @@
   }
   .tl-list {
     display: block;
-    padding: 0 var(--space-3) var(--space-2);
+    padding: var(--space-3) var(--space-3) var(--space-2);
   }
   .tl-tools {
     margin-bottom: var(--space-3);
@@ -1052,8 +1067,37 @@
   .tl-card {
     padding: var(--space-4) var(--space-4) var(--space-3);
   }
+  /* The figure sits over its bar, and both columns keep one width, so every row's name has the same room. */
   .tl-use {
-    width: 64px;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 5px;
+    width: 40px;
+  }
+  .tl-use b {
+    min-width: 0;
+  }
+  .tl-use.tl-unk {
+    width: auto;
+  }
+  .tl-use .tl-mbar {
+    flex: none;
+    width: 100%;
+  }
+  .tl-when {
+    flex: none;
+    width: 78px;
+  }
+}
+
+/* The smallest phones: the bar's label keeps its time, and an email its "@". */
+@media (max-width: 360px) {
+  .tl-mini .tl-txt {
+    right: 2px;
+    font-size: 11px;
+  }
+  .tl-card li {
+    gap: var(--space-2);
   }
 }
 
@@ -1101,4 +1145,16 @@
   text-align: center;
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+
+/* One row of controls on a phone: the window type takes the room, the limits switch its own width. */
+@media (max-width: 720px) {
+  .tl-tools .tl-ctl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+  .tl-tools .tl-ctl .seg button {
+    padding: 0 9px;
+  }
 }

@@ -1,4 +1,5 @@
 import { ChevronDownIcon, ReorderIcon } from "../../icons.tsx";
+import { usePhone } from "../../lib/use-phone.ts";
 import { buttonClass } from "../../ui/button.tsx";
 import { LoadingNote, Sk } from "../../ui/skeleton.tsx";
 // The skeleton is the Suspense fallback while this view's code loads, so its styles ship with the first screen.
@@ -70,6 +71,7 @@ function SkeletonSegmented(props: { readonly labels: readonly string[] }) {
 
 /** The Detailed view before the first load: toolbar and rows in their final layout. */
 export function DetailedSkeleton() {
+  const phone = usePhone();
   return (
     <div aria-busy="true">
       <LoadingNote>Loading accounts</LoadingNote>
@@ -85,19 +87,23 @@ export function DetailedSkeleton() {
             </span>
           ))}
         </div>
-        <div className="d-segs">
-          <SkeletonSegmented labels={orders} />
-          <SkeletonSegmented labels={limitViews} />
-          <button
-            className={buttonClass("quiet", "sm", "d-arrange")}
-            type="button"
-            tabIndex={-1}
-            inert
-          >
-            <ReorderIcon />
-            Arrange
-          </button>
-        </div>
+        {phone ? (
+          <Sk width={36} height={36} className="sk-round" />
+        ) : (
+          <div className="d-segs">
+            <SkeletonSegmented labels={orders} />
+            <SkeletonSegmented labels={limitViews} />
+            <button
+              className={buttonClass("quiet", "sm", "d-arrange")}
+              type="button"
+              tabIndex={-1}
+              inert
+            >
+              <ReorderIcon />
+              Arrange
+            </button>
+          </div>
+        )}
       </div>
       <div className="d-list">
         {Array.from({ length: 5 }, (_, index) => (

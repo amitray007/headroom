@@ -4,6 +4,7 @@ import type { OverviewConnection } from "../../api.ts";
 import { BrandMark } from "../../icons.tsx";
 import { countdown, exactFull, type TimeStyle } from "@headroom/view-model/time";
 import { displayMeter } from "@headroom/view-model/tone";
+import { Breakable } from "../../ui/breakable.tsx";
 import { cx } from "../../ui/cx.ts";
 import {
   expiresSoonMs,
@@ -62,7 +63,11 @@ export function SharedIdentity(props: {
   readonly shared: ReadonlySet<string>;
 }) {
   const identity = sharedIdentity(props.connection, props.shared);
-  return identity === null ? null : <span className="who tl-shared">{identity}</span>;
+  return identity === null ? null : (
+    <span className="who tl-shared">
+      <Breakable text={identity} />
+    </span>
+  );
 }
 
 function Row(props: {

@@ -193,68 +193,12 @@ html[data-privacy] .menu-who:hover b {
   scale: 1;
 }
 
-/* Phones: the account menu rises as a bottom sheet over a scrim, with larger rows. */
-@media (max-width: 639px) {
-  .menu-account {
-    --row: 48px;
-    --pop-y: 0px;
-    top: auto !important;
-    right: 0;
-    bottom: 0;
-    left: 0 !important;
-    width: auto;
-    min-width: 0;
-    max-width: none;
-    max-height: 88dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--inset) var(--inset) calc(var(--inset) + env(safe-area-inset-bottom));
-    border-bottom: 0;
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-    translate: 0 100%;
-    scale: 1;
-    transform-origin: bottom center;
-  }
-  .menu-account:popover-open {
-    translate: 0 0;
-  }
-  @starting-style {
-    .menu-account:popover-open {
-      translate: 0 100%;
-      scale: 1;
-    }
-  }
-  .menu-account .item {
-    font-size: var(--text-md);
-  }
-  .menu-account .seg.full button {
-    height: 38px;
-  }
-  .menu-account::backdrop {
-    background: oklch(0% 0 0 / 0.32);
-    opacity: 0;
-    transition:
-      opacity 140ms var(--ease-standard),
-      overlay 140ms allow-discrete,
-      display 140ms allow-discrete;
-  }
-  .menu-account:popover-open::backdrop {
-    opacity: 1;
-    transition-duration: var(--dur-standard);
-  }
-  @starting-style {
-    .menu-account:popover-open::backdrop {
-      opacity: 0;
-    }
-  }
-}
-
 /* ---------- Info tip: same surface and motion as the popover, anchored above its button ---------- */
 .tip {
   bottom: calc(100% + 6px);
   translate: -50% 5px;
   scale: 0.97;
-  transform-origin: bottom center;
+  transform-origin: calc(50% - var(--tip-shift, 0px)) 100%;
   min-width: 0;
   max-width: min(22rem, calc(100vw - 20px));
   padding: 12px 14px;
@@ -263,7 +207,7 @@ html[data-privacy] .menu-who:hover b {
     opacity 140ms var(--ease-standard),
     translate 140ms var(--ease-standard),
     scale 140ms var(--ease-standard),
-    visibility 0s linear 140ms;
+    display 140ms allow-discrete;
 }
 .info.open .tip {
   scale: 1;
@@ -271,7 +215,21 @@ html[data-privacy] .menu-who:hover b {
     opacity var(--dur-fast) var(--ease-enter),
     translate var(--dur-spring) var(--ease-spring),
     scale var(--dur-spring) var(--ease-spring),
-    visibility 0s;
+    display var(--dur-spring) allow-discrete;
+}
+@starting-style {
+  .info.open .tip {
+    opacity: 0;
+    translate: -50% 5px;
+    scale: 0.97;
+  }
+}
+/* A long line wraps on a phone instead of running out of the panel. */
+@media (max-width: 720px) {
+  .tip {
+    width: max-content;
+    white-space: normal;
+  }
 }
 .infobtn:focus-visible {
   outline: 2px solid var(--ring);
@@ -675,10 +633,6 @@ html[data-privacy] .menu-who:hover b {
     translate: 0 0;
     scale: 1;
     transition: opacity var(--dur-instant) linear;
-  }
-  .menu-account,
-  .menu-account:popover-open {
-    translate: 0 0;
   }
   .tip,
   .info.open .tip {

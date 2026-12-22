@@ -110,6 +110,7 @@ export function Recommended(props: {
             <span className="sep" aria-hidden="true">
               ·
             </span>
+            <wbr />
             {best.plan}
           </span>
         )}

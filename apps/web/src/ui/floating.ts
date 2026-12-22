@@ -164,7 +164,11 @@ export function useFloatingLayer(
   }, [open, gap, align, matchWidth]);
 
   useEffect(() => {
-    if (state === "closed-focus") triggerRef.current?.focus();
+    if (state !== "closed-focus") return;
+    // The chosen action may have moved focus already, as Rename does into its field.
+    const active = document.activeElement;
+    const free = active === null || active === document.body;
+    if (free || panelRef.current?.contains(active) === true) triggerRef.current?.focus();
   }, [state]);
 
   useEffect(() => {
@@ -174,6 +178,12 @@ export function useFloatingLayer(
     const onPress = (event: PointerEvent): void => {
       const target = event.target;
       if (!(target instanceof Node)) return;
+      // On a phone the panel is a sheet with a scrim. A press on the scrim lands on the panel, outside its box.
+      if (target === panelRef.current && target instanceof HTMLElement) {
+        const box = target.getBoundingClientRect();
+        if (event.clientY < box.top || event.clientY > box.bottom) close();
+        return;
+      }
       if (panelRef.current?.contains(target) === true) return;
       if (triggerRef.current?.contains(target) === true) return;
       close();

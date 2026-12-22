@@ -68,6 +68,12 @@
 .device-row .sbody code {
   font: 400 var(--text-xs) / 1 var(--mono);
 }
+/* On a phone the word, not its button's edge, lines up with the fields above. */
+@media (max-width: 680px) {
+  .device-row > .btn.quiet {
+    margin-right: -12px;
+  }
+}
 .device-actions {
   flex: none;
   display: flex;

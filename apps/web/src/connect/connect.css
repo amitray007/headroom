@@ -84,9 +84,11 @@
   .accounts tr.tgroup-row {
     display: block;
   }
+  /* Provider rows and account rows start at one line, past the gutter that holds the grip. */
   .accounts tr.tgroup-row > th {
     display: flex;
     align-items: center;
+    padding-left: 32px;
   }
   .accounts tbody tr:not(.tgroup-row) {
     position: relative;
@@ -140,6 +142,10 @@
   .accounts .tacts {
     grid-area: acts;
   }
+  /* The menu's dots, not the button's edge, line up with the figures below. */
+  .accounts .tacts .kebab {
+    margin-right: -8px;
+  }
   /* Reconnect is a wide split button; beside the name it would squeeze the email, so it takes its own line. */
   .accounts tbody tr:has(> .tacts .split) {
     grid-template-areas:
@@ -150,6 +156,15 @@
   }
   .accounts tbody tr:has(> .tacts .split) > .tacts {
     justify-self: end;
+  }
+}
+/* On a phone the card's header keeps the same inset as every other card. */
+@media (max-width: 720px) {
+  .connect-page .tablecard .thead-row {
+    padding: var(--space-4) var(--space-4) 14px;
+  }
+  .connect-page .tablecard .table-note {
+    padding-inline: var(--space-4);
   }
 }
 /* A tablet has room for the limit beside the name: name, limit and menu on one line, status and refresh time under
@@ -173,9 +188,13 @@
 }
 
 /* Drag to reorder: a grip on each provider row and each account row. Only the grip starts a drag. */
-.accounts .tgroup-row th,
-.accounts .tname {
+.accounts .tgroup-row th {
   position: relative;
+}
+@media (min-width: 1011px) {
+  .accounts .tname {
+    position: relative;
+  }
 }
 .drag-handle {
   position: absolute;
@@ -322,5 +341,55 @@
   .drag-ghost,
   .drag-ghost.drag-settle {
     transition: none;
+  }
+}
+
+/* ---------- Phone: the title is in the bar above, and the providers are one list ---------- */
+@media (max-width: 720px) {
+  .connect-page .intro h1 {
+    display: none;
+  }
+  .connect-page .intro p {
+    margin-top: 0;
+  }
+  .connect-page .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: var(--space-4);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .connect-page .card {
+    min-height: 54px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: 0;
+    font-size: var(--text-md);
+  }
+  .connect-page .card .head {
+    font-size: var(--text-md);
+  }
+  .connect-page .card + .card {
+    border-top: 1px solid var(--border-subtle);
+  }
+  .connect-page .card:active {
+    scale: 1;
+    background-color: var(--surface-muted);
+  }
+  .connect-page .card .head > .card-go {
+    display: grid;
+    margin-left: auto;
+    color: var(--text-muted);
+  }
+  .card-go svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (min-width: 721px) {
+  .card-go {
+    display: none;
   }
 }

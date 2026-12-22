@@ -70,6 +70,7 @@ export function AccountRow(props: {
                     <span className="sep" aria-hidden="true">
                       ·
                     </span>
+                    <wbr />
                     {plan}
                   </span>
                 )}

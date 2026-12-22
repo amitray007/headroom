@@ -127,9 +127,9 @@
 }
 /* On a touch screen a caption link is a 32px-tall target; the caption gives the extra height back with its margin. */
 @media (pointer: coarse) {
-  .w-cap {
+  .w-cap:has(.w-cap-trigger) {
     align-items: center;
-    margin-block: -6px;
+    margin-block: -7px;
   }
   .w-cap-trigger {
     min-height: 32px;
@@ -183,6 +183,17 @@
   }
 }
 
+/* The smallest phones: "$660.70 / month" beside "Subscriptions" and its attention icon needs a smaller figure. */
+@media (max-width: 360px) {
+  .w-stat .w-num {
+    gap: 4px;
+    font-size: 20px;
+  }
+  .w-stat .w-num .unit {
+    font-size: var(--text-xs);
+  }
+}
+
 /* ---------- Under the band: spend by provider across the full width, then top-ups and renewals side by side.
    Each card takes its own content's height, so none is stretched hollow to match a taller neighbour. ---------- */
 .w-glance {
@@ -227,6 +238,11 @@
   background: color-mix(in srgb, var(--surface-muted) 70%, var(--surface));
   font-size: var(--text-base);
 }
+@media (max-width: 360px) {
+  .w-group {
+    gap: var(--space-2);
+  }
+}
 .w-group h3 {
   margin: 0;
   font-size: var(--text-base);
@@ -234,6 +250,7 @@
 }
 .w-group .muted {
   font-size: var(--text-sm);
+  white-space: nowrap;
 }
 .w-group .w-subtotal {
   margin-left: auto;
@@ -427,33 +444,15 @@ html[data-density="compact"] .w-row {
   }
   .w-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "who act"
-      "cost cost"
-      "used used"
-      "renew renew"
-      "spend spend"
-      "credits credits";
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
+    padding: var(--space-3) var(--space-4);
   }
   .w-who {
-    grid-area: who;
+    grid-area: 1 / 1;
   }
-  .w-c-cost {
-    grid-area: cost;
-  }
-  .w-c-used {
-    grid-area: used;
-  }
-  .w-c-renew {
-    grid-area: renew;
-  }
-  .w-c-spend {
-    grid-area: spend;
-  }
-  .w-c-credits {
-    grid-area: credits;
+  /* The cells flow one under another, so a missing one leaves no gap. */
+  .w-row > .w-col {
+    grid-column: 1 / -1;
   }
   /* Stacked, the column header is gone, so a cell names itself. */
   .w-col[data-label],
@@ -474,12 +473,14 @@ html[data-density="compact"] .w-row {
     display: none;
   }
   .w-row > .w-act {
-    grid-area: act;
+    grid-area: 1 / 2;
+    /* The last icon, not its button's edge, lines up with the figures below. */
+    margin-right: -12px;
   }
   .w-topup {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "account act"
+      "account ."
       "date paid"
       "credits credits"
       "note note";
@@ -507,8 +508,9 @@ html[data-density="compact"] .w-row {
 
 /* ---------- Popover: this month's top-ups ---------- */
 .notif.w-topups-pop {
+  --sheet-gap: var(--space-3);
   display: grid;
-  gap: var(--space-3);
+  gap: var(--sheet-gap);
   padding: 16px;
   width: min(320px, calc(100vw - 24px));
   border-radius: var(--radius-panel);
@@ -615,8 +617,9 @@ html[data-density="compact"] .w-row {
   }
 }
 .notif.w-attn-pop {
+  --sheet-gap: var(--space-3);
   display: grid;
-  gap: var(--space-3);
+  gap: var(--sheet-gap);
   width: min(360px, calc(100vw - 24px));
   padding: 16px;
   border-radius: var(--radius-panel);
@@ -708,6 +711,12 @@ html[data-density="compact"] .w-row {
   background: var(--surface);
   color: var(--foreground);
 }
+@media (pointer: coarse) {
+  .w-chip {
+    min-height: 36px;
+    border-radius: var(--radius-control);
+  }
+}
 .w-chip:active {
   scale: 0.97;
   transition-duration: var(--dur-instant);
@@ -766,4 +775,39 @@ html[data-density="compact"] .w-row {
   padding: 12px 16px;
   border-top: 1px solid var(--border-subtle);
   font-size: var(--text-xs);
+}
+
+/* ---------- Phone: the title is in the bar above, and an account is two lines ---------- */
+@media (max-width: 720px) {
+  .w-tools .w-title {
+    display: none;
+  }
+}
+.w-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.w-prow > :is(.w-cost, .w-paid) {
+  justify-items: end;
+}
+.w-prow .w-included {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: var(--text-xs);
+}
+.w-prow .w-unset {
+  font-size: var(--text-sm);
+}
+.w-prow > .menu-anchor {
+  margin-left: calc(var(--space-2) * -1);
+}
+.w-facts {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
 }

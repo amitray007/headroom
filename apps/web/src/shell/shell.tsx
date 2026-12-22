@@ -8,7 +8,10 @@ import { lazyNamed } from "../lib/lazy-named.ts";
 import { ErrorNotice } from "../ui/error-notice.tsx";
 import type { NotificationsView } from "../lib/use-notifications.ts";
 import type { SettingsTab } from "./settings-dialog.tsx";
+import { usePhone } from "../lib/use-phone.ts";
+import { TabBar } from "./tab-bar.tsx";
 import { TopBar } from "./top-bar.tsx";
+import { useTabScroll } from "./use-tab-scroll.ts";
 
 // The dialogs are rarely opened, so their code loads on first use and is fetched ahead once the page is idle.
 const loadSettings = () => import("./settings-dialog.tsx");
@@ -54,6 +57,8 @@ export function Shell(props: {
   const [settingsUsed, setSettingsUsed] = useState(false);
   const [accountUsed, setAccountUsed] = useState(false);
   const { loadFailed } = useSettings();
+  const phone = usePhone();
+  useTabScroll(phone, props.view);
   useEffect(() => {
     const prefetch = (): void => {
       void loadSettings();
@@ -86,6 +91,7 @@ export function Shell(props: {
       />
       {loadFailed ? <SettingsFailed /> : null}
       {props.children}
+      {phone && props.view !== null ? <TabBar view={props.view} /> : null}
       <Suspense fallback={null}>
         {settingsUsed ? (
           <SettingsDialog

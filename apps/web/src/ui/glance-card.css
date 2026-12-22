@@ -123,3 +123,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* The smallest phones: tighter columns leave the name room for its longest word. */
+@media (max-width: 360px) {
+  .w-renewals li {
+    gap: var(--space-2);
+  }
+}
