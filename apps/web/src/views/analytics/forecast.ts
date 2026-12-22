@@ -10,7 +10,7 @@ export interface Forecast {
   readonly end: number;
   /** Percent of the limit expected to be used at the reset; null when there is no forecast. */
   readonly projected: number | null;
-  /** When it runs out before its reset; null when it lasts, or when there is no forecast. */
+  /** When it runs out, or ran out, before its reset; null when it lasts, or when there is no forecast. */
   readonly runsOut: number | null;
   /** Why there is no forecast, or null. */
   readonly note: string | null;
@@ -26,17 +26,18 @@ export function forecastOf(account: AccountSeries, now: number): Forecast {
   const limit = account.story.primary;
   const readable = isReadable(account, now);
   const projected = readable ? limit.projectedAtReset : null;
+  const runsOut = readable ? limit.runsOutAt : null;
   return {
     account,
     used: limit.used,
     end: limit.end,
     projected,
-    runsOut: readable ? limit.runsOutAt : null,
+    runsOut,
     note: account.story.inactive
       ? "Reconnect to forecast"
       : !readable
         ? "No current reading"
-        : projected === null
+        : projected === null && runsOut === null
           ? "Too early to forecast"
           : null,
   };
@@ -56,9 +57,9 @@ export function forecastsOf(series: Series): Forecast[] {
 
 /** "Runs out Wed 12:27", "At the limit", or null when the account lasts to its reset. */
 export function runOutText(forecast: Forecast, now: number): string | null {
-  if (forecast.used >= 100) return "At the limit";
   const at = forecast.runsOut;
   if (at === null) return null;
+  if (forecast.used >= 100) return "At the limit";
   // Past six days the hour adds nothing.
   return `Runs out ${at - now >= 6 * day ? shortDate(at) : stampOf(at, now)}`;
 }

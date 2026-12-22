@@ -1,10 +1,10 @@
-/* Analytics view: the page frame. The cards and charts live in common.css and one file per card. */
+/* Analytics view: the page frame. Each section has its own file; common.css holds what they share. */
 .an-page {
   display: block;
   min-width: 0;
 }
 
-/* The page header: title and status line at the left, the account filter every report shares at the right. */
+/* The page header: title and status line at the left, the account filter at the right. */
 .an-head {
   display: flex;
   flex-wrap: wrap;
@@ -36,7 +36,7 @@
   margin: calc(-1 * var(--space-2)) 0 var(--space-4);
 }
 .an-empty {
-  padding: 24px 4px;
+  padding: 24px var(--space-4);
 }
 
 /* The section selector: one card per section, naming its time span and stating its answer. */

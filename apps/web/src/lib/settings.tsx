@@ -12,7 +12,7 @@ import type { Provider } from "@headroom/core/contracts";
 import type { PanelDisplay } from "@headroom/view-model/present";
 
 import { api } from "../api.ts";
-import { applyDensity, browserStorage, saveDensity } from "./device-prefs.ts";
+import { applyDensity, browserStorage, saveAnalyticsView, saveDensity } from "./device-prefs.ts";
 import {
   createSettingsStore,
   defaultSettings,
@@ -64,15 +64,17 @@ export function SettingsProvider({ children, client }: ProviderProps) {
   useEffect(() => {
     void store.load();
   }, [store]);
-  // Density is applied only from real settings, so the defaults never flash; the device keeps the last value for the next open.
+  // Density is applied only from real settings, so the defaults never flash; the device keeps the last values for the next open.
   const { loaded, loadFailed } = state;
-  const { density } = state.settings;
+  const { density, analyticsView } = state.settings;
   useEffect(() => {
     if (!loaded || loadFailed) return;
     applyDensity(document.documentElement, density);
     const storage = browserStorage();
-    if (storage !== null) saveDensity(storage, density);
-  }, [loaded, loadFailed, density]);
+    if (storage === null) return;
+    saveDensity(storage, density);
+    saveAnalyticsView(storage, analyticsView);
+  }, [loaded, loadFailed, density, analyticsView]);
   const value = useMemo<SettingsValue>(
     () => ({
       ...state,

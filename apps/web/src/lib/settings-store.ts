@@ -10,6 +10,7 @@ export const defaultSettings: Settings = {
   timeStyle: "countdown",
   clock: "24h",
   density: "comfortable",
+  analyticsView: "current",
   detailedOrder: "urgency",
   keepInactiveLast: true,
   historyRetentionDays: 90,

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 
 import { buildAnalytics } from "@headroom/view-model/analytics";
 import { demoHistory } from "@headroom/view-model/history-demo";
@@ -8,31 +8,31 @@ import { demoWallet } from "@headroom/view-model/wallet-demo";
 import { LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
 import { useDevicePrefs } from "../../lib/device-prefs.ts";
 import { useExchangeRates } from "../../lib/exchange-rates.ts";
+import { lazyNamed } from "../../lib/lazy-named.ts";
 import { useNow } from "../../lib/now.ts";
 import { useSettings } from "../../lib/settings.tsx";
 import { useWallet } from "../../lib/wallet-store.ts";
 import { ErrorNotice } from "../../ui/error-notice.tsx";
-import { Tabs } from "../../ui/tabs.tsx";
 import type { ViewProps } from "../props.ts";
 import { AccountFilter } from "./common.tsx";
-import { Dashboard } from "./dashboard.tsx";
-import { forecastHeadline, forecastsOf } from "./forecast.ts";
-import { Head, SectionFace } from "./head.tsx";
-import { RoomCharts } from "./room-charts.tsx";
-import { sectionKeys, sections, sectionStore, type Section } from "./sections.ts";
+import { plural } from "./format.ts";
+import { Head } from "./head.tsx";
+import { LegacyFrame } from "./legacy/frame.tsx";
+import { SectionsView } from "./sections-view.tsx";
 import { buildSeries, narrowSeries } from "./series.ts";
 import { AnalyticsSkeleton } from "./skeleton.tsx";
-import { useStoredView } from "./stored-view.ts";
-import { todayHeadline, todayOf } from "./today.ts";
 import { useHistory } from "./use-history.ts";
 import "./analytics.css";
 import "./common.css";
+
+// Only owners who picked Legacy in Settings download the earlier reports.
+const LegacyReports = lazyNamed(() => import("./legacy/reports.tsx"), "LegacyReports");
 
 /**
  * Analytics, in two sections shown one at a time. Dashboard: how today compares, what is about to expire, every
  * limit until its reset, and the patterns of the last weeks. Forecast: the room left per provider over the coming
  * days. The header holds what both share, and each section's card states its answer, so both read without opening
- * one. A missing reading is a gap, not zero.
+ * one. Settings can bring back the earlier reports instead. A missing reading is a gap, not zero.
  */
 export function AnalyticsPage(props: ViewProps) {
   const { connections, failed, stale, reload } = props.overview;
@@ -68,23 +68,16 @@ export function AnalyticsPage(props: ViewProps) {
 const rebuildEvery = 5 * 60_000;
 
 // Each section redraws only when its series changes, not on every clock tick of the page.
-const DashboardSection = memo(Dashboard);
-const ForecastSection = memo(RoomCharts);
 
 type Connections = NonNullable<ViewProps["overview"]["connections"]>;
-
-const wholeDays = (days: number): string => {
-  const count = Math.floor(days);
-  return `${count} ${count === 1 ? "day" : "days"}`;
-};
 
 /** The header's status line: how much history there is and how many accounts it covers. */
 function statusLine(coverageDays: number | null, accounts: number): string {
   const covered =
     coverageDays === null
       ? null
-      : `${coverageDays < 1 ? "Less than a day" : wholeDays(coverageDays)} of history`;
-  const counted = `${accounts} ${accounts === 1 ? "account" : "accounts"}`;
+      : `${coverageDays < 1 ? "Less than a day" : plural(Math.floor(coverageDays), "day")} of history`;
+  const counted = plural(accounts, "account");
   return covered === null ? counted : `${covered} · ${counted}`;
 }
 
@@ -96,31 +89,10 @@ function historyNote(retentionDays: number): string | null {
 const clock = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-/** The section cards: each names its section and time span and states the section's answer. */
-function SectionCards(props: {
-  readonly open: Section;
-  readonly answers: Readonly<Record<Section, string>>;
-  readonly onOpen: (section: Section) => void;
-}) {
-  return (
-    <Tabs
-      label="Sections"
-      tabs={sections.map((section) => ({
-        value: section.value,
-        label: <SectionFace section={section} answer={props.answers[section.value]} />,
-      }))}
-      value={props.open}
-      onChange={props.onOpen}
-      panelId="an-section"
-      className="an-tabs"
-      tabClassName="an-tab"
-    />
-  );
-}
-
 function AnalyticsBoard(props: { readonly connections: Connections }) {
   const { connections } = props;
   const prefs = useDevicePrefs();
+  const { settings } = useSettings();
   const rates = useExchangeRates();
   // The Wallet's costs price each account; Demo Mode reads its own in-memory book.
   const wallet = useWallet(
@@ -168,23 +140,14 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
     () => (analytics === null ? null : buildSeries(analytics, now)),
     [analytics, now],
   );
-  // One account filter for both sections, in the page header. Null is every account.
+  // One account filter for the whole page, in its header. Null is every account.
   const [focus, setFocus] = useState<string | null>(null);
-  const [open, setOpen] = useStoredView<Section>(sectionStore, sectionKeys, "dashboard");
   // A picked account that left the list (removed, or Demo Mode turned on) falls back to every account.
   const inView = series?.accounts.find((account) => account.id === focus) ?? null;
   const focused = useMemo(
     () => (series === null ? null : narrowSeries(series, inView?.id ?? null)),
     [series, inView],
   );
-  // Worked out once per rebuild, not on each clock tick; the cards above and the sections below read the same ones.
-  const view = useMemo(() => {
-    if (focused === null) return null;
-    const forecasts = forecastsOf(focused);
-    const today = todayOf(focused);
-    const answers = { dashboard: todayHeadline(today), forecast: forecastHeadline(forecasts) };
-    return { forecasts, today, answers };
-  }, [focused]);
   if (state.kind === "failed") {
     return (
       <ErrorNotice
@@ -198,13 +161,7 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
       </ErrorNotice>
     );
   }
-  if (
-    analytics === null ||
-    series === null ||
-    focused === null ||
-    view === null ||
-    !wallet.loaded
-  ) {
+  if (analytics === null || series === null || focused === null || !wallet.loaded) {
     return <AnalyticsSkeleton />;
   }
   const note = [
@@ -221,7 +178,7 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
     return (
       <>
         <Head status={status} />
-        <section className="an2-card" aria-label="Analytics">
+        <section className="w-card" aria-label="Analytics">
           <p className="an-empty">
             {analytics.history.empty
               ? "No history yet. Headroom reads your limits every few minutes; check back in a day."
@@ -231,32 +188,20 @@ function AnalyticsBoard(props: { readonly connections: Connections }) {
       </>
     );
   }
+  const body = { series, inView: focused, account: inView, connections };
   return (
     <>
       <Head status={status}>
         <AccountFilter accounts={series.accounts} value={inView?.id ?? null} onChange={setFocus} />
       </Head>
       {note === "" ? null : <p className="an-note">{note}</p>}
-      <SectionCards open={open} answers={view.answers} onOpen={setOpen} />
-      {/* Hidden, not unmounted: switching back and forth keeps the section as it was. */}
-      <div
-        id="an-section"
-        role="tabpanel"
-        aria-label={sections.find((entry) => entry.value === open)?.label}
-      >
-        <div hidden={open !== "dashboard"}>
-          <DashboardSection
-            series={series}
-            inView={focused}
-            forecasts={view.forecasts}
-            today={view.today}
-            connections={connections}
-          />
-        </div>
-        <div hidden={open !== "forecast"}>
-          <ForecastSection series={focused} />
-        </div>
-      </div>
+      {settings.analyticsView === "legacy" ? (
+        <Suspense fallback={<LegacyFrame />}>
+          <LegacyReports {...body} />
+        </Suspense>
+      ) : (
+        <SectionsView {...body} />
+      )}
     </>
   );
 }

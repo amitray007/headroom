@@ -206,7 +206,7 @@ function lineOf(series: Series, members: readonly Member[], key: string, label: 
     perDay: burn === null ? null : (burn * 24) / size,
     past: pastOf(members, now, left),
     next,
-    runsOut: next.find(isEmpty)?.at ?? null,
+    runsOut: left <= empty ? now : (next.find(isEmpty)?.at ?? null),
   };
 }
 

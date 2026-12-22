@@ -50,3 +50,5 @@ export function midnightOf(at: number, days = 0): number {
   const date = new Date(at);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days).getTime();
 }
+
+export const isWeekend = (at: number): boolean => [0, 6].includes(new Date(at).getDay());

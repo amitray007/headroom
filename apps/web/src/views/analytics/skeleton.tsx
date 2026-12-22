@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ChevronDownIcon } from "../../icons.tsx";
+import { browserStorage, readAnalyticsView } from "../../lib/device-prefs.ts";
 import { GlanceCard } from "../../ui/glance-card.tsx";
 import { LoadingNote, Sk } from "../../ui/skeleton.tsx";
 // The skeleton is the Suspense fallback while this view's code loads, so its styles ship with the first screen.
@@ -9,6 +10,7 @@ import "./common.css";
 import "./dashboard.css";
 import "./room-charts.css";
 import { Head, SectionFace } from "./head.tsx";
+import { LegacyFrame } from "./legacy/frame.tsx";
 import { sections, storedSection, type Section } from "./sections.ts";
 import "./skeleton.css";
 
@@ -159,9 +161,21 @@ function ForecastFrame() {
   );
 }
 
-/** The page while its code or its history loads: the section opened last, with the real titles in place. */
-export function AnalyticsSkeleton() {
+/** The section opened last, with the real titles in place. */
+function SectionsFrame() {
   const open = storedSection();
+  return (
+    <>
+      <Cards open={open} />
+      {open === "dashboard" ? <DashboardFrame /> : <ForecastFrame />}
+    </>
+  );
+}
+
+/** The page while its code or its history loads, in the version this device showed last. */
+export function AnalyticsSkeleton() {
+  const storage = browserStorage();
+  const legacy = storage !== null && readAnalyticsView(storage) === "legacy";
   return (
     <div className="an-page" aria-busy="true">
       <LoadingNote>Loading your usage history.</LoadingNote>
@@ -169,8 +183,7 @@ export function AnalyticsSkeleton() {
         <Head status={<Sk kind="text" width={190} />}>
           <Filter />
         </Head>
-        <Cards open={open} />
-        {open === "dashboard" ? <DashboardFrame /> : <ForecastFrame />}
+        {legacy ? <LegacyFrame /> : <SectionsFrame />}
       </div>
     </div>
   );

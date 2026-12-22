@@ -295,7 +295,7 @@ const changeGlyphs: Readonly<Record<PlanChange["kind"], string>> = {
 };
 
 function changeValue(change: PlanChange): string {
-  if (change.blocked > 0) return hoursText(change.blocked);
+  if (change.blocked > 0) return `${hoursText(change.blocked)} locked`;
   return change.saves === null ? "—" : `~$${Math.round(change.saves)} / month`;
 }
 

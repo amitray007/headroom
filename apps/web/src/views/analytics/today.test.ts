@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { midnightOf } from "./format.ts";
 import { seriesOf, type Weekly } from "./test-series.ts";
 import { todayHeadline, todayOf } from "./today.ts";
 
@@ -60,4 +61,25 @@ describe("today against a usual day", () => {
     expect(today.uses).toEqual([]);
     expect(todayHeadline(today)).toBe("Not enough history yet");
   });
+});
+
+test("the same hours every day read as usual, minutes into an hour", () => {
+  const at = new Date(2026, 9, 21, 14, 59).getTime();
+  const series = seriesOf(at, {
+    id: "steady",
+    start: midnightOf(at, -2),
+    weeks: 4,
+    // One point an hour from 08:00 to 20:00, every day.
+    usedAt: (time, from) => {
+      let used = 0;
+      for (let began = from; began <= time; began += hour) {
+        const clock = new Date(began).getHours();
+        if (clock >= 8 && clock < 20) used += 1;
+      }
+      return used;
+    },
+  });
+  const [use] = todayOf(series).uses;
+  expect(use?.today).toBeCloseTo(7, 5);
+  expect(use?.usual).toBeCloseTo(7, 1);
 });

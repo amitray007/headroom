@@ -48,7 +48,7 @@ export function useSize(ref: RefObject<HTMLElement | null>): Size {
  * A value that only its readers re-render for. Hover state lives here, so moving the pointer redraws the tooltip,
  * never the chart.
  */
-interface Slot<T> {
+export interface Slot<T> {
   readonly get: () => T;
   readonly set: (next: T) => void;
   readonly subscribe: (listener: () => void) => () => void;
@@ -71,12 +71,12 @@ function createSlot<T>(initial: T): Slot<T> {
   };
 }
 
-function useSlot<T>(initial: T): Slot<T> {
+export function useSlot<T>(initial: T): Slot<T> {
   const [slot] = useState(() => createSlot(initial));
   return slot;
 }
 
-function useSlotValue<T>(slot: Slot<T>): T {
+export function useSlotValue<T>(slot: Slot<T>): T {
   return useSyncExternalStore(slot.subscribe, slot.get, slot.get);
 }
 
@@ -173,7 +173,7 @@ export function AccountFilter(props: {
  * Text that may be cut short with an ellipsis. When it is, hovering it shows the whole text in the page's one
  * tooltip; when it fits, hovering does nothing.
  */
-function FullName(props: { readonly name: string; readonly className?: string }) {
+export function FullName(props: { readonly name: string; readonly className?: string }) {
   const tip = useTipLayer();
   const show = (event: ReactPointerEvent<HTMLSpanElement>): void => {
     const node = event.currentTarget;

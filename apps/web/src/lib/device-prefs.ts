@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import type { Settings } from "@headroom/core/contracts";
+
 import { views, type ViewId } from "../router.ts";
 import { isDemoSite } from "./site.ts";
 
@@ -11,6 +13,7 @@ export const appearanceKey = "headroom.appearance";
 export const privacyKey = "headroom.privacy";
 export const demoKey = "headroom.demo";
 export const densityKey = "headroom.density";
+export const analyticsViewKey = "headroom.analytics-view";
 export const sessionKey = "headroom.session";
 export const usernameKey = "headroom.username";
 export const viewKey = "headroom.view";
@@ -69,6 +72,15 @@ export function applyDensity(root: DensityRoot, density: Density): void {
 
 export function saveDensity(storage: WritableStorage, density: Density): void {
   storage.setItem(densityKey, density);
+}
+
+/** The Analytics version last read from the server, so the loading frame matches the page it stands in for. */
+export function readAnalyticsView(storage: ReadableStorage): Settings["analyticsView"] {
+  return storage.getItem(analyticsViewKey) === "legacy" ? "legacy" : "current";
+}
+
+export function saveAnalyticsView(storage: WritableStorage, view: Settings["analyticsView"]): void {
+  storage.setItem(analyticsViewKey, view);
 }
 
 /** This browser was signed in the last time it looked, so the first paint can be the dashboard frame. */

@@ -1,0 +1,92 @@
+/* Report tabs: one per report, each naming its time span and stating its answer. */
+.anl-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.anl-tab {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.anl-tab:hover {
+  background: var(--surface);
+}
+.anl-tab[aria-selected="true"],
+.anl-tab[data-open="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--foreground);
+}
+.anl-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.anl-tab-name {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.anl-tab-name > :first-child {
+  font-weight: 500;
+}
+.anl-tab[aria-selected="true"] .anl-tab-name,
+.anl-tab[data-open="true"] .anl-tab-name {
+  color: var(--text-secondary);
+}
+.anl-tab-span::before {
+  content: "· ";
+}
+.anl-tab-big {
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.3;
+}
+/* Two lines, so a long account label and its time still fit. */
+.anl-tab-cap {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* On a phone the tabs scroll sideways, so the open report stays near the top. */
+@media (max-width: 640px) {
+  .anl-tabs {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(240px, 78%);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    /* Room for the focus ring, which the scroll box would clip. */
+    margin-inline: -4px;
+    padding: 4px;
+    scroll-padding-inline: 4px;
+  }
+  .anl-tab {
+    scroll-snap-align: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anl-tab {
+    transition: none;
+  }
+}

@@ -91,7 +91,7 @@ function unblock(
       ...shared,
       kind: "upgrade",
       title: `Upgrade ${account.label}`,
-      caption: "Locked while you work",
+      caption: "While you work, last 30 days",
     };
   return {
     ...shared,
@@ -100,7 +100,7 @@ function unblock(
     caption:
       isWork(account) || isWork(target)
         ? "Check that this work may run there"
-        : "Locked while you work",
+        : "While you work, last 30 days",
   };
 }
 

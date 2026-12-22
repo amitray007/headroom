@@ -1,4 +1,4 @@
-import { hour, midnightOf } from "./format.ts";
+import { hour, isWeekend, midnightOf, plural } from "./format.ts";
 import type { AccountSeries, Series } from "./series.ts";
 
 /** How an account's day so far compares with its usual day. */
@@ -19,8 +19,6 @@ const minDays = 4;
 const minGap = 3;
 const busierRatio = 1.5;
 const quieterRatio = 0.5;
-
-const isWeekend = (at: number): boolean => [0, 6].includes(new Date(at).getDay());
 
 function median(values: readonly number[]): number {
   const sorted = values.toSorted((a, b) => a - b);
@@ -110,6 +108,5 @@ export function todayHeadline({ uses, busier, quieter }: Today): string {
   if (uses.length === 0) return "Not enough history yet";
   if (busier === 0 && quieter === 0) return "Today is as usual";
   if (busier > 0 && quieter > 0) return `${busier} busier, ${quieter} quieter than usual`;
-  const count = busier + quieter;
-  return `${count} ${count === 1 ? "account" : "accounts"} ${busier > 0 ? "busier" : "quieter"} than usual`;
+  return `${plural(busier + quieter, "account")} ${busier > 0 ? "busier" : "quieter"} than usual`;
 }

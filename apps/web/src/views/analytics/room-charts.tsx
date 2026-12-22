@@ -7,7 +7,7 @@ import { BrandMark } from "../../icons.tsx";
 import { cssVars } from "../../ui/css-vars.ts";
 import { cx } from "../../ui/cx.ts";
 import { useSize, useTipLayer } from "./common.tsx";
-import { forecastOf, runOutText } from "./forecast.ts";
+import { forecastOf, isReadable, runOutText } from "./forecast.ts";
 import { midnightOf, plural, stampOf } from "./format.ts";
 import {
   drySpans,
@@ -223,12 +223,17 @@ function RoomChart(props: { readonly room: ProviderRoom; readonly now: number })
 }
 
 function verdictOf(lines: readonly RoomLine[], now: number): { text: string; out: boolean } {
+  const times = lines.map((line) => line.runsOut).filter((at) => at !== null);
+  const gone = times.filter((at) => at <= now).length;
+  if (gone > 0)
+    return {
+      text: gone === lines.length ? "Nothing left" : `${gone} of ${lines.length} at the limit`,
+      out: true,
+    };
+  if (times.length > 0) return { text: `Runs out ${stampOf(Math.min(...times), now)}`, out: true };
   if (lines.every((line) => line.next.length === 0))
     return { text: "Too early to forecast", out: false };
-  const times = lines.map((line) => line.runsOut).filter((at) => at !== null);
-  if (times.length === 0) return { text: `Lasts past ${shortDate(horizonOf(now))}`, out: false };
-  const first = Math.min(...times);
-  return { text: first <= now ? "Nothing left" : `Runs out ${stampOf(first, now)}`, out: true };
+  return { text: `Lasts past ${shortDate(horizonOf(now))}`, out: false };
 }
 
 function Key(props: { readonly color: string }) {
@@ -269,7 +274,7 @@ function AccountLine(props: {
   const { account, now } = props;
   const forecast = forecastOf(account, now);
   const out = runOutText(forecast, now);
-  const status = account.story.inactive || forecast.end <= now ? forecast.note : null;
+  const status = isReadable(account, now) ? null : forecast.note;
   return (
     <li>
       <span>

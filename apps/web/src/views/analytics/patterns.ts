@@ -1,4 +1,4 @@
-import { hour, midnightOf } from "./format.ts";
+import { hour, isWeekend, midnightOf } from "./format.ts";
 import type { AccountSeries, Series } from "./series.ts";
 
 export interface LockedDay {
@@ -33,10 +33,9 @@ export function weekdayHoursOf(series: Series): (number | null)[] {
   const counts = Array.from({ length: 24 }, () => 0);
   series.active.forEach((active, slot) => {
     const at = series.from + slot * hour;
-    const date = new Date(at);
-    if (at > series.now || date.getDay() === 0 || date.getDay() === 6) return;
+    if (isWeekend(at)) return;
     if (!series.accounts.some((account) => (account.hourly[slot] ?? null) !== null)) return;
-    const clock = date.getHours();
+    const clock = new Date(at).getHours();
     sums[clock] = (sums[clock] ?? 0) + (only === undefined ? active : (only.hourly[slot] ?? 0));
     counts[clock] = (counts[clock] ?? 0) + 1;
   });

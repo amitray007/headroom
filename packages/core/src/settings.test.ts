@@ -19,6 +19,7 @@ describe("settings", () => {
       timeStyle: "countdown",
       clock: "24h",
       density: "comfortable",
+      analyticsView: "current",
       detailedOrder: "urgency",
       keepInactiveLast: true,
       walletCurrency: null,
@@ -183,6 +184,13 @@ describe("settings", () => {
     expect(store.put(next)).toEqual(next);
     expect(store.put({ ...next, clock: "12h" }).clock).toBe("12h");
     expect(new SettingsStore(db, 900).get().limitsView).toBe("left");
+  });
+
+  test("the Analytics version is the current one until the owner picks Legacy, and the pick is kept", () => {
+    const defaults = defaultSettings(900);
+    expect(mergeSettings({ density: "compact" }, defaults).analyticsView).toBe("current");
+    expect(mergeSettings({ analyticsView: "legacy" }, defaults).analyticsView).toBe("legacy");
+    expect(mergeSettings({ analyticsView: "old" }, defaults).analyticsView).toBe("current");
   });
 
   test("the Detailed view settings keep valid stored values and drop invalid ones", () => {

@@ -251,6 +251,16 @@ function General(props: { readonly change: (patch: SettingsPatch) => void }) {
           checked={settings.keepInactiveLast}
           onChange={(keepInactiveLast) => change({ keepInactiveLast })}
         />
+        <ChoiceRow
+          title="Analytics"
+          note="Legacy brings back the earlier reports."
+          value={settings.analyticsView}
+          options={[
+            { value: "current", label: "New" },
+            { value: "legacy", label: "Legacy" },
+          ]}
+          onChange={(analyticsView) => change({ analyticsView })}
+        />
       </Section>
       <AccountActions change={change} />
       <ExchangeRatesSection />
