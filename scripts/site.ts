@@ -74,7 +74,7 @@ function serve(): ReturnType<typeof Bun.serve> {
 
 /**
  * What one layout, scheme and mode looks like. "boot" holds the session request open, so the app stays on its
- * loading frame and the probe reads its top bar. "app" lets the demo render and reads everything under the top bar.
+ * loading frame and the probe reads its bars. "app" lets the demo render and reads everything else.
  * A fixed Math.random gives the same synthetic accounts in every run.
  */
 async function probe(
@@ -256,7 +256,8 @@ try {
   const origin = `http://localhost:${server.port}`;
   for (const layout of layouts) {
     let fragment = "";
-    for (const mode of ["boot", "app"] as const) {
+    // The bars come last, since a phone's tab bar covers the end of the page.
+    for (const mode of ["app", "boot"] as const) {
       const dark = await probe(browser, origin, layout, "dark", mode);
       const light = await probe(browser, origin, layout, "light", mode);
       fragment += markup(dark, light, `${layout.width}px ${mode}`);

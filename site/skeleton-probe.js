@@ -1,7 +1,8 @@
 // Runs inside the demo page, in a browser, for scripts/site.ts. It reads what is on screen and returns a flat
-// list of boxes, text and icons, in page pixels. In "boot" mode it reads only the top bar of the app's loading
-// frame. In "app" mode it reads everything under the top bar of the rendered demo and turns every word, number
-// and icon into a placeholder, so the skeleton has the real layout without the real values.
+// list of boxes, text and icons, in page pixels. In "boot" mode it reads only the bars of the app's loading
+// frame: the top bar, and on a phone the title bar, the view switch and the tab bar. In "app" mode it reads
+// everything else in the rendered demo and turns every word, number and icon into a placeholder, so the skeleton has
+// the real layout without the real values.
 const round = (n) => Math.round(n * 10) / 10;
 const transparent = (c) => c === "transparent" || /(\/ 0\)|,\s*0\))$/.test(c);
 const at = (r) => ({ x: round(r.left), y: round(r.top), w: round(r.width), h: round(r.height) });
@@ -16,8 +17,9 @@ globalThis.headroomSkeletonProbe = (width, height, mode) => {
   const onScreen = (r) =>
     r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < height && r.right > 0 && r.left < width;
   const root = document.querySelector("#root");
-  const header = document.querySelector(".page > header.top");
-  if (!root || !header) throw new Error("the demo has no .page > header.top");
+  const header = document.querySelector(".page > :is(header.top, header.phone-bar)");
+  if (!root || !header) throw new Error("the demo has no top bar and no phone title bar");
+  const bars = [header, ...document.querySelectorAll(".page > :is(.view-switch, .tab-bar)")];
 
   const walk = (el, inherited) => {
     const cs = getComputedStyle(el);
@@ -26,16 +28,16 @@ globalThis.headroomSkeletonProbe = (width, height, mode) => {
     if (cs.clipPath.startsWith("inset(") && cs.clipPath.includes("100%")) return;
     const opacity = Math.round(inherited * Number(cs.opacity) * 100) / 100;
     const push = (item) => out.push(opacity < 1 ? { ...item, op: opacity } : item);
-    const inTop = header.contains(el);
-    const wrapsTop = el.contains(header) && el !== header;
-    if (mode === "boot" && !inTop && !wrapsTop) return;
-    if (mode === "app" && inTop) return;
-    const drawn = mode === "boot" ? inTop : !wrapsTop;
+    const inBar = bars.some((bar) => bar.contains(el));
+    const wrapsBars = el.contains(header) && el !== header;
+    if (mode === "boot" && !inBar && !wrapsBars) return;
+    if (mode === "app" && inBar) return;
+    const drawn = mode === "boot" ? inBar : !wrapsBars;
     const r = el.getBoundingClientRect();
 
     if (el.tagName.toLowerCase() === "svg") {
       if (!onScreen(r)) return;
-      if (inTop) {
+      if (inBar) {
         const html = el.outerHTML.replace(
           /\s(class|data-[\w-]+|aria-[\w-]+|focusable)="[^"]*"/g,
           "",
@@ -61,7 +63,7 @@ globalThis.headroomSkeletonProbe = (width, height, mode) => {
         : null;
     });
     if (drawn && onScreen(r) && (sk || background || borders.some(Boolean))) {
-      if (!inTop && background && chroma(background) > 0.03) {
+      if (!inBar && background && chroma(background) > 0.03) {
         // A status colour: a small dot becomes a placeholder; a meter fill is left out, so the empty track shows.
         if (r.width <= 12 && r.height <= 12) push(placeholder(r, "9999px"));
       } else {
@@ -87,10 +89,10 @@ globalThis.headroomSkeletonProbe = (width, height, mode) => {
       // Visually hidden text, such as a note for screen readers.
       if (r.width <= 1 || r.height <= 1 || cs.clipPath !== "none" || cs.clip !== "auto") continue;
       // A lone separator such as "·" would read as a bar.
-      if (!inTop && !/[\p{L}\p{N}]/u.test(text)) continue;
+      if (!inBar && !/[\p{L}\p{N}]/u.test(text)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      if (inTop) {
+      if (inBar) {
         const t = range.getBoundingClientRect();
         if (onScreen(t)) {
           push({
