@@ -1,5 +1,3 @@
-import { useId, type ReactNode } from "react";
-
 import { BrandMark, ChevronDownIcon } from "../../icons.tsx";
 import type { OverviewConnection } from "@headroom/view-model/overview";
 import { daysBetween, dueIn, monthName } from "@headroom/view-model/wallet-dates";
@@ -11,40 +9,13 @@ import {
   type WalletSummary,
 } from "@headroom/view-model/wallet";
 
+import { GlanceCard } from "../../ui/glance-card.tsx";
 import { Popover } from "../../ui/menu.tsx";
 import { SparkBars, type SparkBar } from "../../ui/spark-bars.tsx";
 import { figureText, renewalName } from "./amount.ts";
 
 /** How many upcoming renewals the card lists; the footer opens the rest in a popover. */
 const listed = 4;
-
-/** A small card in the Wallet's card style: a header with a muted note, a body, and an optional footer. */
-function GlanceCard(props: {
-  readonly title: string;
-  readonly note: string;
-  readonly footer?: ReactNode;
-  /** Lay the footer out as a left part and a right-aligned figure (its children are two nodes). */
-  readonly split?: boolean;
-  readonly children: ReactNode;
-}) {
-  const headingId = useId();
-  return (
-    <section className="w-glance-card" aria-labelledby={headingId}>
-      <div className="w-card">
-        <header className="w-card-head">
-          <h2 id={headingId}>{props.title}</h2>
-          <span className="muted">{props.note}</span>
-        </header>
-        <div className="w-card-body">{props.children}</div>
-        {props.footer === undefined ? null : (
-          <div className={props.split === true ? "w-card-foot w-split muted" : "w-card-foot muted"}>
-            {props.footer}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
 
 /** Paid top-ups per month for the last six months, this month emphasised, with the window's total beneath. */
 export function TopUpsCard(props: { readonly summary: WalletSummary }) {
