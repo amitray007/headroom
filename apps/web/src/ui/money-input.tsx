@@ -57,7 +57,7 @@ export function MoneyInput<C extends string>(props: {
   const [seen, setSeen] = useState({ minor, digits });
   if (seen.minor !== minor || seen.digits !== digits) {
     setSeen({ minor, digits });
-    if (seen.digits !== digits || entryMinor(entry, digits) !== minor) {
+    if ((seen.digits !== digits && !entry.typed) || entryMinor(entry, digits) !== minor) {
       setEntry({ text: minorToDraft(minor, digits), typed: false });
     }
   }
@@ -113,7 +113,17 @@ export function MoneyInput<C extends string>(props: {
     onPick: (value) => {
       const code = currencies.find((option) => option === value);
       if (code === undefined) return;
-      onChange({ minor: rescaleMinor(minor, digits, minorDigits(code)), currency: code });
+      const next = minorDigits(code);
+      // Unclear text stays, and is read again: "1.250" is clear in yen.
+      onChange(
+        unclear
+          ? {
+              minor: entryMinor(entry, next),
+              currency: code,
+              unclear: entryDraft(entry, next) === null,
+            }
+          : { minor: rescaleMinor(minor, digits, next), currency: code },
+      );
     },
     gap: 12,
     align: "end",

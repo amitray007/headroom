@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { midnightOf } from "./format.ts";
 import { seriesOf, type Weekly } from "./test-series.ts";
-import { todayHeadline, todayOf } from "./today.ts";
+import { learningOf, todayHeadline, todayOf } from "./today.ts";
 
 const hour = 3_600_000;
 /** A Tuesday, 15:00 local time. */
@@ -76,6 +76,13 @@ describe("today against a usual day", () => {
     expect(today.uses).toEqual([]);
     expect(todayHeadline(today)).toBe("Not enough history yet");
   });
+});
+
+test("an account with no readings has learned no day", () => {
+  const series = seriesOf(now, steady("a", 1, 1));
+  const [account] = series.accounts;
+  const silent = { ...account!, hourly: account!.hourly.map(() => null) };
+  expect(learningOf({ ...series, accounts: [silent] }).map((item) => item.days)).toEqual([0]);
 });
 
 test("the same hours every day read as usual, minutes into an hour", () => {

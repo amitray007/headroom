@@ -31,14 +31,18 @@ function median(values: readonly number[]): number {
 const slotOf = (series: Series, midnight: number, passed: number): number =>
   Math.floor((midnight + passed - series.from) / hour);
 
-/** The hours of today that have a reading, as time passed since midnight. */
+/** The hours of today that have begun, as time passed since midnight. */
+function hoursSoFar(series: Series): number[] {
+  const passed = series.now - midnightOf(series.now);
+  return Array.from({ length: Math.ceil(passed / hour) }, (_, index) => index * hour);
+}
+
+/** The hours of today that have a reading. */
 function readHours(series: Series, account: AccountSeries): number[] {
   const midnight = midnightOf(series.now);
-  const read: number[] = [];
-  for (let passed = 0; midnight + passed < series.now; passed += hour) {
-    if ((account.hourly[slotOf(series, midnight, passed)] ?? null) !== null) read.push(passed);
-  }
-  return read;
+  return hoursSoFar(series).filter(
+    (passed) => (account.hourly[slotOf(series, midnight, passed)] ?? null) !== null,
+  );
 }
 
 /**
@@ -113,7 +117,9 @@ export function learningOf(series: Series): Learning[] {
   return series.accounts
     .filter(isLive)
     .map((account) => {
-      const past = pastDaysOf(series, account, readHours(series, account));
+      const read = readHours(series, account);
+      // Before today's first reading, a past day counts when it knows every hour so far.
+      const past = pastDaysOf(series, account, read.length > 0 ? read : hoursSoFar(series));
       return { account, days: Math.min(minDays, past.length) };
     })
     .toSorted((a, b) => b.days - a.days);

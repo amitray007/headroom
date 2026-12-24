@@ -1,8 +1,8 @@
 /**
  * Pure helpers for `MoneyInput`. An amount lives in integer minor units (cents, paise, yen). While you type, the
  * field keeps a "draft": digits with at most one ".", such as "1999.5". The draft is shown with grouping and read
- * back as minor units. Once you type or paste a mark, the field keeps your text and reads it as a whole. Decimals, symbols and names come from `@headroom/view-model/wallet-money`, the one home
- * for currency facts.
+ * back as minor units. Once you type or paste a mark, the field keeps your text and reads it as a whole. Decimals,
+ * symbols and names come from `@headroom/view-model/wallet-money`, the one home for currency facts.
  */
 
 /** The longest whole part the field accepts, so minor units stay inside a safe integer. */
@@ -60,6 +60,10 @@ export function editAmount(entry: AmountEntry, edit: AmountEdit, digits: number)
   if (!entry.typed && ownMarksOnly && fits) {
     return { text: parseDraft(text, digits), typed: false };
   }
+  // The commas already there are the field's own; only the mark just typed at the end is yours.
+  const typedMark = !entry.typed && /^[.,]$/.test(edit.data ?? "") && /^[\d,]*\d[.,]$/.test(text);
+  if (typedMark)
+    return { text: text.slice(0, -1).replaceAll(",", "") + text.slice(-1), typed: true };
   return { text, typed: text !== "" };
 }
 

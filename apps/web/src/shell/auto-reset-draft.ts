@@ -1,6 +1,10 @@
-import { autoResetMinHoursLeft, type AutoResetRule } from "@headroom/core/contracts";
+import {
+  autoResetMinHoursLeft,
+  autoResetSessionMaxHoursLeft,
+  type AutoResetRule,
+} from "@headroom/core/contracts";
 
-const sessionHours = autoResetMinHoursLeft.filter((hours) => hours <= 3);
+const sessionHours = autoResetMinHoursLeft.filter((hours) => hours <= autoResetSessionMaxHoursLeft);
 
 /** The hours one window can ask for: a 5-hour window never has more than 5 left. */
 export function minHoursChoices(
@@ -10,11 +14,10 @@ export function minHoursChoices(
 }
 
 function withinWindow(rule: AutoResetRule): AutoResetRule {
-  return rule.window === "session" && rule.minHoursLeft > 3 ? { ...rule, minHoursLeft: 3 } : rule;
+  return rule.window === "session" && rule.minHoursLeft > autoResetSessionMaxHoursLeft
+    ? { ...rule, minHoursLeft: autoResetSessionMaxHoursLeft }
+    : rule;
 }
-
-const same = (a: AutoResetRule, b: AutoResetRule): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
 
 interface AutoResetDraftState {
   readonly rule: AutoResetRule;
@@ -70,7 +73,8 @@ export function createAutoResetDraft(
       };
     },
     receive(rule) {
-      if (same(rule, overview)) return;
+      // A failed load keeps the object it had, so a new object is a new answer, even with an old rule in it.
+      if (rule === overview) return;
       overview = rule;
       saved = rule;
       publish(state.failure);

@@ -93,6 +93,16 @@ function pasteAmount(text: string, digits = 2): number | null {
 
 describe("decimal commas and thousands separators", () => {
   test.each([
+    ["1234,50", 123_450],
+    ["1250,5", 125_050],
+    ["123456,50", 12_345_650],
+    ["1250.50", 125_050],
+    ["1,234,567", 123_456_700],
+  ])("typed %p reads past the commas the field adds itself", (keys, minor) => {
+    expect(typeAmount(keys)).toBe(minor);
+  });
+
+  test.each([
     ["12,50", 1250],
     ["19,99", 1999],
     ["12,5", 1250],

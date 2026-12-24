@@ -81,16 +81,26 @@ export function createWalletStore(
       JSON.stringify([state.costs, state.topUps]) === JSON.stringify([book.costs, book.topUps]);
     if (!same) set({ costs: book.costs, topUps: book.topUps, loaded: true, loadFailed: false });
   };
-  /** Reads and changes run one after another, so an older answer never lands over a newer one. */
-  const inTurn = (call: () => Promise<ServerWallet>): Promise<void> => {
-    const run = queue.then(call).then(take);
+  let changes = 0;
+  /** Changes run one after another, so the state ends on the last one's answer. */
+  const change = (call: () => Promise<ServerWallet>): Promise<void> => {
+    changes += 1;
+    const answer = async (): Promise<void> => {
+      const book = await call();
+      changes += 1;
+      take(book);
+    };
+    const run = queue.then(answer);
     queue = run.catch(() => undefined);
     return run;
   };
   const load = async (): Promise<void> => {
     const held = state.loaded && !state.loadFailed;
+    const before = changes;
     try {
-      await inTurn(client.wallet);
+      const book = await client.wallet();
+      // A read never holds up a save, so one that a save overtook may be older than the state: drop it.
+      if (before === changes || !state.loaded) take(book);
     } catch {
       // A failed second read keeps the book, and with it any form open over the page.
       if (!held) set({ loaded: true, loadFailed: true });
@@ -122,12 +132,12 @@ export function createWalletStore(
     },
     load,
     setCost: (connectionId, cost) =>
-      inTurn(() =>
+      change(() =>
         cost === null ? client.clearCost(connectionId) : client.setCost(connectionId, cost),
       ),
-    addTopUp: (input) => inTurn(() => client.addTopUp(input)),
-    updateTopUp: (id, update) => inTurn(() => client.updateTopUp(id, update)),
-    removeTopUp: (id) => inTurn(() => client.removeTopUp(id)),
+    addTopUp: (input) => change(() => client.addTopUp(input)),
+    updateTopUp: (id, update) => change(() => client.updateTopUp(id, update)),
+    removeTopUp: (id) => change(() => client.removeTopUp(id)),
     demo(key, make) {
       if (demo?.key !== key) demo = { key, book: make() };
       return demo.book;

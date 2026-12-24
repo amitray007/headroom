@@ -138,6 +138,22 @@ describe("wallet store", () => {
     await second;
     expect(order).toEqual(["start a", "end a", "start t", "end t"]);
   });
+  test("a slow read holds up no save, and never lands over it", async () => {
+    const { client } = fakeClient();
+    const answers: ((book: ServerWallet) => void)[] = [];
+    const store = createWalletStore({
+      ...client,
+      wallet: () => new Promise((done) => answers.push(done)),
+    });
+    const first = store.load();
+    answers[0]?.(server());
+    await first;
+    const slow = store.load();
+    await store.setCost("a", { kind: "free" });
+    answers[1]?.(server());
+    await slow;
+    expect(Object.keys(store.getState().costs)).toEqual(["a"]);
+  });
   test("Demo Mode edits stay in memory", () => {
     const store = createWalletStore(fakeClient().client);
     let made = 0;

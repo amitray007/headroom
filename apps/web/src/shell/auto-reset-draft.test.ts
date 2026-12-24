@@ -37,6 +37,13 @@ describe("auto-reset draft", () => {
     expect(draft.getState().rule).toEqual({ ...on, thresholdPercent: 95 });
   });
 
+  test("a newer overview wins also when another page put the first rule back", async () => {
+    const draft = createAutoResetDraft(on, server().send);
+    await draft.change({ enabled: false }, failedReload);
+    draft.receive({ ...on });
+    expect(draft.getState().rule).toEqual(on);
+  });
+
   test("a refused change goes back and says why", async () => {
     const draft = createAutoResetDraft(on, server(true).send);
     const done = draft.change({ enabled: false }, failedReload);
