@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { History } from "@headroom/view-model/history";
 
 import { api } from "../api.ts";
+import { everyInterval, pageVisibility, type Every, type Visibility } from "./watch.ts";
 
 /**
  * The stored usage history for Analytics, outside React, so it outlives the page: coming back to Analytics shows
@@ -23,16 +24,6 @@ const staleAfterMs = 5 * 60_000;
 interface HistoryClient {
   history: (days: 90) => Promise<History>;
 }
-
-/** The slice of `document` the store watches: tests pass a fake, a server render passes none. */
-interface Visibility {
-  readonly visibilityState: string;
-  addEventListener(type: "visibilitychange", listener: () => void): void;
-  removeEventListener(type: "visibilitychange", listener: () => void): void;
-}
-
-/** Runs `run` every `ms` until the returned stop is called. */
-type Every = (run: () => void, ms: number) => () => void;
 
 export interface HistoryStore {
   getState: () => HistoryStoreState;
@@ -67,18 +58,8 @@ export function createHistoryStore(
   } = {},
 ): HistoryStore {
   const now = options.now ?? Date.now;
-  const visibility =
-    options.visibility === undefined
-      ? typeof document === "undefined"
-        ? null
-        : document
-      : options.visibility;
-  const every: Every =
-    options.every ??
-    ((run, ms) => {
-      const id = setInterval(run, ms);
-      return () => clearInterval(id);
-    });
+  const visibility = options.visibility === undefined ? pageVisibility() : options.visibility;
+  const every = options.every ?? everyInterval;
   const listeners = new Set<() => void>();
   let state: HistoryStoreState = { history: null, fetchedAt: 0, failed: false };
   let reading: Promise<void> | null = null;

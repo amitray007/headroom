@@ -3,7 +3,8 @@ import type { Provider } from "@headroom/core/contracts";
 import { api, type OverviewConnection } from "../api.ts";
 import { applyOrder, type DisplayOrder } from "../lib/reorder.ts";
 
-const pollMs = 60_000;
+/** How often an open dashboard reads again. */
+export const pollMs = 60_000;
 
 export interface OverviewState {
   /** Null until the first load works. A later failed poll keeps the last good list. */

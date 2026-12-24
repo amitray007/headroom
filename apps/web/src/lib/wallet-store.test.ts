@@ -150,4 +150,63 @@ describe("wallet store", () => {
     expect(store.demo("2:200", make)).toBe(emptyBook);
     expect(made).toBe(2);
   });
+  test("an open page reads again each minute and when shown, never while hidden", async () => {
+    const { client } = fakeClient();
+    let reads = 0;
+    let down = false;
+    const counted: WalletClient = {
+      ...client,
+      wallet: () => {
+        reads += 1;
+        return down ? Promise.reject(new Error("down")) : client.wallet();
+      },
+    };
+    const page = { visibilityState: "visible", shown: () => {} };
+    let tick = (): void => {};
+    const store = createWalletStore(counted, {
+      visibility: {
+        get visibilityState() {
+          return page.visibilityState;
+        },
+        addEventListener: (_type, listener) => {
+          page.shown = listener;
+        },
+        removeEventListener: () => {
+          page.shown = () => {};
+        },
+      },
+      every: (run) => {
+        tick = run;
+        return () => {
+          tick = () => {};
+        };
+      },
+    });
+    const settle = () => Bun.sleep(0);
+    const stop = store.subscribe(() => {});
+    await store.load();
+
+    await client.setCost("a", { kind: "free" });
+    tick();
+    await settle();
+    expect(store.getState().costs).toEqual({ a: { kind: "free" } });
+
+    page.visibilityState = "hidden";
+    tick();
+    page.shown();
+    await settle();
+    expect(reads).toBe(2);
+
+    page.visibilityState = "visible";
+    down = true;
+    page.shown();
+    await settle();
+    expect(reads).toBe(3);
+    expect(store.getState()).toMatchObject({ loadFailed: false, costs: { a: { kind: "free" } } });
+
+    stop();
+    tick();
+    page.shown();
+    expect(reads).toBe(3);
+  });
 });
