@@ -415,6 +415,7 @@ function requireMatchingKey(path: string, openers: readonly (() => unknown)[]): 
 
 /**
  * Read a one-line secret file, or create it with mode 0600 and a warning to back it up.
+ * An empty file counts as missing: Better Auth would sign sessions with its public default secret.
  * With `guard`, a missing file is an error when `inUse` says existing data depends on it:
  * a new key would make every stored credential unreadable.
  */
@@ -425,17 +426,19 @@ export function loadOrCreateSecretFile(
   label: string,
   guard?: { readonly variable: string; readonly inUse: () => boolean },
 ): string {
-  if (existsSync(path)) return readFileSync(path, "utf8").trim();
+  const exists = existsSync(path);
+  const current = exists ? readFileSync(path, "utf8").trim() : "";
+  if (current !== "") return current;
   if (guard?.inUse()) {
     throw new Error(
-      `the ${label} file ${path} is missing, but the database holds data sealed with it. ` +
+      `the ${label} file ${path} is missing or empty, but the database holds data sealed with it. ` +
         `Restore the file or point ${guard.variable} at it. Headroom will not create a new ${label}: ` +
         "every stored credential would become unreadable.",
     );
   }
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const value = generate();
-  writeFileSync(path, `${value}\n`, { mode: 0o600, flag: "wx" });
+  writeFileSync(path, `${value}\n`, { mode: 0o600, flag: exists ? "w" : "wx" });
   chmodSync(path, 0o600);
   const loss = guard ? "losing it loses every connection" : "losing it signs you out";
   log("warn", `created a new ${label} at ${path}; back it up, ${loss}`);

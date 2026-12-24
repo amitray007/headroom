@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -107,6 +107,29 @@ describe("bootstrap", () => {
       unlinkSync(join(dir, "key"));
       expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
       expect(() => bootstrap({ config })).toThrow(join(dir, "key"));
+      writeFileSync(join(dir, "key"), "\n");
+      expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
+      expect(readFileSync(join(dir, "key"), "utf8")).toBe("\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("treats an empty or blank secret file as missing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-"));
+    try {
+      const config = loadConfig({
+        HEADROOM_DATA_DIR: join(dir, "data"),
+        HEADROOM_MASTER_KEY_FILE: join(dir, "key"),
+        HEADROOM_AUTH_SECRET_FILE: join(dir, "auth"),
+      });
+      writeFileSync(join(dir, "key"), "", { mode: 0o644 });
+      writeFileSync(join(dir, "auth"), " \n", { mode: 0o644 });
+      bootstrap({ config }).sqlite.close();
+      for (const name of ["key", "auth"]) {
+        expect(readFileSync(join(dir, name), "utf8")).toMatch(/^[0-9a-f]{64}\n$/);
+        expect(statSync(join(dir, name)).mode & 0o777).toBe(0o600);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
