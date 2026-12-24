@@ -257,6 +257,24 @@ export class SnapshotStore {
     };
   }
 
+  /** The reset credits of the newest snapshot that stored any. A failed list read stores none. */
+  lastListedResetCredits(connectionId: string): ResetCreditRow[] {
+    const listed = this.db
+      .select({ id: schema.snapshots.id })
+      .from(schema.snapshots)
+      .innerJoin(schema.resetCredits, eq(schema.resetCredits.snapshotId, schema.snapshots.id))
+      .where(eq(schema.snapshots.connectionId, connectionId))
+      .orderBy(desc(schema.snapshots.observedAt), desc(schema.snapshots.receivedAt))
+      .limit(1)
+      .get();
+    if (!listed) return [];
+    return this.db
+      .select()
+      .from(schema.resetCredits)
+      .where(eq(schema.resetCredits.snapshotId, listed.id))
+      .all();
+  }
+
   history(connectionId: string, limit = 500): SnapshotRow[] {
     return this.db
       .select()
