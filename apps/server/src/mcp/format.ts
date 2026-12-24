@@ -15,7 +15,7 @@ type Status = Pick<Feed, "generatedAt" | "staleAfterMs" | "accounts" | "summary"
   readonly health: ReadonlyMap<string, AccountHealth>;
 };
 
-export interface AccountHealth {
+interface AccountHealth {
   /** The latest refresh ended in a failure. */
   readonly failed: boolean;
   /** The interval the account is really refreshed on. */
