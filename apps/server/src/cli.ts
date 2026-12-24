@@ -6,6 +6,7 @@ type Command =
   | { kind: "version" }
   | { kind: "help" }
   | { kind: "paths" }
+  | { kind: "reset-password" }
   | { kind: "service"; action: "install" | "uninstall" | "status" }
   | { kind: "update"; check: boolean };
 
@@ -25,6 +26,12 @@ export function parseArgs(args: readonly string[]): Parsed {
     return rest.length === 1
       ? { ok: true, command: { kind: "paths" } }
       : { ok: false, error: `unexpected argument: ${rest[1]}` };
+  }
+  if (first === "reset-password") {
+    // The extra argument is probably a password, so the message does not repeat it.
+    return rest.length === 1
+      ? { ok: true, command: { kind: "reset-password" } }
+      : { ok: false, error: "reset-password takes no arguments; it asks for the password" };
   }
   if (first === "update") {
     const extra = rest.slice(1).filter((a) => a !== "--check");
@@ -89,6 +96,7 @@ export function usageText(paths: PathDefaults): string {
 Commands:
   start                  Run the server (default)
   paths                  Print where data and keys live
+  reset-password         Set a new owner password and sign out every browser
   service install        Run Headroom at login for this user
   service uninstall      Remove the login service
   service status         Report whether the service is installed and running

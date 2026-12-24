@@ -57,6 +57,8 @@ import { activityFacts } from "./telemetry-facts.ts";
 import { detectInstall } from "./update.ts";
 import { version } from "./version.ts";
 
+export const databaseFile = (dataDir: string): string => join(dataDir, "headroom.db");
+
 /** Everything the routes need, built once at start or once per test. */
 export interface AppContext {
   readonly config: Config;
@@ -143,7 +145,7 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     baseLog(level, message);
     if (level === "error") errors.count?.(message);
   };
-  const databasePath = options.databasePath ?? join(config.dataDir, "headroom.db");
+  const databasePath = options.databasePath ?? databaseFile(config.dataDir);
   // The database holds sessions and sealed credentials: only the app user may list its folder.
   if (databasePath !== ":memory:")
     mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });

@@ -34,6 +34,13 @@ test("version, help, paths and service commands", () => {
   });
 });
 
+test("reset-password takes no argument and never repeats one", () => {
+  expect(parseArgs(["reset-password"])).toEqual({ ok: true, command: { kind: "reset-password" } });
+  const refused = parseArgs(["reset-password", "hunter2hunter2"]);
+  expect(refused.ok).toBe(false);
+  expect(JSON.stringify(refused)).not.toContain("hunter2");
+});
+
 test("update takes only --check", () => {
   expect(parseArgs(["update"])).toEqual({ ok: true, command: { kind: "update", check: false } });
   expect(parseArgs(["update", "--check"])).toEqual({

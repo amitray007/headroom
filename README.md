@@ -181,6 +181,7 @@ headroom update          # install the newest release (--check only reports)
 headroom service install # run at login (launchd on macOS, a systemd user unit on Linux)
 headroom service status  # installed and running?
 headroom service uninstall
+headroom reset-password  # lost your password? set a new one
 ```
 
 `service install` must run from the compiled binary, not `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. Back up the key with the database.

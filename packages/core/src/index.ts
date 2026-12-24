@@ -12,7 +12,9 @@ export { LeaseStore, LeaseHeldError } from "./leases.ts";
 export {
   createAuth,
   clientIpHeader,
+  findOwner,
   ownerExists,
+  resetOwnerPassword,
   minimumPasswordLength,
   minimumUsernameLength,
   type Auth,

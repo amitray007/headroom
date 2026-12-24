@@ -131,6 +131,19 @@ headroom service uninstall
 
 Run it from the installed binary, not from `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. With Homebrew, use `brew services` instead.
 
+## Reset a lost password
+
+```sh
+headroom reset-password                              # on the machine that runs Headroom
+docker exec -it <container> headroom reset-password  # Docker
+```
+
+The command asks for the new password twice and does not show it. Type 12 to 128 characters. It then prints your username and signs out every browser. Passkeys, connected accounts, history and app tokens stay. The server can keep running.
+
+A script can pipe the password in: `headroom reset-password < password-file` reads the first line. With `docker exec`, use `-i` instead of `-it`. The command never takes the password as an argument, because other programs can read arguments.
+
+Run it as the user that runs Headroom. If the server uses `HEADROOM_DATA_DIR`, set the same value for this command.
+
 ## Update
 
 | Installed with | Update with |

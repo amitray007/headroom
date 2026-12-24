@@ -14,6 +14,7 @@ import { openBrowser, parseArgs, pathsText, usageText } from "./cli.ts";
 import { createApp, version } from "./app.ts";
 import { bootstrap } from "./bootstrap.ts";
 import { bindFirstFree, resolveCandidates, savePort } from "./port.ts";
+import { readNewPassword, resetPassword } from "./reset-password.ts";
 import { Scheduler } from "./scheduler.ts";
 import { reportOf } from "./telemetry-exceptions.ts";
 import { runService, systemServiceDeps } from "./service.ts";
@@ -39,6 +40,15 @@ if (command.kind === "help") {
 if (command.kind === "paths") {
   process.stdout.write(pathsText(loaded));
   process.exit(0);
+}
+if (command.kind === "reset-password") {
+  try {
+    process.stdout.write(`${await resetPassword(loaded, readNewPassword)}\n`);
+    process.exit(0);
+  } catch (error) {
+    process.stderr.write(`headroom: ${error instanceof Error ? error.message : "reset failed"}\n`);
+    process.exit(1);
+  }
 }
 if (command.kind === "service") {
   const outcome = runService(
