@@ -133,6 +133,8 @@ The service keeps the `HEADROOM_` and `XDG_` variables that are set when you ins
 
 Run it from the installed binary, not from `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. With Homebrew, use `brew services` instead.
 
+The service survives an upgrade with Homebrew or mise: it starts the link that leads to the newest version. `service install` refuses to run from `npx`, `bunx`, `uvx` or `pipx run`, because their caches are temporary. Install the package first, as in [Package runners](#package-runners).
+
 ## Reset a lost password
 
 ```sh

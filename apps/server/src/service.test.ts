@@ -29,6 +29,7 @@ function fake(platform: string, overrides: Partial<ServiceDeps> = {}) {
     writeFile: (path, content) => void written.set(path, content),
     removeFile: (path) => void removed.push(path),
     exists: (path) => written.has(path),
+    realPath: (path) => path,
     ...overrides,
   };
   return { deps, commands, written, removed };
@@ -160,6 +161,57 @@ test("install refuses to run under bun and failures surface", () => {
   const failing = fake("linux", { run: () => ({ code: 1, output: "no bus" }) });
   expect(runService("install", failing.deps).lines[0]).toContain("no bus");
   expect(runService("install", fake("win32").deps).code).toBe(1);
+});
+
+test("install points the service at the link that survives an upgrade", () => {
+  const cases = [
+    ["/opt/homebrew/Cellar/headroom/0.2.0/bin/headroom", "/opt/homebrew/bin/headroom"],
+    [
+      "/home/amy/.local/share/mise/installs/github-amitray007-headroom/0.2.0/headroom",
+      "/home/amy/.local/share/mise/installs/github-amitray007-headroom/latest/headroom",
+    ],
+  ] as const;
+  for (const [execPath, link] of cases) {
+    const install = (linkTarget: string | undefined) => {
+      const { deps, written } = fake("linux", {
+        execPath,
+        realPath: (path) => (path === link ? linkTarget : path),
+      });
+      expect(runService("install", deps).code).toBe(0);
+      return written.get(unitPath("/home/amy"));
+    };
+    expect(install(execPath)).toContain(`ExecStart="${link}" start`);
+    // A missing link, or one that leads to another version, would start the wrong binary.
+    expect(install(undefined)).toContain(`ExecStart="${execPath}" start`);
+    expect(install("/elsewhere/headroom")).toContain(`ExecStart="${execPath}" start`);
+  }
+});
+
+test("install refuses a package runner's cache and allows a permanent package", () => {
+  const platform = "node_modules/@headroomhq/linux-x64/bin/headroom";
+  const site = "lib/python3.13/site-packages/headroomhq/bin/headroom";
+  for (const execPath of [
+    `/home/amy/.npm/_npx/0a1b2c/${platform}`,
+    `/tmp/bunx-501-headroomhq@latest/${platform}`,
+    `/home/amy/.cache/uv/archive-v0/Xy12/${site}`,
+    `/home/amy/.cache/uv/environments-v2/Xy12/${site}`,
+    `/home/amy/.cache/pipx/0a1b2c/${site}`,
+    `/home/amy/.local/share/pipx/.cache/0a1b2c/${site}`,
+    `/Users/amy/Library/Caches/pipx/0a1b2c/${site}`,
+  ]) {
+    const { deps, commands, written } = fake("linux", { execPath });
+    const outcome = runService("install", deps);
+    expect(outcome.code).toBe(1);
+    expect(outcome.lines.join("\n")).toContain("npm i -g headroomhq");
+    expect([commands.length, written.size]).toEqual([0, 0]);
+    expect(runService("uninstall", deps).code).toBe(0);
+  }
+  for (const execPath of [
+    `/usr/local/lib/node_modules/headroomhq/${platform}`,
+    `/home/amy/.local/share/uv/tools/headroomhq/${site}`,
+  ]) {
+    expect(runService("install", fake("linux", { execPath }).deps).code).toBe(0);
+  }
 });
 
 test("launchd plist names the Mac app that bundles the binary", () => {
