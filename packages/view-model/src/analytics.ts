@@ -236,7 +236,13 @@ function pastWindows(
     const clipped = span.start < firstReading - 2 * hour;
     const restarted =
       previous !== undefined && span.start < previous.end - hour && end - span.start < 0.9 * length;
-    (clipped || restarted ? fragments : complete).push(record);
+    // Usage only rises inside a window, so without a limit hit its peak stands for it only when the readings
+    // reach near its end and it ran most of its length. Gaps in the middle change nothing.
+    const own = span.end - span.start;
+    const lastAt = inside.at(-1)![0];
+    const partial =
+      hit === undefined && (end - lastAt > 0.1 * own || (early && end - span.start < 0.9 * own));
+    (clipped || restarted || partial ? fragments : complete).push(record);
   });
   return { complete, fragments };
 }
