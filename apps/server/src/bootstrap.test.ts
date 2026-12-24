@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createCodexConnector, credentialFromAuthFile } from "@headroom/connector-codex";
-import { loadConfig, ownerExists } from "@headroom/core";
+import { CredentialStore, crypto, loadConfig, openDatabase, ownerExists } from "@headroom/core";
 import { credentialFixture } from "@headroom/core/testing";
 
 import { describeDatabase } from "./app.ts";
@@ -73,6 +73,7 @@ describe("bootstrap", () => {
         "0007_expiry_reset",
         "0008_api_tokens",
         "0009_notice_reads",
+        "0010_snapshot_run_index",
       ]);
       expect(statSync(join(dir, "data", "headroom.db")).isFile()).toBe(true);
       expect(statSync(join(dir, "auth")).mode & 0o777).toBe(0o600);
@@ -106,12 +107,97 @@ describe("bootstrap", () => {
       unlinkSync(join(dir, "key"));
       expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
       expect(() => bootstrap({ config })).toThrow(join(dir, "key"));
+      writeFileSync(join(dir, "key"), "\n");
+      expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
+      expect(readFileSync(join(dir, "key"), "utf8")).toBe("\n");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("closes sync runs left open by a previous process as interrupted", () => {
+  test("treats an empty or blank secret file as missing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-"));
+    try {
+      const config = loadConfig({
+        HEADROOM_DATA_DIR: join(dir, "data"),
+        HEADROOM_MASTER_KEY_FILE: join(dir, "key"),
+        HEADROOM_AUTH_SECRET_FILE: join(dir, "auth"),
+      });
+      writeFileSync(join(dir, "key"), "", { mode: 0o644 });
+      writeFileSync(join(dir, "auth"), " \n", { mode: 0o644 });
+      bootstrap({ config }).sqlite.close();
+      for (const name of ["key", "auth"]) {
+        expect(readFileSync(join(dir, name), "utf8")).toMatch(/^[0-9a-f]{64}\n$/);
+        expect(statSync(join(dir, name)).mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses to start when the key opens none of the sealed data, and starts when it opens some", () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-"));
+    try {
+      const config = loadConfig({
+        HEADROOM_DATA_DIR: join(dir, "data"),
+        HEADROOM_MASTER_KEY_FILE: join(dir, "key"),
+        HEADROOM_AUTH_SECRET_FILE: join(dir, "auth"),
+      });
+      const first = bootstrap({ config });
+      const link = (providerAccountId: string) =>
+        first.connections.create({
+          provider: "codex",
+          identity: { providerAccountId, workspaceId: null, label: "A", assurance: "strong" },
+          scope: "individual",
+          authMethod: "import",
+          interface: "private",
+          connectorVersion: "fake-1",
+        }).id;
+      const [healthy, damaged] = [link("a"), link("b")];
+      const otherKey = crypto.createKeyring({ 1: crypto.parseKeyHex(crypto.generateKeyHex()) });
+      new CredentialStore(first.db, otherKey).put(damaged, credentialFixture());
+      first.sqlite.close();
+
+      expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
+      expect(() => bootstrap({ config })).toThrow(join(dir, "key"));
+
+      const { db, sqlite } = openDatabase({ path: join(dir, "data", "headroom.db") });
+      const key = crypto.parseKeyHex(readFileSync(join(dir, "key"), "utf8"));
+      new CredentialStore(db, crypto.createKeyring({ 1: key })).put(healthy, credentialFixture());
+      sqlite.close();
+      const second = bootstrap({ config });
+      expect(second.credentials.get(healthy)?.secret).toEqual(credentialFixture().secret);
+      second.sqlite.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("fails a sign-in the previous process was still checking, and leaves a waiting one alone", () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-"));
+    try {
+      const config = loadConfig({
+        HEADROOM_DATA_DIR: join(dir, "data"),
+        HEADROOM_MASTER_KEY_FILE: join(dir, "key"),
+        HEADROOM_AUTH_SECRET_FILE: join(dir, "auth"),
+      });
+      const first = bootstrap({ config });
+      const start = () =>
+        first.attempts.create({ provider: "codex", method: "import", ttlMs: 60_000 }).id;
+      const [checking, waiting] = [start(), start()];
+      first.attempts.transition(checking, "validating");
+      first.sqlite.close();
+      const second = bootstrap({ config });
+      expect(second.attempts.get(checking)?.state).toBe("failed");
+      expect(second.attempts.get(checking)?.sanitizedError).toContain("restarted");
+      expect(second.attempts.get(waiting)?.state).toBe("created");
+      second.sqlite.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("closes sync runs and leases left open by a previous process", () => {
     const dir = mkdtempSync(join(tmpdir(), "headroom-"));
     try {
       const config = loadConfig({
@@ -129,12 +215,14 @@ describe("bootstrap", () => {
         connectorVersion: "fake-1",
       });
       const run = first.snapshots.startRun(connection.id);
+      first.leases.acquire(connection.id, "collect:1", 60_000);
       first.sqlite.close();
       const second = bootstrap({ config });
       const closed = second.snapshots.latestRun(connection.id);
       expect(closed?.id).toBe(run.id);
       expect(closed?.outcome).toBe("interrupted");
       expect(closed?.finishedAt).not.toBeNull();
+      expect(second.leases.holderOf(connection.id)).toBeNull();
       second.sqlite.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

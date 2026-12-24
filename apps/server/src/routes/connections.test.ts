@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 
+import { CredentialStore, crypto } from "@headroom/core";
 import {
   credentialFixture,
   FakeConnector,
@@ -279,6 +280,20 @@ describe("connection actions", () => {
     expect(ctx.connections.get(connectionId)).toBeNull();
     expect(ctx.credentials.get(connectionId)).toBeNull();
     expect(ctx.snapshots.latest(connectionId)).toBeNull();
+  });
+
+  test("disconnect removes an account whose stored credential cannot be read", async () => {
+    const { ctx, app, cookie, connector, connectionId } = await connected();
+    const otherKey = crypto.createKeyring({ 1: crypto.parseKeyHex(crypto.generateKeyHex()) });
+    new CredentialStore(ctx.db, otherKey).put(connectionId, credentialFixture());
+    const response = await app.request(url(ctx, `/api/connections/${connectionId}`), {
+      method: "DELETE",
+      headers: { cookie, origin: url(ctx, "") },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ revocation: "failed" });
+    expect(connector.calls).not.toContain("disconnect");
+    expect(ctx.connections.get(connectionId)).toBeNull();
   });
 
   test("two concurrent manual refreshes collect once; the second finds the lease held", async () => {

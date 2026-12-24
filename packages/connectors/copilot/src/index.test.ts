@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 
 import { accessTokenUrl, deviceCodeUrl, usageUrl, userUrl } from "./endpoints.ts";
+import free from "./fixtures/usage-free.json";
 import orgSeat from "./fixtures/usage-org-seat.json";
 import liveShape from "./fixtures/usage-live-shape.json";
 import paid from "./fixtures/usage-paid.json";
@@ -165,6 +166,27 @@ describe("Copilot connector", () => {
     expect(byKey["completions.used"]).toMatchObject({ valueText: "500" });
   });
 
+  test("a Free account reports chat and completions used from its monthly quotas", async () => {
+    const connector = createCopilotConnector({
+      fetch: fakeFetch({ [usageUrl]: () => json(free) }).fetch,
+    });
+    const result = await connector.collect(credential, identity);
+    expect(result.metrics.map((m) => [m.providerMetricKey, m.valueText, m.resetsAt])).toEqual([
+      ["chat.used", "90", Date.parse("2026-11-01")],
+      ["completions.used", "0", Date.parse("2026-11-01")],
+    ]);
+  });
+
+  test("null Free quotas on a paid plan leave its reading alone", async () => {
+    const connector = createCopilotConnector({
+      fetch: fakeFetch({
+        [usageUrl]: () => json({ ...liveShape, limited_user_quotas: null, monthly_quotas: null }),
+      }).fetch,
+    });
+    const result = await connector.collect(credential, identity);
+    expect(result.metrics[0]).toMatchObject({ availability: "available" });
+  });
+
   test("the live individual-plan shape of 2026-10-01 parses and maps to five metrics", async () => {
     const connector = createCopilotConnector({
       fetch: fakeFetch({ [usageUrl]: () => json(liveShape) }).fetch,
@@ -202,7 +224,6 @@ describe("Copilot connector", () => {
     });
     expect(await rejection(exhausted.collect(credential, identity))).toMatchObject({
       category: "rate_limited",
-      retryAfterMs: 60_000,
     });
     expect(await unauthorized.refresh(credential)).toEqual({ status: "not_refreshable" });
     expect(await unauthorized.disconnect(credential)).toBe("local_only");

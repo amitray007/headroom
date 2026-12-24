@@ -1,8 +1,9 @@
-import type {
-  AutoResetRule,
-  NotificationAmountUnit,
-  Provider,
-  SpendBudget,
+import {
+  autoResetSessionMaxHoursLeft,
+  type AutoResetRule,
+  type NotificationAmountUnit,
+  type Provider,
+  type SpendBudget,
 } from "@headroom/core/contracts";
 
 import type { OverviewConnection } from "./overview.ts";
@@ -30,8 +31,11 @@ const windowWords: Record<AutoResetRule["window"], string> = {
 
 /** One sentence on what a rule does, for a tooltip. */
 export function autoResetSummary(rule: AutoResetRule): string {
-  const hours = rule.minHoursLeft === 1 ? "1 hour" : `${rule.minHoursLeft} hours`;
-  return `Uses the banked reset that expires first when a ${windowWords[rule.window]} limit reaches ${rule.thresholdPercent}% used and its own reset is more than ${hours} away.`;
+  const most = autoResetSessionMaxHoursLeft;
+  const capped = rule.window === "session" ? Math.min(rule.minHoursLeft, most) : rule.minHoursLeft;
+  const hours = capped === 1 ? "1 hour" : `${capped} hours`;
+  const session = rule.window === "either" && capped > most ? ` (${most} for a 5-hour limit)` : "";
+  return `Uses the banked reset that expires first when a ${windowWords[rule.window]} limit reaches ${rule.thresholdPercent}% used and its own reset is more than ${hours}${session} away.`;
 }
 
 /** The owner's name for a spend figure, as the notices word it. */
@@ -41,6 +45,11 @@ export function spendLabel(provider: Provider, key: string): string {
   if (key === "spend.30d") return "30-Day Spend";
   if (key === "prepaid.expiring") return "Expiring Credits";
   return titleCase(key.replaceAll(".", " "));
+}
+
+/** Money in another currency: a figure that must not be read as dollars or as credits. */
+export function isForeignMoney(unit: string): boolean {
+  return /^[A-Z]{3}$/.test(unit) && unit !== "USD";
 }
 
 /** One spend figure of one account, with the owner's budget on it when there is one. */
@@ -71,14 +80,16 @@ export function spendRows(connections: readonly OverviewConnection[]): SpendRow[
         metric.unlimited !== true &&
         metric.valueNum !== null &&
         Number.isFinite(metric.valueNum);
-      if (!known && budget === null) return [];
+      // There is no figure style for another currency; only an existing budget stays, to be cleared.
+      const foreign = isForeignMoney(metric.unit);
+      if ((!known || foreign) && budget === null) return [];
       return [
         {
           connection,
           metricKey: metric.providerMetricKey,
           label: spendLabel(connection.provider, metric.providerMetricKey),
           unit: metric.unit === "USD" ? "USD" : "credits",
-          value: known ? metric.valueNum : null,
+          value: known && !foreign ? metric.valueNum : null,
           budget,
         },
       ];

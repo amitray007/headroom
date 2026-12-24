@@ -77,7 +77,11 @@ function TopUpForm(props: {
   );
   const [date, setDate] = useState<string | null>(editing?.date ?? props.today);
   const [kind, setKind] = useState<TopUp["kind"]>(editing?.kind ?? "paid");
-  const [price, setPrice] = useState<{ minor: number | null; currency: Currency }>({
+  const [price, setPrice] = useState<{
+    minor: number | null;
+    currency: Currency;
+    unclear?: boolean;
+  }>({
     minor: editing?.price?.minor ?? null,
     currency: editing?.price?.currency ?? props.defaultCurrency,
   });
@@ -107,7 +111,8 @@ function TopUpForm(props: {
     const added = credits.trim() === "" ? null : parsePositive(credits);
     const next: { amount?: string; credits?: string; date?: string; expiry?: string } = {};
     const priced = price.minor !== null && price.minor > 0;
-    if (kind === "paid" && !priced && !(priceOptional && price.minor === null)) {
+    const leftEmpty = priceOptional && price.minor === null && price.unclear !== true;
+    if (kind === "paid" && !priced && !leftEmpty) {
       next.amount = "Enter an amount above zero.";
     }
     if (credits.trim() !== "" && added === null) next.credits = "Enter a number above zero.";

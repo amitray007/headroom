@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 
 import type { ClassifiedError, Identity, NextStepPayload } from "./connector.ts";
+import { classified } from "./connector.ts";
 import { type Keyring, openJson, sealJson } from "./crypto/index.ts";
 import { type Db, schema } from "./db/index.ts";
 import {
@@ -205,6 +206,23 @@ export class AttemptStore {
       .map((row) => row.id);
   }
 
+  /**
+   * Fail every attempt still `validating`. Called once at startup: the process that was checking
+   * the credentials is gone, and such an attempt neither expires nor can be cancelled.
+   */
+  failUnfinishedChecks(): number {
+    const unfinished = this.db
+      .select({ id: schema.authAttempts.id })
+      .from(schema.authAttempts)
+      .where(eq(schema.authAttempts.state, "validating"))
+      .all();
+    for (const { id } of unfinished) {
+      const message = "Headroom restarted while it checked the sign-in; start again";
+      this.transition(id, "failed", classified("internal_error", message));
+    }
+    return unfinished.length;
+  }
+
   private require(id: string): AttemptRow {
     const row = this.get(id);
     if (!row) throw new Error(`attempt ${id} not found`);
@@ -215,6 +233,10 @@ export class AttemptStore {
     if (!attemptTransitions[from].includes(to)) throw new InvalidTransitionError(from, to);
   }
 }
+
+/** The states a connection is collected in. Any other one is the owner's or a failure's decision. */
+const collectingStates = ["ready", "partial"] as const satisfies readonly ConnectionState[];
+type CollectingState = (typeof collectingStates)[number];
 
 export type ConnectionRow = typeof schema.connections.$inferSelect;
 
@@ -323,7 +345,7 @@ export class ConnectionStore {
     return this.get(id)!;
   }
 
-  /** Move a connection to a new identity key in place; only the startup identity upgrade calls it. */
+  /** Move a connection to a new identity key in place. The caller checks that no other connection has it. */
   rekey(id: string, identity: Identity): void {
     this.db
       .update(schema.connections)
@@ -345,15 +367,55 @@ export class ConnectionStore {
       .run();
   }
 
-  markSuccess(
+  /** A finished collection. The reading always counts; the state changes only while collecting. */
+  markSuccess(id: string, observedAt: Date, state: CollectingState): void {
+    this.db
+      .update(schema.connections)
+      .set({ lastSuccessAt: observedAt, updatedAt: this.now() })
+      .where(eq(schema.connections.id, id))
+      .run();
+    this.updateWhileCollecting(id, { state, reconnectReason: null });
+  }
+
+  /** The credentials work but the first collection did not finish: no reading, so no success time. */
+  markPartial(id: string): void {
+    this.updateWhileCollecting(id, { state: "partial", reconnectReason: null });
+  }
+
+  /** Put back what `reconnected` and `rekey` changed. A pause the owner made since then stays. */
+  restore(before: ConnectionRow): void {
+    const paused = this.require(before.id).state === "paused";
+    this.db
+      .update(schema.connections)
+      .set({
+        providerAccountId: before.providerAccountId,
+        workspaceId: before.workspaceId,
+        label: before.label,
+        authMethod: before.authMethod,
+        connectorVersion: before.connectorVersion,
+        state: paused ? "paused" : before.state,
+        reconnectReason: before.reconnectReason,
+        updatedAt: this.now(),
+      })
+      .where(eq(schema.connections.id, before.id))
+      .run();
+  }
+
+  /** `requireReconnect` for a collection: the owner may have paused the connection while it ran. */
+  requireReconnectUnlessPaused(id: string, reason: ReconnectReason): void {
+    this.updateWhileCollecting(id, { state: "reconnect_required", reconnectReason: reason });
+  }
+
+  private updateWhileCollecting(
     id: string,
-    observedAt: Date,
-    state: Extract<ConnectionState, "ready" | "partial">,
+    values: Pick<ConnectionRow, "state" | "reconnectReason">,
   ): void {
     this.db
       .update(schema.connections)
-      .set({ state, reconnectReason: null, lastSuccessAt: observedAt, updatedAt: this.now() })
-      .where(eq(schema.connections.id, id))
+      .set({ ...values, updatedAt: this.now() })
+      .where(
+        and(eq(schema.connections.id, id), inArray(schema.connections.state, collectingStates)),
+      )
       .run();
   }
 

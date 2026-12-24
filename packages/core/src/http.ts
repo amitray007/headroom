@@ -138,18 +138,15 @@ const minRetryMs = 60_000;
 const maxRetryMs = 60 * 60_000;
 
 /**
- * How long to wait before asking again. Reads `Retry-After` as delta-seconds or an HTTP date and clamps it
- * to one minute..one hour; a missing or unreadable header gives `fallbackMs`.
+ * How long the provider asks to wait. Reads `Retry-After` as delta-seconds or an HTTP date and clamps it to
+ * one minute..one hour. A missing, unreadable, zero or past value is undefined, so the scheduler's own
+ * calibrated interval applies instead of a retry one minute later.
  */
-export function retryAfterMs(
-  response: Response,
-  fallbackMs: number = minRetryMs,
-  now: number = Date.now(),
-): number {
+export function retryAfterMs(response: Response, now: number = Date.now()): number | undefined {
   const header = response.headers.get("retry-after")?.trim();
-  if (!header) return fallbackMs;
+  if (!header) return undefined;
   const waitMs = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
-  if (!Number.isFinite(waitMs)) return fallbackMs;
+  if (!Number.isFinite(waitMs) || waitMs <= 0) return undefined;
   return Math.min(maxRetryMs, Math.max(minRetryMs, waitMs));
 }
 

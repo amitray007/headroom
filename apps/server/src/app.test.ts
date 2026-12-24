@@ -26,6 +26,25 @@ describe("public routes", () => {
     expect((await app.request(url(ctx, "/api/me"))).status).toBe(401);
   });
 
+  test("setup names the public address, and nothing else, to a page at an untrusted one", async () => {
+    const ctx = testContext({
+      HEADROOM_PUBLIC_URL: "https://headroom.example.com",
+      HEADROOM_TRUSTED_ORIGINS: "https://app.example.com",
+    });
+    const app = createApp(ctx);
+    const expected = async (origin: string): Promise<unknown> =>
+      z
+        .object({ expectedAddress: z.string().nullable() })
+        .parse(
+          await (
+            await app.request(url(ctx, `/api/setup?origin=${encodeURIComponent(origin)}`))
+          ).json(),
+        ).expectedAddress;
+    expect(await expected("http://127.0.0.1:4323")).toBe("https://headroom.example.com");
+    expect(await expected("https://headroom.example.com")).toBeNull();
+    expect(await expected("https://app.example.com")).toBeNull();
+  });
+
   test("security headers restrict framing to trusted origins", async () => {
     const ctx = testContext({ HEADROOM_TRUSTED_ORIGINS: "https://app.example.com" });
     const response = await createApp(ctx).request(url(ctx, "/healthz"));
@@ -173,8 +192,16 @@ describe("owner sign-up and sign-in", () => {
       headers: { cookie: cookiesFrom(out) || cookie },
     });
     expect(after.status).toBe(401);
-    // The original cookies must stop working at once, not when the cookie cache expires.
-    expect((await app.request(url(ctx, "/api/me"), { headers: { cookie } })).status).toBe(401);
+    // Copied cookies must stop working at once, on Headroom's routes and on Better Auth's own.
+    const reused = await Promise.all(
+      ["/api/me", "/api/auth/passkey/generate-register-options"].map(async (path) => {
+        const response = await app.request(url(ctx, path), {
+          headers: { cookie, origin: url(ctx, "") },
+        });
+        return response.status;
+      }),
+    );
+    expect(reused).toEqual([401, 401]);
   });
 
   test("passkey registration options require a session", async () => {

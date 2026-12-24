@@ -101,6 +101,7 @@ function setup(options: { enabled?: boolean; observerThrows?: boolean } = {}) {
     wallet,
     snapshots,
     connection,
+    credentials,
     setEnabled: (value: boolean) => {
       enabled = value;
     },
@@ -227,6 +228,42 @@ describe("account events from collection", () => {
       topUpId: topUp?.id,
     });
     expect(event?.metricKey).toBe("credits.balance");
+  });
+
+  test.each([
+    ["the same team adds no second Wallet row", "team-1", 1],
+    ["no named team keeps its own Wallet row", null, 2],
+  ])("the same rise in a second account of %s", async (_name, workspaceId, rows) => {
+    const h = setup();
+    h.connections.rekey(h.connection.id, {
+      providerAccountId: "acct-1",
+      workspaceId,
+      label: "First",
+      assurance: "strong",
+    });
+    const other = h.connections.create({
+      ...h.connection,
+      identity: {
+        providerAccountId: "acct-2",
+        workspaceId,
+        label: "Other",
+        assurance: "strong",
+      },
+      connectorVersion: "fake-1",
+    });
+    h.credentials.put(other.id, credentialFixture());
+    for (const [index, balance] of ["12", "62"].entries()) {
+      for (const id of [h.connection.id, other.id]) {
+        h.connector.collectQueue.push(
+          reading(base + index * 1000, [], [], [balanceMetric(balance)]),
+        );
+        // eslint-disable-next-line no-await-in-loop -- the readings run in order
+        await h.collection.run(id);
+      }
+    }
+    expect(h.wallet.book().topUps).toHaveLength(rows);
+    const events = h.events.recent(new Date(0));
+    expect(events.map((e) => e.detail.kind)).toEqual(["top_up_detected", "top_up_detected"]);
   });
 
   test("a reset granted between two readings is recorded", async () => {
@@ -373,6 +410,14 @@ describe("AutoResetService", () => {
     expect(await h.autoReset.evaluate(h.connection.id, base - 1000)).toMatchObject({
       status: "fired",
     });
+  });
+
+  test("a 5-hour window never needs more than 3 hours left", async () => {
+    const h = setup();
+    h.automation.setAutoReset(h.connection.id, { ...rule, window: "session" });
+    await h.read(reading(base, [session(100, base + 3 * hour)], [usable("rc-1")]));
+    expect((await h.autoReset.evaluate(h.connection.id, base)).status).toBe("skipped");
+    expect((await h.autoReset.evaluate(h.connection.id, base - 1000)).status).toBe("fired");
   });
 
   test("does not fire when account actions are switched off", async () => {
@@ -748,6 +793,30 @@ describe("AutoResetService.beforeExpiry", () => {
     expect(h.autoReset.wantsReading(h.connection.id, at + expiryRetryBaseMs - 1)).toBe(false);
     expect(h.autoReset.wantsReading(h.connection.id, at + expiryRetryBaseMs)).toBe(true);
     expect(actionCalls(h)).toEqual([]);
+  });
+
+  test("a reading that could not list the credits does not cancel the use", async () => {
+    const h = setup();
+    const at = base + 2 * expiryFreshMs;
+    const expiresAt = at + 90_000;
+    await h.read(expiring(base, expiresAt));
+    const unlisted: CollectResult = {
+      observedAt: at,
+      metrics: reading(at, [weekly(10, base + 3 * day)]).metrics,
+      failures: [],
+    };
+    expect(await tick(h, at, unlisted)).toEqual({ status: "skipped", reason: "no_fresh_reading" });
+    expect(actionCalls(h)).toEqual([]);
+    const later = at + expiryRetryBaseMs;
+    expect((await tick(h, later, expiring(later, expiresAt))).status).toBe("fired");
+    expect(actionCalls(h)).toHaveLength(1);
+  });
+
+  test("a reading that counts no banked resets does not fall back to an older list", async () => {
+    const h = setup();
+    await h.read(expiring(base, base + 90_000));
+    await h.read(reading(base + 1000, [weekly(10, base + 3 * day)], [], [inventoryMetric(0)]));
+    expect(h.autoReset.wantsReading(h.connection.id, base + 30_000)).toBe(false);
   });
 
   test("a retry needs a reading taken after the previous attempt", async () => {

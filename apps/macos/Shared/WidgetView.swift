@@ -402,8 +402,7 @@ struct HeadroomWidgetView: View {
 
   /// Extra large: two columns, every limit stacked per account, hairlines between accounts.
   private var extraLarge: some View {
-    let columns = detailColumns
-    let hidden = rows.count - columns[0].count - columns[1].count
+    let (columns, hidden) = WidgetLedger.detailColumns(rows, at: date, capacity: 7)
     return VStack(alignment: .leading, spacing: 0) {
       summaryLine(WidgetLedger.summary(rows, at: date), age: true).padding(.bottom, 8)
       HStack(alignment: .top, spacing: 20) {
@@ -424,21 +423,6 @@ struct HeadroomWidgetView: View {
         }
       }.frame(maxHeight: .infinity)
     }
-  }
-
-  /// Fill the left column first, then the right, by meter count; seven meters a column.
-  private var detailColumns: [[WidgetAccountRow]] {
-    var columns: [[WidgetAccountRow]] = [[], []]
-    var counts = [0, 0]
-    var column = 0
-    for row in rows {
-      let count = max(1, WidgetLedger.everyLimit(row).count)
-      if counts[column] + count > 7 && column == 0 { column = 1 }
-      guard counts[column] + count <= 7 else { continue }
-      columns[column].append(row)
-      counts[column] += count
-    }
-    return columns
   }
 
   // MARK: Ledger parts
@@ -626,9 +610,8 @@ struct HeadroomWidgetView: View {
 
   /// A row reads as current: connected, not stale and signed in.
   private func live(_ row: WidgetAccountRow) -> Bool {
-    offline == nil && row.state == .connected && !row.signIn && !stale(row)
+    offline == nil && WidgetLedger.isCurrent(row, at: date)
   }
-  private func stale(_ row: WidgetAccountRow) -> Bool { row.staleAt.map { $0 <= date } ?? true }
 
   private func reading(_ row: WidgetAccountRow, meters: [LedgerRow.Meter]) -> String {
     let name = "\(Presentation.providerName(row.provider)) \(row.name)"

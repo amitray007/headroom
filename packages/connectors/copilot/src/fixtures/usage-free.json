@@ -1,0 +1,6 @@
+{
+  "copilot_plan": "free",
+  "limited_user_quotas": { "chat": 410, "completions": 4000 },
+  "monthly_quotas": { "chat": 500, "completions": 4000 },
+  "limited_user_reset_date": "2026-11-01"
+}

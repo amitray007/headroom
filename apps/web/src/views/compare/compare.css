@@ -269,19 +269,14 @@
   font-weight: 400;
   color: var(--text-muted);
 }
+.cmp-acct > .pill {
+  justify-self: start;
+  margin-block: 2px;
+}
 .cmp-acct .why {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   font-size: var(--text-sm);
   font-weight: 400;
   color: var(--text-secondary);
-}
-.cmp-acct .why svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  color: var(--text-muted);
 }
 .cmp-matrix tr.inactive td,
 .cmp-matrix tr.inactive th .name,

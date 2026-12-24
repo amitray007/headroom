@@ -43,6 +43,11 @@ export const profileSchema = z
   .loose();
 export type ProfileResponse = z.infer<typeof profileSchema>;
 
+/** A refused refresh names its reason as a string or as `error.type`. */
+export const refreshErrorSchema = z.object({
+  error: z.union([z.string(), z.object({ type: z.string() }).loose()]),
+});
+
 export const refreshResponseSchema = z
   .object({
     access_token: z.string().min(1),
@@ -52,7 +57,7 @@ export const refreshResponseSchema = z
   .loose();
 
 const windowSchema = z
-  .object({ utilization: z.number().optional(), resets_at: z.string().nullable().optional() })
+  .object({ utilization: z.number().nullish(), resets_at: z.string().nullable().optional() })
   .loose();
 
 /** `GET /api/oauth/usage?cedar_ember=1`. Loose: unknown fields stay out of the normalized output. */
@@ -61,65 +66,81 @@ export const usageResponseSchema = z
     five_hour: windowSchema.nullable().optional(),
     seven_day: windowSchema.nullable().optional(),
     seven_day_sonnet: windowSchema.nullable().optional(),
-    limits: z
-      .array(
-        z
-          .object({
-            kind: z.string().optional(),
-            percent: z.number().nullable().optional(),
-            resets_at: z.string().nullable().optional(),
-            /** Null on the live response for unscoped kinds such as `session`. */
-            scope: z
-              .object({
-                model: z.object({ display_name: z.string().optional() }).loose().optional(),
-              })
-              .loose()
-              .nullable()
-              .optional(),
-          })
-          .loose(),
-      )
-      .optional(),
+    /** Each item is parsed on its own by `limitSchema`, so one odd item never fails the usage read. */
+    limits: z.array(z.unknown()).nullish(),
     extra_usage: z
       .object({
         is_enabled: z.boolean().optional(),
-        /** Cents; null on the live response while extra usage is disabled. */
+        /** Minor units; null on the live response while extra usage is disabled. */
         used_credits: z.number().nullable().optional(),
-        /** Cents; null, 0 or absent means no cap. */
+        /** Minor units; null, 0 or absent means no cap. */
         monthly_limit: z.number().nullable().optional(),
+        /** The currency of both amounts and its minor-unit digits, read on their own by `extraUsageMoneySchema`. */
+        currency: z.unknown().optional(),
+        decimal_places: z.unknown().optional(),
       })
       .loose()
       .nullable()
       .optional(),
     /** Cloud-session credit; parsed on its own by `cloudCreditsSchema` so an odd shape never fails the usage read. */
     iguana_necktie: z.unknown().optional(),
-    cedar_ember: z
-      .object({
-        eligible: z.boolean().optional(),
-        grants: z
-          .array(
-            z
-              .object({
-                /** `id` is the redemption handle; it is never parsed or stored. */
-                label: z.string().nullable().optional(),
-                resets_total: z.number().optional(),
-                resets_left: z.number().optional(),
-                starts_at: z.string().nullable().optional(),
-                paused: z.boolean().optional(),
-                usable_now: z.boolean().optional(),
-                clears: z.array(z.string()).optional(),
-                ends_at: z.string().nullable().optional(),
-              })
-              .loose(),
-          )
-          .optional(),
-      })
-      .loose()
-      .nullable()
-      .optional(),
+    /** Parsed on its own by `cedarEmberSchema`, for the same reason. */
+    cedar_ember: z.unknown().optional(),
   })
   .loose();
 export type UsageResponse = z.infer<typeof usageResponseSchema>;
+
+/** US dollars and 2 digits when absent or null. An odd value leaves the amounts unknown, not the whole read. */
+export const extraUsageMoneySchema = z.object({
+  currency: z
+    .string()
+    .regex(/^[A-Za-z]{3}$/)
+    .nullish(),
+  decimal_places: z.number().int().min(0).max(8).nullish(),
+});
+
+const surfaceSchema = z.union([
+  z.string(),
+  z.object({ display_name: z.string().nullish() }).loose(),
+]);
+
+/** One entry of `limits` in the usage response. */
+export const limitSchema = z
+  .object({
+    kind: z.string().optional(),
+    percent: z.number().nullable().optional(),
+    resets_at: z.string().nullable().optional(),
+    /** Null on the live response for unscoped kinds such as `session`. */
+    scope: z
+      .object({
+        model: z.object({ display_name: z.string().nullish() }).loose().nullish(),
+        /** Null on the live response; a name or an object with one is source-inspected at most. */
+        surface: surfaceSchema.nullish(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+export type Limit = z.infer<typeof limitSchema>;
+
+/** `cedar_ember`: banked reset grants. Its grants are parsed one by one with `grantSchema`. */
+export const cedarEmberSchema = z
+  .object({ eligible: z.boolean().nullish(), grants: z.array(z.unknown()).nullish() })
+  .loose();
+
+/** One reset grant. `id` is the redemption handle; it is never parsed or stored. */
+export const grantSchema = z
+  .object({
+    label: z.string().nullish(),
+    resets_total: z.number().nullish(),
+    resets_left: z.number().nullish(),
+    starts_at: z.string().nullish(),
+    paused: z.boolean().nullish(),
+    usable_now: z.boolean().nullish(),
+    clears: z.array(z.string()).nullish(),
+    ends_at: z.string().nullish(),
+  })
+  .loose();
 
 /**
  * `iguana_necktie` in the usage response: promotional credit for Claude Code cloud sessions, in dollars (not cents).

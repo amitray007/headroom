@@ -13,7 +13,9 @@ import { baseUrl, loadConfig } from "@headroom/core";
 import { openBrowser, parseArgs, pathsText, usageText } from "./cli.ts";
 import { createApp, version } from "./app.ts";
 import { bootstrap } from "./bootstrap.ts";
+import { lockDataDir } from "./data-lock.ts";
 import { bindFirstFree, resolveCandidates, savePort } from "./port.ts";
+import { readNewPassword, resetPassword } from "./reset-password.ts";
 import { Scheduler } from "./scheduler.ts";
 import { reportOf } from "./telemetry-exceptions.ts";
 import { runService, systemServiceDeps } from "./service.ts";
@@ -40,6 +42,14 @@ if (command.kind === "paths") {
   process.stdout.write(pathsText(loaded));
   process.exit(0);
 }
+if (command.kind === "reset-password") {
+  try {
+    process.stdout.write(`${await resetPassword(loaded, readNewPassword)}\n`);
+    process.exit(0);
+  } catch (error) {
+    exitWithError(error);
+  }
+}
 if (command.kind === "service") {
   const outcome = runService(
     command.action,
@@ -47,7 +57,8 @@ if (command.kind === "service") {
       home: Bun.env["HOME"] || homedir(),
       // launchd refuses a job whose log path is relative, and the data dir may be.
       logDir: resolve(dirname(loaded.dataDir)),
-      path: Bun.env["PATH"],
+      env: Bun.env,
+      cwd: process.cwd(),
       bundleId: Bun.env["HEADROOM_APP_BUNDLE_ID"],
     }),
   );
@@ -63,6 +74,13 @@ if (command.kind === "update") {
   );
   for (const line of outcome.lines) process.stdout.write(`${line}\n`);
   process.exit(outcome.code);
+}
+
+let dataLock: ReturnType<typeof lockDataDir>;
+try {
+  dataLock = lockDataDir(loaded.dataDir);
+} catch (error) {
+  exitWithError(error);
 }
 
 const explicitPort = command.port ?? loaded.port;
@@ -141,6 +159,11 @@ ctx.log(
 );
 if (command.open) openBrowser(baseUrl(config));
 
+function exitWithError(error: unknown): never {
+  process.stderr.write(`headroom: ${error instanceof Error ? error.message : "failed"}\n`);
+  process.exit(1);
+}
+
 /** How long shutdown waits for the tick in flight, and then for open requests. Compose gives 20 s. */
 const drainMs = 10_000;
 const requestDrainMs = 5_000;
@@ -153,6 +176,8 @@ async function shutdown(signal: string): Promise<void> {
   ctx.log("info", `received ${signal}, shutting down`);
   ctx.exchangeRates.stop();
   ctx.telemetry.stop();
+  // Runs beside the drains below, so it adds no time to them.
+  const signInsStopped = ctx.runner.killAll();
   try {
     const drained = await Promise.race([
       scheduler.stop().then(() => true),
@@ -160,7 +185,11 @@ async function shutdown(signal: string): Promise<void> {
     ]);
     if (!drained) ctx.log("warn", "a collection was still running at shutdown; leaving it");
     await Promise.race([server.stop(), Bun.sleep(requestDrainMs)]);
+    await signInsStopped;
+    // Again, for a sign-in begun while the requests drained.
+    await ctx.runner.killAll();
     ctx.sqlite.close();
+    dataLock.close();
   } catch (error) {
     ctx.log("error", `shutdown failed: ${error instanceof Error ? error.name : "unknown"}`);
   }

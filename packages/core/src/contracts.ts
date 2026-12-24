@@ -25,14 +25,17 @@ export {
 export type { AttemptView } from "./services/connect.ts";
 export { notificationEventSchema, type NotificationEvent } from "./notification-event.ts";
 export {
+  applySettingsPatch,
   historyRetentionOptions,
   kindSwitches,
   refreshIntervalMinutesSchema,
   refreshIntervalOptions,
+  settingsPatchSchema,
   settingsSchema,
   type KindSwitches,
   type ProviderPrefs,
   type Settings,
+  type SettingsPatch,
 } from "./settings-schema.ts";
 export {
   costSchema,
@@ -46,6 +49,7 @@ export {
   accountEventSchema,
   autoResetExpiryMinutes,
   autoResetMinHoursLeft,
+  autoResetSessionMaxHoursLeft,
   autoResetRuleSchema,
   autoResetThresholds,
   defaultAutoResetRule,

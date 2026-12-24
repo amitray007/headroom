@@ -49,6 +49,8 @@ struct LedgerRowView: View, Equatable {
       && lhs.privacy == rhs.privacy && lhs.siblings == rhs.siblings && lhs.hovered == rhs.hovered
       && lhs.row.meters == rhs.row.meters && lhs.row.extra == rhs.row.extra
       && lhs.row.column.state == rhs.row.column.state
+      && lhs.row.column.quietNote == rhs.row.column.quietNote
+      && lhs.row.column.quietAge == rhs.row.column.quietAge
       && lhs.row.item.snapshot.state == rhs.row.item.snapshot.state
       && lhs.row.item.snapshot.source.name == rhs.row.item.snapshot.source.name
       && lhs.row.item.account == rhs.row.item.account
@@ -66,7 +68,7 @@ struct LedgerRowView: View, Equatable {
   @State private var expanded = false
   private var item: AccountItem { row.item }
   private var account: FeedAccount { item.account }
-  private var quiet: Bool { item.snapshot.state != .connected }
+  private var quiet: Bool { row.column.quietNote != nil }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -166,6 +168,7 @@ struct LedgerRowView: View, Equatable {
     if row.column.state == .signIn { return "Sign in again in the dashboard" }
     if quiet {
       switch item.snapshot.state {
+      case .connected: return "Out of date · \(row.column.quietAge ?? "Unknown")"
       case .needsUpdate: return "Kept · update \(item.snapshot.source.name)"
       case .appOutdated: return "Kept · update this app"
       default:
@@ -218,7 +221,7 @@ struct AccountDetail: View {
   let model: AppModel
   private var item: AccountItem { row.item }
   private var account: FeedAccount { item.account }
-  private var quiet: Bool { item.snapshot.state != .connected }
+  private var offline: Bool { item.snapshot.state != .connected }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -229,7 +232,7 @@ struct AccountDetail: View {
           "Read \(Formatting.age(Formatting.date(milliseconds: account.observedAt), now: model.now))"
         )
       }.font(HR.popoverFont(11)).foregroundStyle(HR.secondary)
-      if quiet {
+      if offline {
         Text(
           item.snapshot.updateNote.map { "\($0) These are kept readings." }
             ?? "\(item.snapshot.source.name) is \(item.snapshot.state.label.lowercased()). These are kept readings."
@@ -237,27 +240,32 @@ struct AccountDetail: View {
           .fixedSize(horizontal: false, vertical: true)
       }
       ForEach(account.limits, id: \.key) { limit in
+        let left = RoomNow.percentLeft(limit, now: model.now)
+        let reset =
+          RoomNow.resetPassed(limit, now: model.now)
+          ? "Reset passed"
+          : Formatting.when(Formatting.date(milliseconds: limit.resetsAt), now: model.now)
         HStack(spacing: 12) {
           Text(Presentation.limitLabel(limit, in: account)).font(HR.popoverFont(11.5))
             .frame(width: 120, alignment: .leading)
           Cells(
-            fill: Formatting.shown(limit.percentLeft, view: model.preferences.limitsView),
-            tone: limit.percentLeft == nil ? .unknown : limit.percentLeft == 0 ? .out : .room,
+            fill: Formatting.shown(left, view: model.preferences.limitsView),
+            tone: left == nil ? .unknown : left == 0 ? .out : .room,
             animation: Motion.data
           )
           Text(
             limit.unlimited
               ? "Unlimited"
               : Formatting.barePercent(
-                Formatting.shown(limit.percentLeft, view: model.preferences.limitsView))
+                Formatting.shown(left, view: model.preferences.limitsView))
           )
           .font(HR.popoverFont(11.5)).frame(width: 64, alignment: .trailing)
-          Text(Formatting.when(Formatting.date(milliseconds: limit.resetsAt), now: model.now))
+          Text(reset)
             .font(HR.popoverFont(11)).foregroundStyle(HR.secondary)
             .frame(width: 96, alignment: .trailing)
         }.lineLimit(1).accessibilityElement(children: .ignore)
           .accessibilityLabel(
-            "\(limit.label), \(limit.unlimited ? "Unlimited" : Formatting.share(limit.percentLeft, view: model.preferences.limitsView)), resets \(Formatting.when(Formatting.date(milliseconds: limit.resetsAt), now: model.now)), \(limit.interface.rawValue) interface"
+            "\(Presentation.limitLabel(limit, in: account)), \(limit.unlimited ? "Unlimited" : Formatting.share(left, view: model.preferences.limitsView)), \(RoomNow.resetPassed(limit, now: model.now) ? reset : "resets \(reset)"), \(limit.interface.rawValue) interface"
           )
       }
       ForEach(account.charges, id: \.key) { charge in

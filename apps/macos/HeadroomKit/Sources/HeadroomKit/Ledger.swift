@@ -52,18 +52,21 @@ public struct LedgerRow: Identifiable, Sendable {
     extra = Self.extra(account, now: now, timeZone: timeZone)
   }
 
-  /// The tightest session limit, then the binding longer window.
+  /// The tightest session limit, then the binding longer window. A window whose reset passed
+  /// stands in only when no other of its kind has a figure.
   static func limits(_ account: FeedAccount, now: Date) -> [FeedAccount.limitsPayloadPayload] {
-    let known = account.limits.filter {
-      !$0.part && !$0.unlimited && !$0.notStarted && $0.percentLeft?.isFinite == true
-    }
+    let known = RoomNow.known(account, now: now)
+    let passed = account.limits.filter { !$0.part && RoomNow.resetPassed($0, now: now) }
     let session = known.filter { $0.windowKind == .session }.min {
       ($0.percentLeft ?? 100) < ($1.percentLeft ?? 100)
     }
     var longer = account
     longer.limits = known.filter { $0.windowKind != .session }
     let period = RoomNow.binding(longer, now: now)
-    return [session, period].compactMap { $0 }
+    return [
+      session ?? passed.first { $0.windowKind == .session },
+      period ?? passed.first { $0.windowKind != .session },
+    ].compactMap { $0 }
   }
 
   public var outCount: Int { meters.contains { $0.tone == .out } ? 1 : 0 }
@@ -75,13 +78,18 @@ public struct LedgerRow: Identifiable, Sendable {
     _ limit: FeedAccount.limitsPayloadPayload, now: Date, timeZone: TimeZone,
     view: DisplayPreferences.LimitsView = .left
   ) -> Meter {
-    let left = min(100, max(0, limit.percentLeft ?? 0))
+    let label = windowLabel(limit)
+    let session = limit.windowKind == .session
+    guard let reading = RoomNow.percentLeft(limit, now: now) else {
+      return Meter(
+        fill: nil, value: "Unknown", label: label, tone: .unknown, note: "reset passed",
+        alarm: false, runsOut: false, session: session)
+    }
+    let left = min(100, max(0, reading))
     // The figure and the cells follow the view; the tone and notes follow room left.
     let shown = Formatting.shown(left, view: view) ?? left
     let value = Formatting.barePercent(shown)
     let reset = Formatting.date(milliseconds: limit.resetsAt)
-    let label = windowLabel(limit)
-    let session = limit.windowKind == .session
     if left == 0 {
       return Meter(
         fill: shown, value: value, label: label, tone: .out,
@@ -102,9 +110,10 @@ public struct LedgerRow: Identifiable, Sendable {
   }
 
   /// "Session" and "Weekly" say their window; other labels add it ("Included, billing cycle").
+  /// A single-model limit always adds it: its window is the model ("Weekly, Opus").
   static func windowLabel(_ limit: FeedAccount.limitsPayloadPayload) -> String {
     guard let window = limit.window, !window.isEmpty,
-      !["session", "weekly"].contains(limit.label.lowercased())
+      limit.part || !Presentation.isPlainWindow(limit.label)
     else { return limit.label }
     return "\(limit.label), \(window)"
   }
@@ -157,18 +166,22 @@ public struct LedgerRow: Identifiable, Sendable {
 /// The line under the header: plan total, extra spend, banked resets, then out and low counts.
 public struct LedgerSummary: Equatable, Sendable {
   public let plans: String?
+  /// The plan total leaves out a server: it did not answer, or it has no total for its accounts.
+  public let plansPartial: Bool
   public let extraSpend: String?
   public let banked: Int
   public let out: Int
   public let low: Int
 
-  public init(rows: [LedgerRow], feeds: [AppFeed]) {
+  public init(rows: [LedgerRow], sources: [SourceSnapshot]) {
+    let feeds = sources.compactMap(\.cached?.feed)
     let totals = feeds.compactMap(\.summary.monthlyPlanTotal)
     let currencies = Set(totals.map(\.currency.rawValue))
     plans =
       currencies.count == 1
       ? Formatting.amount(
         Double(totals.map(\.minor).reduce(0, +)) / 100, unit: currencies.first!) : nil
+    plansPartial = plans != nil && sources.contains(where: Self.missesPlans)
     let spend = feeds.flatMap(\.summary.extraSpend).filter { $0.unit == "USD" }
     extraSpend =
       spend.isEmpty || spend.contains { $0.value == nil }
@@ -176,5 +189,12 @@ public struct LedgerSummary: Equatable, Sendable {
     banked = Int(rows.compactMap { $0.item.account.banked?.count }.reduce(0, +))
     out = rows.map(\.outCount).reduce(0, +)
     low = rows.map(\.lowCount).reduce(0, +)
+  }
+
+  private static func missesPlans(_ source: SourceSnapshot) -> Bool {
+    guard let feed = source.cached?.feed else { return true }
+    // Kept readings before the first answer after launch are not a failure.
+    return (source.state != .connected && source.state != .noData)
+      || (!feed.accounts.isEmpty && feed.summary.monthlyPlanTotal == nil)
   }
 }

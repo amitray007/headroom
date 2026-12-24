@@ -34,6 +34,7 @@ struct MenuItemLabel: View {
             LiveGlyph(readings: readings).frame(width: 16, height: 16)
             if let room = status.liveRoom {
               Text(room.text).font(.system(size: 13, weight: .medium)).monospacedDigit()
+                .menuQuiet(room.quietNote != nil)
             }
           }
         }
@@ -59,7 +60,7 @@ struct MenuItemLabel: View {
                   .frame(width: 13, height: 13)
                 }
                 slot(reading)
-              }
+              }.menuQuiet(reading.quietNote != nil)
             }
           }
         }
@@ -81,6 +82,7 @@ struct MenuItemLabel: View {
               }
               if status.style == .logoAndRoom, let text = status.text {
                 Text(text).font(.system(size: 13, weight: .medium)).monospacedDigit()
+                  .menuQuiet(status.textQuiet)
               }
             }
           }
@@ -94,6 +96,7 @@ struct MenuItemLabel: View {
       glyph
       if status.style == .logoAndRoom, let text = status.text {
         Text(text).font(.system(size: 13, weight: .medium)).monospacedDigit()
+          .menuQuiet(status.textQuiet)
       }
     }
   }
@@ -210,6 +213,11 @@ enum MenuColor {
   }
 }
 
+extension View {
+  /// A reading that is not current, dimmed as the widgets dim it.
+  fileprivate func menuQuiet(_ quiet: Bool) -> some View { opacity(quiet ? 0.62 : 1) }
+}
+
 /// The glyph's three bars as live meters, one per slot, top to bottom.
 private struct LiveGlyph: View {
   let readings: [MenuReading]
@@ -217,6 +225,7 @@ private struct LiveGlyph: View {
     VStack(spacing: 2.5) {
       ForEach(Array(readings.enumerated()), id: \.offset) { _, reading in
         MenuMeter(fill: reading.fill, tone: reading.tone).frame(height: 3)
+          .menuQuiet(reading.quietNote != nil)
       }
     }.padding(.horizontal, 0.5)
   }
@@ -235,7 +244,7 @@ private struct DotGrid: View {
             Circle().fill(.primary).frame(width: 3.4, height: 3.4)
               .opacity(index < lit ? 1 : 0.3)
           }
-        }
+        }.menuQuiet(reading.quietNote != nil)
       }
     }
   }

@@ -18,7 +18,7 @@ Each provider is one TypeScript module that implements one interface. The applic
 | `Disconnect` | Credentials | Revocation result: `revoked`, `local_only` or `failed` |
 | `PerformAction` | Credentials, explicit action, idempotency key | `succeeded` with a provider reference, `failed`, or `uncertain`; optional, declared through `supportedActions`. Implemented by Codex for `consume_reset_credit` |
 
-Connector-private attempt state (PKCE verifier, device auth id, poll interval, CLI process handle and directory path) is stored by the application in the attempt row, encrypted, and handed back on every call. Connectors keep no memory between calls. A CLI login attempt is the one case that cannot survive a process restart: on restart the runner marks it `failed` and the user starts again.
+Connector-private attempt state (PKCE verifier, device auth id, poll interval, CLI process handle and directory path) is stored by the application in the attempt row, encrypted, and handed back on every call. Connectors keep no attempt state between calls. A connector may hold an in-memory cache of a provider read, such as a billed report, that a restart drops. A CLI login attempt is the one case that cannot survive a process restart: on restart the runner marks it `failed` and the user starts again.
 
 A connector that uses CLI login implements `BeginConnect` by asking the shared CLI runner for a process with the provider's command, config-directory variable and output patterns. The runner owns spawning, bounding and redaction; the connector owns reading and validating the credentials file it produces.
 

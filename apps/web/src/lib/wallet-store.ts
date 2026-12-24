@@ -4,6 +4,7 @@ import { emptyBook, type Cost, type WalletBook } from "@headroom/view-model/wall
 import type { Currency } from "@headroom/view-model/wallet-money";
 
 import { api, type ServerWallet, type TopUpInput, type TopUpUpdate } from "../api.ts";
+import { pollMs } from "../dashboard/overview-store.ts";
 import {
   withCost,
   withDisplay,
@@ -13,6 +14,7 @@ import {
   newId,
 } from "../views/wallet/book.ts";
 import { useSettings } from "./settings.tsx";
+import { everyInterval, pageVisibility, type Every, type Visibility } from "./watch.ts";
 
 /**
  * The owner's Wallet entries are saved on the server, so every browser sees the same ones. Demo Mode has its own
@@ -38,6 +40,7 @@ interface WalletState {
 
 export interface WalletStore {
   getState: () => WalletState;
+  /** While anyone listens, a visible page reads a loaded book again each minute and when it is shown. */
   subscribe: (listener: () => void) => () => void;
   load: () => Promise<void>;
   /** Set a cost, or clear it with null. Rejects, with the state unchanged, when the server refuses. */
@@ -55,7 +58,13 @@ export interface WalletStore {
  * The Wallet outside React. Each mutation waits for the server and then takes the book it returns; a refused one
  * leaves the state as it was. Mutations run one after another so the server ends on the newest accepted state.
  */
-export function createWalletStore(client: WalletClient): WalletStore {
+export function createWalletStore(
+  client: WalletClient,
+  options: { readonly visibility?: Visibility | null; readonly every?: Every } = {},
+): WalletStore {
+  const visibility = options.visibility === undefined ? pageVisibility() : options.visibility;
+  const every = options.every ?? everyInterval;
+  let stopWatching: (() => void) | null = null;
   let state: WalletState = { costs: {}, topUps: [], loaded: false, loadFailed: false };
   let demo: { readonly key: string; readonly book: WalletBook } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
@@ -64,35 +73,71 @@ export function createWalletStore(client: WalletClient): WalletStore {
     state = { ...state, ...next };
     for (const listener of listeners) listener();
   };
-  const take = (book: ServerWallet): void =>
-    set({ costs: book.costs, topUps: book.topUps, loaded: true, loadFailed: false });
-  const mutate = (call: () => Promise<ServerWallet>): Promise<void> => {
-    const run = queue.then(call).then(take);
+  const take = (book: ServerWallet): void => {
+    // A read that finds nothing new changes nothing, so the page does not re-render for it.
+    const same =
+      state.loaded &&
+      !state.loadFailed &&
+      JSON.stringify([state.costs, state.topUps]) === JSON.stringify([book.costs, book.topUps]);
+    if (!same) set({ costs: book.costs, topUps: book.topUps, loaded: true, loadFailed: false });
+  };
+  let changes = 0;
+  /** Changes run one after another, so the state ends on the last one's answer. */
+  const change = (call: () => Promise<ServerWallet>): Promise<void> => {
+    changes += 1;
+    const answer = async (): Promise<void> => {
+      const book = await call();
+      changes += 1;
+      take(book);
+    };
+    const run = queue.then(answer);
     queue = run.catch(() => undefined);
     return run;
+  };
+  const load = async (): Promise<void> => {
+    const held = state.loaded && !state.loadFailed;
+    const before = changes;
+    try {
+      const book = await client.wallet();
+      // A read never holds up a save, so one that a save overtook may be older than the state: drop it.
+      if (before === changes || !state.loaded) take(book);
+    } catch {
+      // A failed second read keeps the book, and with it any form open over the page.
+      if (!held) set({ loaded: true, loadFailed: true });
+    }
+  };
+  // A book never read stays unread, so Demo Mode alone sends nothing.
+  const refresh = (): void => {
+    if (state.loaded && visibility?.visibilityState !== "hidden") void load();
+  };
+  const watch = (): (() => void) => {
+    const stopPolling = every(refresh, pollMs);
+    visibility?.addEventListener("visibilitychange", refresh);
+    return () => {
+      stopPolling();
+      visibility?.removeEventListener("visibilitychange", refresh);
+    };
   };
   return {
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
+      stopWatching ??= watch();
       return () => {
         listeners.delete(listener);
+        if (listeners.size > 0) return;
+        stopWatching?.();
+        stopWatching = null;
       };
     },
-    async load() {
-      try {
-        take(await client.wallet());
-      } catch {
-        set({ loaded: true, loadFailed: true });
-      }
-    },
+    load,
     setCost: (connectionId, cost) =>
-      mutate(() =>
+      change(() =>
         cost === null ? client.clearCost(connectionId) : client.setCost(connectionId, cost),
       ),
-    addTopUp: (input) => mutate(() => client.addTopUp(input)),
-    updateTopUp: (id, update) => mutate(() => client.updateTopUp(id, update)),
-    removeTopUp: (id) => mutate(() => client.removeTopUp(id)),
+    addTopUp: (input) => change(() => client.addTopUp(input)),
+    updateTopUp: (id, update) => change(() => client.updateTopUp(id, update)),
+    removeTopUp: (id) => change(() => client.removeTopUp(id)),
     demo(key, make) {
       if (demo?.key !== key) demo = { key, book: make() };
       return demo.book;

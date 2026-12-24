@@ -99,7 +99,7 @@ Preserve provider bucket ids and labels. A model-specific bucket can overlap an 
 
 ## Reconnect binding
 
-A reconnect attempt carries the existing `connection_id`. On success the `credentials` row is replaced in the same transaction that clears `reconnect_reason` and sets `state`; snapshots, metrics and actions keep their foreign key, so history is continuous. `last_success_at` is the observation time of the latest `succeeded` or `partial` run and drives the staleness notice.
+A reconnect attempt carries the existing `connection_id`. On success the `credentials` row is replaced, `reconnect_reason` is cleared and `state` is set, all under the connection lease; snapshots, metrics and actions keep their foreign key, so history is continuous. `last_success_at` is the observation time of the latest `succeeded` or `partial` run and drives the staleness notice.
 
 ## Missing and stale data
 

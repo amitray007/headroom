@@ -139,13 +139,13 @@ public struct ShareSnapshot: Equatable, Sendable {
   public let style: ShareOptions.Style
   public let out: Int
   public let low: Int
-  /// "Sun 1 Nov, 14:20" when the time shows.
+  /// "Sun 1 Nov, 14:20", the time of the oldest reading in the picture, when the time shows.
   public let stamp: String?
 
   /// `rows` are the popover's rows in its order, built for `view`; `selected` holds account
   /// keys.
   public init(
-    rows: [LedgerRow], selected: Set<String>, options: ShareOptions, now: Date,
+    rows: [LedgerRow], selected: Set<String>, options: ShareOptions,
     view: DisplayPreferences.LimitsView = .left, timeZone: TimeZone = .current
   ) {
     let picked = rows.filter { selected.contains($0.id) }
@@ -198,7 +198,8 @@ public struct ShareSnapshot: Equatable, Sendable {
     low = entries.filter { $0.tone == .tight }.count
     stamp =
       options.showTime
-      ? Formatting.format(now, pattern: "EEE d MMM, HH:mm", timeZone: timeZone) : nil
+      ? picked.compactMap { Formatting.date(milliseconds: $0.item.account.observedAt) }.min()
+        .map { Formatting.format($0, pattern: "EEE d MMM, HH:mm", timeZone: timeZone) } : nil
   }
 
   /// "9 accounts · 1 out · 1 low"; one account shows only its out or low.

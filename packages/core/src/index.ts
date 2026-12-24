@@ -12,7 +12,9 @@ export { LeaseStore, LeaseHeldError } from "./leases.ts";
 export {
   createAuth,
   clientIpHeader,
+  findOwner,
   ownerExists,
+  resetOwnerPassword,
   minimumPasswordLength,
   minimumUsernameLength,
   type Auth,
@@ -27,7 +29,7 @@ export {
   type FetchLike,
   type ThrowForStatusOptions,
 } from "./http.ts";
-export { decodeJwt, expiryOf, parseDate } from "./connector-util.ts";
+export { decodeJwt, expiryOf, hasAnyKey, parseDate } from "./connector-util.ts";
 export { splitLabel, withPlan, type SplitLabel } from "./label.ts";
 export { NoticeReadStore, noticeReadRetentionMs } from "./notice-reads.ts";
 export {
@@ -38,6 +40,7 @@ export {
   type OrderBody,
 } from "./order.ts";
 export { SettingsStore, defaultSettings, settingsSchema, type Settings } from "./settings.ts";
+export { settingsPatchSchema, type SettingsPatch } from "./settings-schema.ts";
 export {
   historyRetentionOptions,
   refreshIntervalMinutesSchema,

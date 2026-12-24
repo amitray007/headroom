@@ -560,8 +560,9 @@ private struct WidgetsPane: View {
     let settings = model.preferences.widgets
     // Built as the writer builds it, so the previews match the placed widgets.
     let cache = WidgetCacheWriter.cache(
-      sources: model.displaySources, settings: settings, now: model.now)
-    let accounts = model.allAccounts
+      sources: model.displaySources, preferences: model.preferences, now: model.now)
+    // Widgets leave hidden accounts out, so they are no choice here.
+    let accounts = model.accounts
     let row = cache.rows.first { $0.id == (settings.accountID ?? cache.rows.first?.id) }
     let limits = row.map(WidgetLedger.everyLimit) ?? []
     let chosen = settings.accountID.flatMap { id in accounts.first { $0.widgetID == id } }
@@ -572,7 +573,7 @@ private struct WidgetsPane: View {
           WebSelect(
             value: settings.accountID == nil
               ? "First account" : chosen.map { accountName($0, among: accounts) }
-                ?? "Account no longer linked",
+                ?? "Account hidden or not linked",
             mark: chosen?.account.provider, symbol: "gauge.medium"
           ) {
             Button("First account") { chooseWidgetAccount(nil) }
@@ -645,7 +646,7 @@ private struct WidgetsPane: View {
         .frame(width: 16).accessibilityHidden(true)
       WebSelect(
         value: id == nil ? "Automatic" : chosen.map { accountName($0, among: accounts) }
-          ?? "Account no longer linked",
+          ?? "Account hidden or not linked",
         mark: chosen?.account.provider, symbol: "gauge.medium", fill: true
       ) {
         Button("Automatic") {

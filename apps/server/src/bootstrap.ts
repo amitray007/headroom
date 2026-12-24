@@ -57,6 +57,8 @@ import { activityFacts } from "./telemetry-facts.ts";
 import { detectInstall } from "./update.ts";
 import { version } from "./version.ts";
 
+export const databaseFile = (dataDir: string): string => join(dataDir, "headroom.db");
+
 /** Everything the routes need, built once at start or once per test. */
 export interface AppContext {
   readonly config: Config;
@@ -143,7 +145,7 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     baseLog(level, message);
     if (level === "error") errors.count?.(message);
   };
-  const databasePath = options.databasePath ?? join(config.dataDir, "headroom.db");
+  const databasePath = options.databasePath ?? databaseFile(config.dataDir);
   // The database holds sessions and sealed credentials: only the app user may list its folder.
   if (databasePath !== ":memory:")
     mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
@@ -169,10 +171,18 @@ export function bootstrap(options: BootstrapOptions): AppContext {
   const leases = new LeaseStore(db, now);
   const attempts = new AttemptStore(db, keyring, now);
   const connections = new ConnectionStore(db, now);
+  const channels = new ChannelStore(db, keyring, now);
+  requireMatchingKey(config.masterKeyFile, [
+    ...connections.list().map((row) => () => credentials.get(row.id)),
+    ...channels.list().map((row) => () => channels.secretConfig(row.id)),
+  ]);
   const snapshots = new SnapshotStore(db, now);
   // Whatever process opened these runs is gone; an open run would block its connection's schedule.
   const interrupted = snapshots.interruptUnfinished();
+  leases.clear();
   if (interrupted > 0) log("warn", `closed ${interrupted} unfinished sync run(s) as interrupted`);
+  const unchecked = attempts.failUnfinishedChecks();
+  if (unchecked > 0) log("warn", `failed ${unchecked} sign-in(s) left unchecked by a restart`);
   const order = new OrderStore(db, now);
   const wallet = new WalletStore(db, now);
   const settings = new SettingsStore(db, config.refreshIntervalSeconds, now);
@@ -197,7 +207,6 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     observer: new AccountEventService({ events: accountEvents, wallet, actions: actionStore }),
     now,
   });
-  const channels = new ChannelStore(db, keyring, now);
   const deliveries = new DeliveryStore(db);
   const fetchFn: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const actions = new ActionService({
@@ -274,7 +283,15 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     automation,
     registry,
     runner,
-    connect: new ConnectService({ registry, attempts, connections, credentials, snapshots, now }),
+    connect: new ConnectService({
+      registry,
+      attempts,
+      connections,
+      credentials,
+      snapshots,
+      leases,
+      now,
+    }),
     collection,
     actions,
     autoReset,
@@ -379,7 +396,29 @@ function holdsEncryptedData(sqlite: Database): boolean {
 }
 
 /**
+ * Refuse to start when the key opens none of the sealed rows: the database belongs to another key,
+ * and every account would look fine but could not be refreshed. One readable row proves the key;
+ * a damaged row is then reported by its own account. Each opener returns null when nothing is stored.
+ */
+function requireMatchingKey(path: string, openers: readonly (() => unknown)[]): void {
+  let unreadable = 0;
+  for (const open of openers) {
+    try {
+      if (open() !== null) return;
+    } catch {
+      unreadable += 1;
+    }
+  }
+  if (unreadable === 0) return;
+  throw new Error(
+    `the master key file ${path} does not open the data in the database: it was sealed with another key, or it is damaged. ` +
+      "Restore the key file that belongs to this database or point HEADROOM_MASTER_KEY_FILE at it.",
+  );
+}
+
+/**
  * Read a one-line secret file, or create it with mode 0600 and a warning to back it up.
+ * An empty file counts as missing: Better Auth would sign sessions with its public default secret.
  * With `guard`, a missing file is an error when `inUse` says existing data depends on it:
  * a new key would make every stored credential unreadable.
  */
@@ -390,17 +429,19 @@ export function loadOrCreateSecretFile(
   label: string,
   guard?: { readonly variable: string; readonly inUse: () => boolean },
 ): string {
-  if (existsSync(path)) return readFileSync(path, "utf8").trim();
+  const exists = existsSync(path);
+  const current = exists ? readFileSync(path, "utf8").trim() : "";
+  if (current !== "") return current;
   if (guard?.inUse()) {
     throw new Error(
-      `the ${label} file ${path} is missing, but the database holds data sealed with it. ` +
+      `the ${label} file ${path} is missing or empty, but the database holds data sealed with it. ` +
         `Restore the file or point ${guard.variable} at it. Headroom will not create a new ${label}: ` +
         "every stored credential would become unreadable.",
     );
   }
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const value = generate();
-  writeFileSync(path, `${value}\n`, { mode: 0o600, flag: "wx" });
+  writeFileSync(path, `${value}\n`, { mode: 0o600, flag: exists ? "w" : "wx" });
   chmodSync(path, 0o600);
   const loss = guard ? "losing it loses every connection" : "losing it signs you out";
   log("warn", `created a new ${label} at ${path}; back it up, ${loss}`);

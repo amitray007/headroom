@@ -17,8 +17,12 @@ export type Headline =
   | { readonly kind: "unlimited"; readonly cell: MeterCell }
   | { readonly kind: "unknown" };
 
-export function headlineOf(connection: OverviewConnection, cells: readonly Cell[]): Headline {
-  const key = roomOf(connection).limiting?.key;
+export function headlineOf(
+  connection: OverviewConnection,
+  cells: readonly Cell[],
+  now: number,
+): Headline {
+  const key = roomOf(connection, now).limiting?.key;
   const meters = cells.filter((cell): cell is MeterCell => cell.kind === "meter");
   const tight = key === undefined ? undefined : meters.find((cell) => cell.key === key);
   if (tight !== undefined) return { kind: "meter", cell: tight };
@@ -27,6 +31,9 @@ export function headlineOf(connection: OverviewConnection, cells: readonly Cell[
       cell.kind === "amount" && cell.key === "credits.balance" && cell.value !== null,
   );
   if (balance !== undefined) return { kind: "balance", cell: balance };
+  // With every limit past its reset, the row still says which one and why it is blank.
+  const passed = meters.find((cell) => cell.resetPassed);
+  if (passed !== undefined) return { kind: "meter", cell: passed };
   const unlimited = meters.find((cell) => cell.unlimited);
   return unlimited === undefined ? { kind: "unknown" } : { kind: "unlimited", cell: unlimited };
 }
@@ -55,7 +62,9 @@ export function RowLimit(props: { readonly headline: Headline }) {
           <b className={known ? undefined : "muted"}>
             {known ? `${shown.value}${shown.unit}` : "—"}
           </b>
-          <span className="window">{known ? name : `${name} · Not reported`}</span>
+          <span className="window">
+            {known || cell.resetPassed ? name : `${name} · Not reported`}
+          </span>
           {shown.caption === null ? null : (
             <span className={`tone ${shown.caption === "Running Low" ? "warn" : "bad"}`}>
               {shown.caption}
@@ -142,7 +151,11 @@ export function RowReset(props: {
   return (
     <span className="d-reset">
       {headline.kind === "meter" ? (
-        <ResetCaption resetWords={headline.cell.resetWords} resetsAt={headline.cell.resetsAt} />
+        <ResetCaption
+          resetWords={headline.cell.resetWords}
+          resetsAt={headline.cell.resetsAt}
+          resetPassed={headline.cell.resetPassed}
+        />
       ) : null}
     </span>
   );

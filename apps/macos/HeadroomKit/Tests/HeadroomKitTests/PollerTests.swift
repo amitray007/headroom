@@ -371,7 +371,9 @@ private actor MarkingReader: FeedReading {
     location: WidgetCacheLocation(url: directory.appending(path: "widget-cache.json")))
   #expect(try cache.read() == nil)
   let settings = WidgetPreferences(used: true, accountIDs: ["synthetic"])
-  await poller.setWidgetSettings(settings)
+  var preferences = DisplayPreferences()
+  preferences.widgets = settings
+  await poller.setPreferences(preferences)
   #expect(try cache.read()?.settings == settings)
   #expect(await reader.validators.isEmpty)
 }
@@ -393,4 +395,25 @@ private actor MarkingReader: FeedReading {
   #expect(try cache.read()?.rows.count == feed.accounts.count)
   await poller.setWidgetSources(nil)
   #expect(try cache.read()?.sources.map(\.name) != ["Demo"])
+}
+
+@Test func hidingAnAccountTakesItOffTheWidgetsAtOnce() async throws {
+  let directory = try temporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let poller = try await makePoller(
+    directory: directory, sources: [try source()], reader: QueuedReader([]))
+  let cache = WidgetCacheReader(
+    location: WidgetCacheLocation(url: directory.appending(path: "widget-cache.json")))
+  let feed = try fixture()
+  let snapshot = SourceSnapshot(
+    source: try source(), state: .connected,
+    cached: CachedFeed(feed: feed, etag: nil, readAt: Date()))
+  await poller.setWidgetSources([snapshot])
+  let ids = feed.accounts.map { AccountItem(snapshot: snapshot, account: $0) }
+  var preferences = DisplayPreferences()
+  preferences.hiddenAccounts = [ids[0].id]
+  preferences.accountOrder = [ids[2].id]
+  await poller.setPreferences(preferences)
+  let rows = try #require(try cache.read()).rows.map(\.id)
+  #expect(rows == [ids[2].widgetID, ids[1].widgetID] + ids.dropFirst(3).map(\.widgetID))
 }

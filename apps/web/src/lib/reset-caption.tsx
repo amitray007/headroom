@@ -10,13 +10,15 @@ export function resetVerb(words: ResetWords): "Resets" | "Cycle ends" {
 
 /**
  * The reset of one meter in words: "Resets in 2 h", "Cycle ends in 12 days", "Not Started" for a session that has not
- * opened, or "No reset time".
+ * opened, "No reset time", or that the reset has passed with nothing read since.
  */
 export function ResetCaption(props: {
   readonly resetWords: ResetWords;
   readonly resetsAt: number | null;
+  readonly resetPassed: boolean;
 }) {
   const { resetWords, resetsAt } = props;
+  if (props.resetPassed) return "Reset passed, waiting for a new reading";
   if (resetWords === "not_started") return "Not Started";
   if (resetsAt === null) return "No reset time";
   return <When at={resetsAt} kind="until" prefix={resetVerb(resetWords)} />;

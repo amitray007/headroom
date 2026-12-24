@@ -19,8 +19,8 @@ import {
 
 /**
  * The contract every provider module implements. Mirrors docs/architecture/connector-contract.md.
- * Connectors keep no memory between calls; everything they need travels in `privateState`,
- * which the application stores encrypted on the attempt row.
+ * A connection attempt's state travels in `privateState`, which the application stores encrypted on the attempt
+ * row. A connector may hold an in-memory cache of a provider read, such as a billed report, that a restart drops.
  */
 
 /** Whether one sign-in method can start on this host. `cli` names the program a CLI method needs. */

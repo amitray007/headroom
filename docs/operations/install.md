@@ -27,7 +27,7 @@ headroom --open              # serve on 127.0.0.1 and open the dashboard
 headroom service install     # start at login
 ```
 
-Headroom listens on port 4323, or on the next free port up to 4342, and prints the address it chose. It keeps that port in the data folder, so the address stays the same. An install that has data from before this rule keeps port 8080 while that port is free. `HEADROOM_PORT` or `--port` fixes the port: Headroom then fails if the port is busy.
+Headroom listens on port 4323, or on the next free port up to 4342, and prints the address it chose. It keeps that port in the data folder, so the address stays the same. If another program holds the saved port, Headroom uses a different one for that run only. Two servers cannot share a data folder: the second one stops with a message. An install that has data from before this rule keeps port 8080 while that port is free. `HEADROOM_PORT` or `--port` fixes the port: Headroom then fails if the port is busy.
 
 ## Homebrew
 
@@ -110,7 +110,7 @@ Open <http://localhost:8080>. The first start creates the master key and the ses
 
 Codex, Claude and Grok sign in through their official command-line tools. Headroom runs the tool once, for the sign-in only. Install the tool on the machine that runs Headroom: `codex`, `claude` or `grok`. Without it, use Import in the Connect page and paste the credentials file instead. The other providers need no CLI.
 
-A login service starts with the `PATH` from the moment you ran `service install`. Install the CLIs first, or run `headroom service install` again after you add them.
+A login service starts with the `PATH` from the moment you ran `service install`. Install the CLIs first, or run `headroom service install` again after you add them. [Start at login](#start-at-login) lists what else it keeps.
 
 ## Where data lives
 
@@ -119,7 +119,7 @@ A login service starts with the `PATH` from the moment you ran `service install`
 | Database | `~/Library/Application Support/Headroom/data` | `${XDG_DATA_HOME:-~/.local/share}/headroom/data` |
 | Master key and session secret | `~/Library/Application Support/Headroom` | `${XDG_CONFIG_HOME:-~/.config}/headroom` |
 
-`headroom paths` prints the exact locations on your machine. Back up the key with the database: without the key, every account must be reconnected. The environment variables in the [README](../../README.md#configuration) move any of these.
+`headroom paths` prints the exact locations on your machine. Back up the key with the database: without the key, Headroom does not start on that database, and you begin again with an empty one. The environment variables in the [README](../../README.md#configuration) move any of these.
 
 ## Start at login
 
@@ -129,7 +129,24 @@ headroom service status
 headroom service uninstall
 ```
 
+The service keeps the `HEADROOM_` variables and the XDG base folders that are set when you install it, such as `HEADROOM_DATA_DIR` or `HEADROOM_TELEMETRY`, and makes relative folder paths absolute. The command prints the names it saved. To change one, set it and run `headroom service install` again. Values are stored as plain text in the service file.
+
 Run it from the installed binary, not from `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. With Homebrew, use `brew services` instead.
+
+The service survives an upgrade with Homebrew or mise: it starts the link that leads to the newest version. `service install` refuses to run from `npx`, `bunx`, `uvx` or `pipx run`, because their caches are temporary. Install the package first, as in [Package runners](#package-runners).
+
+## Reset a lost password
+
+```sh
+headroom reset-password                              # on the machine that runs Headroom
+docker exec -it <container> headroom reset-password  # Docker
+```
+
+The command asks for the new password twice and does not show it. Type 12 to 128 characters. It then prints your username and signs out every browser. Passkeys, connected accounts, history and app tokens stay. The server can keep running.
+
+A script can pipe the password in: `headroom reset-password < password-file` reads the first line. With `docker exec`, use `-i` instead of `-it`. The command never takes the password as an argument, because other programs can read arguments.
+
+Run it as the user that runs Headroom. If the server uses `HEADROOM_DATA_DIR`, set the same value for this command.
 
 ## Update
 

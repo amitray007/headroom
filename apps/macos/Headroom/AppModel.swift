@@ -51,9 +51,12 @@ final class AppModel {
         let seconds = preferences.checkSeconds
         Task { await self.poller?.setBackgroundInterval(seconds: seconds) }
       }
-      if preferences.widgets != oldValue.widgets {
-        let widgets = preferences.widgets
-        Task { await self.poller?.setWidgetSettings(widgets) }
+      if preferences.widgets != oldValue.widgets
+        || preferences.hiddenAccounts != oldValue.hiddenAccounts
+        || preferences.accountOrder != oldValue.accountOrder
+      {
+        let preferences = self.preferences
+        Task { await self.poller?.setPreferences(preferences) }
       }
       if preferences.checkForUpdates != oldValue.checkForUpdates, ready, !synthetic {
         updates.schedule(enabled: preferences.checkForUpdates)
@@ -210,7 +213,7 @@ final class AppModel {
     #endif
     let poller = try await Poller(
       sources: values, vault: vault, cache: feedCache, notices: noticeStore,
-      widgetSettings: preferences.widgets, client: client)
+      preferences: preferences, client: client)
     self.poller = poller
     if preferences.demo { await poller.setWidgetSources(demoSources) }
     // Publish the cached feed before starting any network request.
@@ -224,7 +227,9 @@ final class AppModel {
         await self.loadNotices()
         // Demo notices are made up; only real ones become banners.
         if let noticeStore = self.noticeStore, !self.synthetic, !self.preferences.demo {
-          await self.banners.deliver(self.notices, store: noticeStore)
+          // Delivery can wait on the permission prompt; new readings must not wait with it.
+          let notices = self.notices
+          Task { await self.banners.deliver(notices, store: noticeStore) }
         }
         if await poller.storageFailed {
           self.error = "Could not save the latest readings on this Mac."

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api.ts";
 import { authClient } from "../auth.ts";
 import { FingerprintIcon, PlusIcon } from "../icons.tsx";
+import { needsNewSignIn, passwordChange } from "../lib/account-auth.ts";
 import { isDemoSite } from "../lib/site.ts";
 import { useLoad } from "../lib/load.ts";
 import { shortDate } from "@headroom/view-model/time";
@@ -72,6 +73,7 @@ function Passkeys() {
   const list = authClient.useListPasskeys();
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [oldSignIn, setOldSignIn] = useState(false);
   const passkeys = list.data ?? [];
   const failed = !list.isPending && Boolean(list.error);
   const ready = !list.isPending && !failed;
@@ -79,11 +81,14 @@ function Passkeys() {
   const add = async (): Promise<void> => {
     setAdding(true);
     setError(null);
+    setOldSignIn(false);
     try {
       const name = passkeys.length === 0 ? "Passkey" : `Passkey ${passkeys.length + 1}`;
       const result = await authClient.passkey.addPasskey({ name });
-      if (result.error) setError("Could not add the passkey. Try again.");
-      else await list.refetch();
+      if (result.error) {
+        if (needsNewSignIn(result.error)) setOldSignIn(true);
+        else setError("Could not add the passkey. Try again.");
+      } else await list.refetch();
     } catch {
       setError("Could not add the passkey. Try again.");
     }
@@ -157,6 +162,18 @@ function Passkeys() {
           {error}
         </p>
       )}
+      {oldSignIn ? (
+        <>
+          <p className="form-error" role="alert">
+            You signed in too long ago to add a passkey.
+          </p>
+          <div className="row">
+            <Button size="sm" onClick={() => void authClient.signOut()}>
+              Sign In Again
+            </Button>
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -179,10 +196,7 @@ function Password() {
     setCurrentError(undefined);
     setNextError(undefined);
     try {
-      const result = await authClient.changePassword({
-        currentPassword: current,
-        newPassword: next,
-      });
+      const result = await authClient.changePassword(passwordChange(current, next));
       if (result.error) {
         const failure = passwordError(result.error, minimum);
         if (failure.field === "current") setCurrentError(failure.message);
@@ -236,6 +250,7 @@ function Password() {
           }}
           required
         />
+        <p className="muted">This signs out other browsers.</p>
         {error === null ? null : (
           <p className="form-error" role="alert">
             {error}

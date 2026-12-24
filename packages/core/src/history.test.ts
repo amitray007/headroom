@@ -101,6 +101,22 @@ describe("readHistory", () => {
     });
   });
 
+  test("an unused window that slides with each reading is not a window", () => {
+    const h = setup();
+    const a = h.connect("a");
+    const week = 7 * 24 * hour;
+    const reading = (at: number, value: string, end: number) =>
+      h.read(a.id, at, { value, scope: "window:604800s", resetsAt: end });
+    reading(t0, "0", t0 + week);
+    reading(t0 + hour, "0", t0 + hour + week);
+    // The window starts: its end now stays where it was at first use.
+    reading(t0 + 2 * hour, "4", t0 + 2 * hour + week);
+    reading(t0 + 3 * hour, "5", t0 + 2 * hour + week);
+    const [series] = h.query([a.id])[0]?.series ?? [];
+    expect(series?.windows).toEqual([{ start: null, end: t0 + 2 * hour + week }]);
+    expect(series?.points.map(([, value]) => value)).toEqual([0, 0, 4, 5]);
+  });
+
   test("skips null, unavailable and non-percentage metrics", () => {
     const h = setup();
     const a = h.connect("a");

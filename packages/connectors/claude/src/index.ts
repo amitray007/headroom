@@ -21,6 +21,7 @@ import {
   classified,
   classifyUnknown,
   finishCliLogin,
+  hasAnyKey,
   parseDate,
   retryAfterMs,
   throwForStatus,
@@ -38,19 +39,25 @@ import {
   usageUrl,
 } from "./endpoints.ts";
 import {
+  cedarEmberSchema,
   claudeCredentialSchema,
   cloudCreditsSchema,
   credentialsFileSchema,
+  extraUsageMoneySchema,
+  grantSchema,
+  limitSchema,
   prepaidCreditsSchema,
   profileSchema,
+  refreshErrorSchema,
   refreshResponseSchema,
   usageResponseSchema,
   type ClaudeCredential,
+  type Limit,
   type ProfileResponse,
   type UsageResponse,
 } from "./schemas.ts";
 
-export const claudeConnectorVersion = "0.4.1";
+export const claudeConnectorVersion = "0.4.2";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -60,6 +67,9 @@ export interface ClaudeConnectorOptions {
   readonly claudeBinary?: string;
   readonly now?: () => number;
 }
+
+/** A usage reply that names none of these is not a reading. */
+const mainUsageParts = ["five_hour", "seven_day", "limits"];
 
 const privateStateSchema = z.object({ attemptId: z.string() });
 
@@ -283,12 +293,12 @@ export function createClaudeConnector(options: ClaudeConnectorOptions): Connecto
       const secret = claudeCredentialSchema.parse(credential.secret);
       const response = await http(usageUrl, { headers: oauthHeaders(secret.accessToken) });
       throwForStatus(response, "usage");
-      const usage = usageResponseSchema.safeParse(await response.json().catch(() => null));
-      if (!usage.success)
+      const body: unknown = await response.json().catch(() => null);
+      const usage = usageResponseSchema.safeParse(body);
+      if (!usage.success || !hasAnyKey(body, mainUsageParts))
         throw new ConnectorError("invalid_response", "usage response shape changed");
       const observedAt = now();
-      const { metrics, resetCredits } = metricsFrom(usage.data, observedAt);
-      const failures: ClassifiedError[] = [];
+      const { metrics, resetCredits, failures } = metricsFrom(usage.data, observedAt);
       const organization = identity.workspaceId;
       if (organization !== null) {
         try {
@@ -356,7 +366,12 @@ export function createClaudeConnector(options: ClaudeConnectorOptions): Connecto
           parsed.data.expires_in === undefined ? null : now() + parsed.data.expires_in * 1000;
         return { status: "refreshed", credential: { secret: next, expiresAt } };
       }
-      if (response.status === 400 || response.status === 401 || response.status === 403) {
+      // A proxy or firewall also answers 403, so that status alone says nothing about the token.
+      if (
+        response.status === 400 ||
+        response.status === 401 ||
+        (response.status === 403 && (await namesInvalidGrant(response)))
+      ) {
         return {
           status: "rejected",
           error: classified("authentication_required", `refresh rejected: ${response.status}`),
@@ -381,138 +396,200 @@ export function createClaudeConnector(options: ClaudeConnectorOptions): Connecto
   };
 }
 
-function metricsFrom(
-  usage: UsageResponse,
-  observedAt: number,
-): {
-  metrics: MetricObservation[];
-  resetCredits: ResetCreditObservation[];
-} {
-  const metrics: MetricObservation[] = [];
+async function namesInvalidGrant(response: Response): Promise<boolean> {
+  const body = refreshErrorSchema.safeParse(await response.json().catch(() => null));
+  if (!body.success) return false;
+  const { error } = body.data;
+  return (typeof error === "string" ? error : error.type) === "invalid_grant";
+}
+
+interface UsageReading {
+  readonly metrics: MetricObservation[];
+  readonly resetCredits: ResetCreditObservation[];
+  readonly failures: ClassifiedError[];
+}
+
+function metricsFrom(usage: UsageResponse, observedAt: number): UsageReading {
+  const limits = (usage.limits ?? []).map((item) => limitSchema.safeParse(item));
+  const scoped = limits.flatMap((item) =>
+    item.success && item.data.kind === "weekly_scoped" ? [item.data] : [],
+  );
+  const grants = resetGrants(usage.cedar_ember, modelNames(scoped), observedAt);
+  return {
+    metrics: [
+      ...windowMetrics(usage),
+      ...scoped.map(scopedLimitMetric),
+      ...extraUsageMetrics(usage.extra_usage),
+      ...grants.metrics,
+      ...cloudCreditMetrics(usage.iguana_necktie),
+    ],
+    resetCredits: grants.resetCredits,
+    failures: [
+      ...limits.filter((item) => !item.success).map(() => unreadable("a usage limit")),
+      ...grants.failures,
+    ],
+  };
+}
+
+function unreadable(what: string): ClassifiedError {
+  return classified("invalid_response", `${what} was unreadable`);
+}
+
+function windowMetrics(usage: UsageResponse): MetricObservation[] {
   const windows: [string, string, UsageResponse["five_hour"]][] = [
     ["five_hour", "window:18000s", usage.five_hour],
     ["seven_day", "window:604800s", usage.seven_day],
     ["seven_day_sonnet", "window:604800s", usage.seven_day_sonnet],
   ];
-  for (const [key, scope, window] of windows) {
-    // Absent: not in this response. Null: the bucket does not apply to this account (validated
-    // 2026-10-01 for the model buckets). Neither is a metric; an object without utilization is unknown.
-    if (window === undefined || window === null) continue;
-    metrics.push({
-      providerMetricKey: key,
-      kind: "quota_percentage",
-      scope,
-      valueText: window.utilization === undefined ? null : String(window.utilization),
-      unit: "percent",
-      resetsAt: parseDate(window.resets_at),
-      availability: window.utilization === undefined ? "unknown" : "available",
-      interface: "private",
-    });
-  }
-  for (const limit of usage.limits ?? []) {
-    if (limit.kind !== "weekly_scoped") continue;
-    const name = limit.scope?.model?.display_name ?? "scoped";
-    // JSON null and a missing field both mean the provider gave no number.
-    const percent = limit.percent ?? undefined;
-    metrics.push({
-      providerMetricKey: `limits.${name}`,
-      kind: "quota_percentage",
-      scope: "window:604800s",
-      valueText: percent === undefined ? null : String(percent),
-      unit: "percent",
-      resetsAt: parseDate(limit.resets_at),
-      availability: percent === undefined ? "unknown" : "available",
-      interface: "private",
-    });
-  }
-  // Extra usage switched off on the account is not missing data: no spend metric is emitted and
-  // the connection stays ready. The capability row says when the metric appears.
-  if (usage.extra_usage?.is_enabled === true) {
-    const usedCredits = usage.extra_usage.used_credits ?? undefined;
-    const monthlyLimit = usage.extra_usage.monthly_limit ?? undefined;
-    metrics.push({
-      providerMetricKey: "extra_usage.used",
-      kind: "spend",
-      scope: "month",
-      valueText: usedCredits === undefined ? null : centsToDollars(usedCredits),
-      unit: "USD",
-      availability: usedCredits === undefined ? "unknown" : "available",
-      interface: "private",
-    });
-    if (monthlyLimit !== undefined && monthlyLimit > 0) {
-      metrics.push({
-        providerMetricKey: "extra_usage.monthly_limit",
-        kind: "spending_cap",
-        scope: "month",
-        valueText: centsToDollars(monthlyLimit),
-        unit: "USD",
-        availability: "available",
-        interface: "private",
-      });
-    }
-  }
-  const resetCredits: ResetCreditObservation[] = [];
-  // An ineligible response (seen with ineligible_reason "surface" for the Claude Code sign-in) withholds the
-  // grants rather than reporting none, so emit no count: an unavailable figure is unknown, not zero.
-  if (usage.cedar_ember?.eligible === true) {
-    let total = 0;
-    let unknownCount = false;
-    const scopedModels = (usage.limits ?? []).flatMap((limit) =>
-      limit.kind === "weekly_scoped" && limit.scope?.model?.display_name !== undefined
-        ? [limit.scope.model.display_name]
-        : [],
-    );
-    for (const [index, grant] of (usage.cedar_ember.grants ?? []).entries()) {
-      const left = grant.resets_left;
-      const startsAt = parseDate(grant.starts_at);
-      const endsAt = parseDate(grant.ends_at);
-      const active =
-        grant.paused !== true &&
-        (startsAt === null || startsAt <= observedAt) &&
-        (endsAt === null || endsAt > observedAt);
-      // A missing count is unknown, not zero. It only blurs the total when the grant could count at all.
-      if (left === undefined && active) unknownCount = true;
-      const usable = active && left !== undefined && left >= 1;
-      if (usable) total += left;
-      resetCredits.push({
-        providerCreditId: `grant-${index}`,
-        eligible: true,
-        usable,
-        expiresAt: endsAt,
-        rawLabel:
-          grantScope(grant.clears, scopedModels) ??
-          grant.label ??
-          (left === undefined ? "count unknown" : `${left} left`),
-      });
-    }
-    metrics.push({
-      providerMetricKey: "reset_grants.available",
-      kind: "reset_inventory",
-      scope: "account",
-      valueText: unknownCount ? null : String(total),
-      unit: "resets",
-      availability: unknownCount ? "unknown" : "available",
-      interface: "private",
-    });
-  }
-  metrics.push(...cloudCreditMetrics(usage.iguana_necktie));
-  return { metrics, resetCredits };
+  // Absent: not in this response. Null: the bucket does not apply to this account (validated
+  // 2026-10-01 for the model buckets). Neither is a metric; an object without utilization is unknown.
+  return windows.flatMap(([key, scope, window]) =>
+    window ? [percentMetric(key, scope, window.utilization, window.resets_at)] : [],
+  );
+}
+
+/** Named by its model, else its surface, so two limits without a model keep their own meters. */
+function scopedLimitMetric(limit: Limit): MetricObservation {
+  const surface = limit.scope?.surface;
+  const surfaceName = typeof surface === "string" ? surface : surface?.display_name;
+  const name = limit.scope?.model?.display_name ?? surfaceName ?? "scoped";
+  return percentMetric(`limits.${name}`, "window:604800s", limit.percent, limit.resets_at);
+}
+
+function modelNames(limits: readonly Limit[]): string[] {
+  return limits.flatMap((limit) => limit.scope?.model?.display_name ?? []);
+}
+
+/** JSON null and a missing field both mean the provider gave no number. */
+function percentMetric(
+  key: string,
+  scope: string,
+  percent: number | null | undefined,
+  resetsAt: string | null | undefined,
+): MetricObservation {
+  const known = percent ?? undefined;
+  return {
+    providerMetricKey: key,
+    kind: "quota_percentage",
+    scope,
+    valueText: known === undefined ? null : String(known),
+    unit: "percent",
+    resetsAt: parseDate(resetsAt),
+    availability: known === undefined ? "unknown" : "available",
+    interface: "private",
+  };
 }
 
 /**
- * Promotional cloud-session credit: what is left, and the allowance it came with. The expiry rides on the remaining
- * figure. A block without dollar fields is not credit and gives nothing.
+ * Extra usage switched off on the account is not missing data: no spend metric is emitted and the connection stays
+ * ready. The capability row says when the metric appears. Amounts keep the account's currency.
  */
+function extraUsageMetrics(extra: UsageResponse["extra_usage"]): MetricObservation[] {
+  if (extra?.is_enabled !== true) return [];
+  const money = extraUsageMoneySchema.safeParse(extra);
+  const unit = money.data?.currency?.toUpperCase() ?? "USD";
+  const exponent = money.data?.decimal_places ?? 2;
+  const used = money.success ? (extra.used_credits ?? undefined) : undefined;
+  const limit = money.success ? (extra.monthly_limit ?? undefined) : undefined;
+  const metrics: MetricObservation[] = [
+    {
+      providerMetricKey: "extra_usage.used",
+      kind: "spend",
+      scope: "month",
+      valueText: used === undefined ? null : majorUnits(used, exponent),
+      unit,
+      availability: used === undefined ? "unknown" : "available",
+      interface: "private",
+    },
+  ];
+  if (limit !== undefined && limit > 0) {
+    metrics.push({
+      providerMetricKey: "extra_usage.monthly_limit",
+      kind: "spending_cap",
+      scope: "month",
+      valueText: majorUnits(limit, exponent),
+      unit,
+      availability: "available",
+      interface: "private",
+    });
+  }
+  return metrics;
+}
+
+function resetInventory(total: number | null): MetricObservation {
+  return {
+    providerMetricKey: "reset_grants.available",
+    kind: "reset_inventory",
+    scope: "account",
+    valueText: total === null ? null : String(total),
+    unit: "resets",
+    availability: total === null ? "unknown" : "available",
+    interface: "private",
+  };
+}
+
+/**
+ * An ineligible response (seen with ineligible_reason "surface" for the Claude Code sign-in) withholds the grants
+ * rather than reporting none, so emit no count: an unavailable figure is unknown, not zero.
+ */
+function resetGrants(
+  block: unknown,
+  scopedModels: readonly string[],
+  observedAt: number,
+): UsageReading {
+  const none: UsageReading = { metrics: [], resetCredits: [], failures: [] };
+  if (block === undefined || block === null) return none;
+  const cedar = cedarEmberSchema.safeParse(block);
+  if (!cedar.success)
+    return { ...none, metrics: [resetInventory(null)], failures: [unreadable("the reset grants")] };
+  if (cedar.data.eligible !== true) return none;
+  const resetCredits: ResetCreditObservation[] = [];
+  const failures: ClassifiedError[] = [];
+  let total = 0;
+  let unknownCount = false;
+  for (const [index, item] of (cedar.data.grants ?? []).entries()) {
+    const grant = grantSchema.safeParse(item);
+    if (!grant.success) {
+      unknownCount = true;
+      failures.push(unreadable("a reset grant"));
+      continue;
+    }
+    const { resets_left, starts_at, ends_at, paused, clears, label } = grant.data;
+    const left = resets_left ?? undefined;
+    const startsAt = parseDate(starts_at);
+    const endsAt = parseDate(ends_at);
+    const active =
+      paused !== true &&
+      (startsAt === null || startsAt <= observedAt) &&
+      (endsAt === null || endsAt > observedAt);
+    // A missing count is unknown, not zero. It only blurs the total when the grant could count at all.
+    if (left === undefined && active) unknownCount = true;
+    const usable = active && left !== undefined && left >= 1;
+    if (usable) total += left;
+    resetCredits.push({
+      providerCreditId: `grant-${index}`,
+      eligible: true,
+      usable,
+      expiresAt: endsAt,
+      rawLabel:
+        grantScope(clears, scopedModels) ??
+        label ??
+        (left === undefined ? "count unknown" : `${left} left`),
+    });
+  }
+  return { metrics: [resetInventory(unknownCount ? null : total)], resetCredits, failures };
+}
+
 /**
  * Names the limit a grant clears, in the meters' words: "Weekly" when it clears the all-models week, or "Weekly
  * Fable" when it clears only `seven_day_overage_included` and the account has one scoped weekly limit, the model
  * launch grants seen on 2026-12-11. Null when the windows say nothing familiar.
  */
 function grantScope(
-  clears: readonly string[] | undefined,
+  clears: readonly string[] | null | undefined,
   scopedModels: readonly string[],
 ): string | null {
-  if (clears === undefined) return null;
+  if (!clears) return null;
   if (clears.includes("seven_day")) return "Weekly";
   const [model] = scopedModels;
   if (clears.includes("seven_day_overage_included") && scopedModels.length === 1 && model)
@@ -520,6 +597,10 @@ function grantScope(
   return null;
 }
 
+/**
+ * Promotional cloud-session credit: what is left, and the allowance it came with. The expiry rides on the remaining
+ * figure. A block without dollar fields is not credit and gives nothing.
+ */
 function cloudCreditMetrics(block: unknown): MetricObservation[] {
   const parsed = cloudCreditsSchema.safeParse(block);
   if (!parsed.success) return [];
@@ -574,13 +655,12 @@ async function prepaidMetrics(
   const credits = parsed.data;
   const exponent = credits.balance?.money?.exponent ?? 2;
   const unit = credits.currency.toUpperCase();
-  const major = (minor: number): string => (minor / 10 ** exponent).toFixed(exponent);
   const metrics: MetricObservation[] = [
     {
       providerMetricKey: "prepaid.balance",
       kind: "currency_balance",
       scope: "account",
-      valueText: major(credits.amount),
+      valueText: majorUnits(credits.amount, exponent),
       unit,
       availability: "available",
       interface: "private",
@@ -599,7 +679,7 @@ async function prepaidMetrics(
         providerMetricKey: "prepaid.expiring",
         kind: "currency_balance",
         scope: "account",
-        valueText: major(expiring),
+        valueText: majorUnits(expiring, exponent),
         unit,
         windowEnd: expiresAt,
         availability: "available",
@@ -654,6 +734,6 @@ async function currentLabel(http: FetchLike, secret: ClaudeCredential): Promise<
   }
 }
 
-function centsToDollars(cents: number): string {
-  return (cents / 100).toFixed(2);
+function majorUnits(minor: number, exponent: number): string {
+  return (minor / 10 ** exponent).toFixed(exponent);
 }

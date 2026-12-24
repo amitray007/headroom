@@ -14,7 +14,7 @@ import {
 } from "@headroom/core/contracts";
 import { z } from "zod";
 
-import { leftOf, meterWindows } from "./accounts.ts";
+import { isFailing, leftOf, meterWindows } from "./accounts.ts";
 import { spendLabel, spendPairs } from "./automation.ts";
 import { accountName, planLabel } from "./labels.ts";
 import {
@@ -27,7 +27,7 @@ import {
   type NotificationSettings,
 } from "./notifications.ts";
 import type { OverviewConnection } from "./overview.ts";
-import { presentPanel } from "./present.ts";
+import { isShare, presentPanel } from "./present.ts";
 import { summarize, type WalletBook } from "./wallet.ts";
 import type { Rates } from "./wallet-money.ts";
 
@@ -140,6 +140,8 @@ export const appFeedSchema = z.strictObject({
       interface: interfaceLabelSchema,
       lastSuccessAt: instant.nullable(),
       observedAt: instant.nullable(),
+      /** Two or more refreshes in a row failed. Optional because older servers omit it. */
+      failing: z.boolean().optional(),
       limits: z.array(limitSchema),
       charges: z.array(chargeSchema),
       banked: bankedSchema.nullable(),
@@ -249,10 +251,15 @@ function bankedOf(
   };
 }
 
-/** A limit inside the account's total: Cursor's Auto and API pools, Claude's model weeklies. */
+/**
+ * A limit inside the account's total: Cursor's Auto and API pools, Claude's model weeklies, Codex's extra model
+ * limits and Grok's product shares.
+ */
 function isPartLimit(provider: Provider, key: string): boolean {
   return (
     isScopedWeekly(provider, key) ||
+    isShare(provider, key) ||
+    (provider === "codex" && key.startsWith("additional.")) ||
     (provider === "cursor" && ["included.auto_percent", "included.api_percent"].includes(key))
   );
 }
@@ -274,7 +281,7 @@ export interface AppStatus {
 
 function feedAccounts(connections: readonly OverviewConnection[], generatedAt: number) {
   return connections.map((connection): FeedAccount => {
-    const panel = presentPanel(connection);
+    const panel = presentPanel(connection, generatedAt);
     return {
       id: connection.id,
       provider: connection.provider,
@@ -286,7 +293,8 @@ function feedAccounts(connections: readonly OverviewConnection[], generatedAt: n
       interface: connection.interface,
       lastSuccessAt: connection.lastSuccessAt,
       observedAt: connection.snapshot?.observedAt ?? null,
-      limits: meterWindows(connection).map((window) => {
+      failing: isFailing(connection),
+      limits: meterWindows(connection, generatedAt).map((window) => {
         const runsOutAt = projectedRunOut(
           connection,
           window,

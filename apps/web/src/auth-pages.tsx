@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "./api.ts";
-import { authClient, authErrorMessage } from "./auth.ts";
+import { authClient } from "./auth.ts";
+import { authErrorMessage } from "./lib/account-auth.ts";
 import "./auth-pages.css";
 import { messageOf, useLoad } from "./lib/load.ts";
 import { AlertIcon, FingerprintIcon } from "./icons.tsx";
@@ -124,9 +125,20 @@ function ErrorLine(props: { readonly message: string | null }) {
   );
 }
 
+/** Names the right address. The form stays, because reading can still work here. */
+function WrongAddress(props: { readonly address: string | null }) {
+  return props.address === null ? null : (
+    <p className="auth-error">
+      Headroom does not accept this address. Open <a href={props.address}>{props.address}</a>{" "}
+      instead.
+    </p>
+  );
+}
+
 function SetupForm(props: {
   readonly minPassword: number;
   readonly minUsername: number;
+  readonly expectedAddress: string | null;
   /** The code of a Mac waiting to connect: the owner can allow it in the same step. */
   readonly pairing: string | null;
 }) {
@@ -167,6 +179,7 @@ function SetupForm(props: {
 
   return (
     <AuthFrame title="Set Up Headroom" note="Create the owner account. Only one account can exist.">
+      <WrongAddress address={props.expectedAddress} />
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <Field name="name" label="Name" autoComplete="name" />
         <Field name="email" label="Email" type="email" autoComplete="email" />
@@ -201,7 +214,7 @@ function SetupForm(props: {
   );
 }
 
-function SignInForm() {
+function SignInForm(props: { readonly expectedAddress: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"password" | "passkey" | null>(null);
 
@@ -240,6 +253,7 @@ function SignInForm() {
 
   return (
     <AuthFrame title="Sign In">
+      <WrongAddress address={props.expectedAddress} />
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <Field name="username" label="Username" autoComplete="username webauthn" />
         <PasswordField name="password" label="Password" autoComplete="current-password" required />
@@ -272,7 +286,7 @@ function SignInForm() {
 
 /** Shown when nobody is signed in: owner setup first, sign-in afterwards. */
 export function SignedOutPage(props: { readonly pairing: string | null }) {
-  const setup = useLoad(() => api.setup(), "setup");
+  const setup = useLoad(() => api.setup(window.location.origin), "setup");
   if (setup.data === null) {
     return setup.error === null ? (
       <AuthSkeleton />
@@ -286,11 +300,12 @@ export function SignedOutPage(props: { readonly pairing: string | null }) {
     );
   }
   return setup.data.ownerExists ? (
-    <SignInForm />
+    <SignInForm expectedAddress={setup.data.expectedAddress} />
   ) : (
     <SetupForm
       minPassword={setup.data.minimumPasswordLength}
       minUsername={setup.data.minimumUsernameLength}
+      expectedAddress={setup.data.expectedAddress}
       pairing={props.pairing}
     />
   );

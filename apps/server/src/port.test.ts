@@ -99,6 +99,22 @@ describe("bindFirstFree", () => {
     }
   });
 
+  test("a fallback keeps the saved port, so the next start returns to it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-port-"));
+    try {
+      const saved = freePort();
+      savePort(dir, saved);
+      occupy(saved);
+      const { server, port } = await bindFirstFree([saved, freePort()], "127.0.0.1");
+      open.push(server);
+      expect(port).not.toBe(saved);
+      expect(savePort(dir, port)).toBeUndefined();
+      expect(resolveCandidates(dir, undefined)[0]).toBe(saved);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("an explicit busy port fails", async () => {
     const busyPort = freePort();
     occupy(busyPort, "127.0.0.1");

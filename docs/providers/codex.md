@@ -48,7 +48,7 @@ Every metric below comes from direct HTTP collection unless noted. A completed l
 | Credits | `available` when returned | `credits`: `has_credits`, `unlimited`, `balance` | `private`. Provider credit unit, not dollars. `unlimited` is an explicit flag, not a number. |
 | Next reset | `available` when returned | `resets_at`, Unix seconds | `private`. Retain the raw timestamp. |
 | Banked reset count | `unknown` | `…/wham/rate-limit-reset-credits` read route | `private`. Validated 2026-10-01 (see the evidence table above). The app-server count is `official` but not the primary route. |
-| Reset redemption | `available` behind the "Allow Account Actions" setting | `POST …/rate-limit-reset-credits/consume` with the selected `credit_id` and the action row id as `redeem_request_id` [S8, S9] | `private`. Explicit owner action with a confirmation naming the credit and its expiry. The owner can also set an auto-reset rule (ADR 0003) that calls the same route when a watched `rate_limit.*` window is used up, or when a usable credit is about to expire unused (on by default, 2 minutes before), behind the same setting; it is the only background caller. Successful live redemption remains unvalidated. |
+| Reset redemption | `available` behind the "Allow Account Actions" setting | `POST …/rate-limit-reset-credits/consume` with the selected `credit_id` and the action row id as `redeem_request_id` [S8, S9] | `private`. Explicit owner action with a confirmation naming the credit and its expiry. The owner can also set an auto-reset rule (ADR 0003) that calls the same route when a watched `rate_limit.*` window is used up, or when a usable credit is about to expire unused (on by default, 2 minutes before), behind the same setting; it is the only background caller. The reply's `code` decides the outcome: `reset` and `already_redeemed` succeed, `nothing_to_reset` and `no_credit` fail, and a 2xx with another or no code, or any redirect, is uncertain (values source-inspected in `codex-rs/backend-client` `types.rs`; redirects are not followed). Successful live redemption remains unvalidated. |
 | Usage history | `unknown` on the direct route | App-server `dailyUsageBuckets` | `official` by fallback only. `null` means unavailable, not zero. |
 | Admin versus non-admin | Provider-enforced | Account or workspace policy | Do not infer privileges from a plan name. |
 
@@ -136,7 +136,7 @@ Earlier account research observed a response with a weekly-style quota, workspac
 - Headless CLI login works on every server image. The Linux proof decides.
 - Device-code login can be disabled by a personal security setting or workspace admin.
 - OpenAI's terms cover reuse of the CLI credentials or the ChatGPT OAuth client for the owner's use. Headroom's posture is personal self-hosted use only; the owner checks OpenAI's terms.
-- The private usage endpoint keeps its path, headers or fields. A changed shape yields `invalid_response` for that metric.
+- The private usage endpoint keeps its path, headers or fields. A changed shape yields `invalid_response` for that metric. A usage reply that names none of `rate_limit`, `additional_rate_limits` and `credits` fails the whole collection with `invalid_response`, so the last reading stays.
 - A refresh token stays valid. OpenAI can revoke it; the connection then shows `reconnect_required`.
 - Every plan exposes credits, daily history, all bucket details or reset-credit rows.
 - A reset can be redeemed only when the provider reports an eligible window and credit.

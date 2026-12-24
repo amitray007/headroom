@@ -9,18 +9,21 @@ import type {
   SubmitInput,
 } from "../connector.ts";
 import type { MethodAvailability, RefreshResult } from "../connector.ts";
-import { classifyUnknown, nextStepPayloadSchema } from "../connector.ts";
-import type { CredentialStore, StoredCredential } from "../credentials.ts";
+import { classified, classifyUnknown, nextStepPayloadSchema } from "../connector.ts";
+import type { CredentialRecord, CredentialStore, StoredCredential } from "../credentials.ts";
 import {
   type AttemptState,
   type AuthMethod,
   type ConnectionScope,
   type Provider,
+  type RefreshState,
   terminalAttemptStates,
 } from "../enums.ts";
+import type { LeaseStore } from "../leases.ts";
 import {
   type AttemptRow,
   type AttemptStore,
+  type ConnectionRow,
   type ConnectionStore,
   IdentityMismatchError,
 } from "../lifecycle.ts";
@@ -64,23 +67,89 @@ export interface ConnectServiceOptions {
   readonly connections: ConnectionStore;
   readonly credentials: CredentialStore;
   readonly snapshots: SnapshotStore;
+  readonly leases: LeaseStore;
   readonly attemptTtlMs?: number;
   /** Refresh an imported credential this long before it expires, before its first collection. */
   readonly refreshLeadMs?: number;
+  /** How long to wait for a running collection or action before an attempt gives up. */
+  readonly leaseWaitMs?: number;
   readonly now?: () => Date;
 }
 
 /** Refresh this long before a credential expires. Shared by collection and first validation. */
 export const defaultRefreshLeadMs = 5 * 60 * 1000;
 
+/** How long a connection's lease lasts. Shared by collection and first validation. */
+export const defaultLeaseTtlMs = 2 * 60 * 1000;
+const leasePollMs = 250;
+
+/** Why the credentials were not accepted. Ends the attempt as failed; anything else thrown is a bug. */
+class CheckFailedError extends Error {
+  constructor(readonly reason: ClassifiedError) {
+    super(reason.message);
+    this.name = "CheckFailedError";
+  }
+}
+
+/** The connection leases of one attempt, held until its validation ends. */
+class HeldLease {
+  private readonly held = new Set<string>();
+
+  constructor(
+    private readonly leases: LeaseStore,
+    private readonly holder: string,
+    private readonly waitMs: number,
+  ) {}
+
+  /** Take or extend the lease, waiting for whoever has it. An abandoned one expires within the wait. */
+  async hold(connectionId: string): Promise<void> {
+    let waited = 0;
+    while (!this.leases.acquire(connectionId, this.holder, defaultLeaseTtlMs)) {
+      if (waited >= this.waitMs) {
+        throw new CheckFailedError(
+          classified("provider_unavailable", "the account is busy; try again"),
+        );
+      }
+      // eslint-disable-next-line no-await-in-loop -- polling for the lease
+      await Bun.sleep(leasePollMs);
+      waited += leasePollMs;
+    }
+    this.held.add(connectionId);
+  }
+
+  release(): void {
+    for (const connectionId of this.held) this.leases.release(connectionId, this.holder);
+  }
+}
+
+interface CheckedCredential {
+  readonly credential: StoredCredential;
+  readonly refreshState: RefreshState;
+  readonly rotated: boolean;
+}
+
+interface WorkingSignIn {
+  readonly connection: ConnectionRow;
+  readonly credential: CredentialRecord;
+}
+
+interface ConnectTarget {
+  readonly connectionId: string;
+  /** Only a connection this attempt created is deleted when its first collection fails. */
+  readonly created: boolean;
+  readonly previous: WorkingSignIn | null;
+}
+
 export class ConnectService {
   private readonly attemptTtlMs: number;
   private readonly refreshLeadMs: number;
+  private readonly leaseWaitMs: number;
   private readonly now: () => Date;
 
   constructor(private readonly deps: ConnectServiceOptions) {
     this.attemptTtlMs = deps.attemptTtlMs ?? 15 * 60 * 1000;
     this.refreshLeadMs = deps.refreshLeadMs ?? defaultRefreshLeadMs;
+    this.leaseWaitMs = deps.leaseWaitMs ?? defaultLeaseTtlMs + 1000;
     this.now = deps.now ?? (() => new Date());
   }
 
@@ -163,14 +232,16 @@ export class ConnectService {
     return this.view(attemptId);
   }
 
+  /** Cancel an attempt. One already being checked is past cancelling: it returns unchanged and finishes. */
   async cancel(attemptId: string): Promise<AttemptView> {
     const attempt = this.requireLive(attemptId);
+    if (attempt.state === "validating") return this.view(attemptId);
     const connector = this.requireConnector(attempt.provider);
     const envelope = this.envelope(attemptId);
     try {
       await connector.cancelConnect(envelope.connector);
     } finally {
-      this.deps.attempts.transition(attemptId, "cancelled");
+      this.endIfWaiting(attemptId, "cancelled");
     }
     return this.view(attemptId);
   }
@@ -182,17 +253,19 @@ export class ConnectService {
    */
   async expire(attemptId: string): Promise<void> {
     const attempt = this.deps.attempts.get(attemptId);
-    if (!attempt || (terminalAttemptStates as readonly AttemptState[]).includes(attempt.state))
-      return;
+    if (!attempt || !isWaiting(attempt)) return;
     try {
       const connector = this.deps.registry.get(attempt.provider);
       if (connector) await connector.cancelConnect(this.envelope(attemptId).connector);
     } finally {
-      // A poll may have expired it while the cleanup ran.
-      const current = this.deps.attempts.get(attemptId);
-      if (current && !(terminalAttemptStates as readonly AttemptState[]).includes(current.state))
-        this.deps.attempts.transition(attemptId, "expired");
+      this.endIfWaiting(attemptId, "expired");
     }
+  }
+
+  /** A poll may have ended the attempt, or begun checking its credentials, while the cleanup ran. */
+  private endIfWaiting(attemptId: string, to: "cancelled" | "expired"): void {
+    const attempt = this.deps.attempts.get(attemptId);
+    if (attempt && isWaiting(attempt)) this.deps.attempts.transition(attemptId, to);
   }
 
   view(attemptId: string): AttemptView {
@@ -252,17 +325,18 @@ export class ConnectService {
   }
 
   /**
-   * A connection the startup upgrade skipped still has its older key, so the strict identity
-   * check would refuse every Reconnect. Re-key it first when the new credential upgrades it to
-   * the identity just read. Only the connection the owner chose to reconnect is considered.
+   * Move the connection the owner chose to reconnect to the identity just read, where the strict
+   * check would refuse the same account: a row the startup upgrade skipped still has its older key,
+   * and a key-based identity changes with every new key.
    */
-  private upgradeBeforeReconnect(
+  private rekeyBeforeReconnect(
     connectionId: string,
     connector: Connector,
     credential: StoredCredential,
     identity: Identity,
   ): void {
-    const row = this.deps.connections.get(connectionId);
+    const { connections } = this.deps;
+    const row = connections.get(connectionId);
     if (
       !row ||
       (row.providerAccountId === identity.providerAccountId &&
@@ -270,14 +344,19 @@ export class ConnectService {
     ) {
       return;
     }
+    if (isKeyReplacement(row, identity)) {
+      if (!connections.findByIdentity(row.provider, identity, row.scope))
+        connections.rekey(row.id, identity);
+      return;
+    }
     try {
-      upgradeConnection(this.deps.connections, connector, row, credential);
+      upgradeConnection(connections, connector, row, credential);
     } catch {
-      // Left unchanged: the identity check below then fails as identity_mismatch.
+      // Left unchanged: the identity check then fails as identity_mismatch.
     }
   }
 
-  /** Identity, capabilities and one read-only collection; then the connection exists or the attempt fails. */
+  /** Check the credentials, then end the attempt: the connection exists or is updated, or nothing changed. */
   private async validate(
     attemptId: string,
     connector: Connector,
@@ -285,111 +364,235 @@ export class ConnectService {
     scope: ConnectionScope,
   ): Promise<void> {
     const attempt = this.deps.attempts.transition(attemptId, "validating");
+    const lease = new HeldLease(this.deps.leases, `connect:${attemptId}`, this.leaseWaitMs);
+    try {
+      const connectionId = await this.connect(attempt, connector, credential, scope, lease);
+      // The attempt row keeps its connection id so the browser can navigate to the result.
+      this.deps.attempts.bindConnection(attemptId, connectionId);
+      this.deps.attempts.transition(attemptId, "succeeded");
+    } catch (error) {
+      const expected = error instanceof CheckFailedError;
+      this.fail(attemptId, expected ? error.reason : safeClassify(connector, error));
+      if (!expected) throw error;
+    } finally {
+      lease.release();
+    }
+  }
+
+  /**
+   * Refresh, identity, lease, storage and one read-only collection, in that order: nothing stored
+   * changes before the credential proved whose it is. Returns the connection id.
+   */
+  private async connect(
+    attempt: AttemptRow,
+    connector: Connector,
+    pasted: StoredCredential,
+    scope: ConnectionScope,
+    lease: HeldLease,
+  ): Promise<string> {
+    // Before the refresh: waiting later would leave a rotated token unstored for longer.
+    const due = this.isDue(pasted);
+    const known = attempt.connectionId ?? (due ? this.holderOf(attempt.provider, pasted) : null);
+    if (known) await lease.hold(known);
+    if (due && attempt.connectionId)
+      await this.requireSameAccount(attempt.connectionId, connector, pasted);
+    const shared = known !== null && this.holds(known, pasted);
+    const checked = await this.refreshIfDue(connector, pasted);
+    // The refresh also spent the token this connection works with, so it takes the new one whatever follows.
+    if (shared && checked.rotated) this.deps.credentials.put(known, checked.credential, "fresh");
+    const identity = await this.identify(connector, checked);
+    const target = await this.claim(attempt, connector, checked.credential, identity, scope, lease);
+    this.deps.credentials.put(target.connectionId, checked.credential, checked.refreshState);
+    await this.firstCollection(connector, target, checked.credential, identity);
+    return target.connectionId;
+  }
+
+  private holds(connectionId: string, credential: StoredCredential): boolean {
+    const record = this.deps.credentials.read(connectionId);
+    return typeof record === "object" && Bun.deepEquals(record.secret, credential.secret);
+  }
+
+  /** The connection that already works with exactly these credentials: the same file, imported again. */
+  private holderOf(provider: Provider, credential: StoredCredential): string | null {
+    const rows = this.deps.connections.list().filter((row) => row.provider === provider);
+    return rows.find((row) => this.holds(row.id, credential))?.id ?? null;
+  }
+
+  /**
+   * A refresh spends the pasted token, so a file of another account is refused before it. Most providers name the
+   * account in the token itself; one that needs a live token throws here and is checked after the refresh.
+   */
+  private async requireSameAccount(
+    connectionId: string,
+    connector: Connector,
+    credential: StoredCredential,
+  ): Promise<void> {
     let identity: Identity;
     try {
       identity = await connector.identity(credential);
-    } catch (error) {
-      this.fail(attemptId, connector.classify(error));
+    } catch {
       return;
     }
-
-    let connectionId: string;
-    // Only a connection this attempt created is deleted when its first collection fails.
-    let created = false;
-    try {
-      if (attempt.connectionId) {
-        this.upgradeBeforeReconnect(attempt.connectionId, connector, credential, identity);
-        connectionId = this.deps.connections.reconnected(
-          attempt.connectionId,
-          identity,
-          attempt.method,
-          connector.version,
-        ).id;
-      } else {
-        const existing = this.deps.connections.findByIdentity(attempt.provider, identity, scope);
-        connectionId = existing
-          ? this.deps.connections.reconnected(
-              existing.id,
-              identity,
-              attempt.method,
-              connector.version,
-            ).id
-          : this.deps.connections.create({
-              provider: attempt.provider,
-              identity,
-              scope,
-              authMethod: attempt.method,
-              interface: connector.interface,
-              connectorVersion: connector.version,
-            }).id;
-        created = existing === null;
-      }
-    } catch (error) {
-      if (error instanceof IdentityMismatchError) {
-        this.fail(attemptId, {
-          category: "identity_mismatch",
-          class: "definitive",
-          message: error.message,
-        });
-        return;
-      }
-      throw error;
+    this.rekeyBeforeReconnect(connectionId, connector, credential, identity);
+    const row = this.deps.connections.get(connectionId);
+    if (
+      row &&
+      (row.providerAccountId !== identity.providerAccountId ||
+        row.workspaceId !== identity.workspaceId)
+    ) {
+      const { message } = new IdentityMismatchError();
+      throw new CheckFailedError(classified("identity_mismatch", message));
     }
+  }
 
-    this.deps.credentials.put(connectionId, credential);
+  private isDue({ expiresAt }: StoredCredential): boolean {
+    return expiresAt !== null && expiresAt - this.refreshLeadMs <= this.now().getTime();
+  }
 
-    const run = this.deps.snapshots.startRun(connectionId);
+  /** An imported file often holds an expired access token with a live refresh token. */
+  private async refreshIfDue(
+    connector: Connector,
+    credential: StoredCredential,
+  ): Promise<CheckedCredential> {
+    if (!this.isDue(credential)) return { credential, refreshState: "fresh", rotated: false };
+    const result = await refreshOnce(connector, credential);
+    switch (result.status) {
+      case "refreshed":
+        return { credential: result.credential, refreshState: "fresh", rotated: true };
+      case "not_refreshable":
+        return { credential, refreshState: "not_refreshable", rotated: false };
+      case "transient":
+        if ((credential.expiresAt ?? Infinity) <= this.now().getTime())
+          throw new CheckFailedError(result.error);
+        return { credential, refreshState: "refresh_due", rotated: false };
+      case "rejected":
+        throw new CheckFailedError(result.error);
+      default:
+        return assertNever(result);
+    }
+  }
+
+  /** A rotation spent the refresh token the owner pasted, so a passing failure is retried once. */
+  private async identify(connector: Connector, checked: CheckedCredential): Promise<Identity> {
+    const read = () => connector.identity(checked.credential);
     try {
-      // An imported file may hold an expired access token with a live refresh token.
-      let usable = credential;
-      if (
-        credential.expiresAt !== null &&
-        credential.expiresAt - this.refreshLeadMs <= this.now().getTime()
-      ) {
-        const refreshed = await refreshAndStore(
-          this.deps.credentials,
-          connectionId,
-          connector,
-          credential,
-        );
-        if (refreshed.status === "refreshed") usable = refreshed.credential;
-      }
-      const capabilities = await connector.capabilities(usable, identity);
-      this.deps.snapshots.setCapabilities(connectionId, capabilities);
-      const result = await connector.collect(usable, identity);
-      this.deps.snapshots.record(connectionId, run.id, result, connector.version);
+      return await read().catch((error: unknown) => {
+        if (checked.rotated && safeClassify(connector, error).class === "transient") return read();
+        throw error;
+      });
+    } catch (error) {
+      throw new CheckFailedError(safeClassify(connector, error));
+    }
+  }
+
+  /** The connection these credentials belong to, created or marked reconnected, under its lease. */
+  private async claim(
+    attempt: AttemptRow,
+    connector: Connector,
+    credential: StoredCredential,
+    identity: Identity,
+    scope: ConnectionScope,
+    lease: HeldLease,
+  ): Promise<ConnectTarget> {
+    const { connections } = this.deps;
+    const existingId =
+      attempt.connectionId ??
+      connections.findByIdentity(attempt.provider, identity, scope)?.id ??
+      null;
+    if (existingId === null) {
+      const { id } = connections.create({
+        provider: attempt.provider,
+        identity,
+        scope,
+        authMethod: attempt.method,
+        interface: connector.interface,
+        connectorVersion: connector.version,
+      });
+      await lease.hold(id);
+      return { connectionId: id, created: true, previous: null };
+    }
+    // Also extends a lease held since before the refresh.
+    await lease.hold(existingId);
+    const previous = this.workingSignIn(existingId);
+    if (attempt.connectionId)
+      this.rekeyBeforeReconnect(existingId, connector, credential, identity);
+    try {
+      connections.reconnected(existingId, identity, attempt.method, connector.version);
+    } catch (error) {
+      if (!(error instanceof IdentityMismatchError)) throw error;
+      throw new CheckFailedError(classified("identity_mismatch", error.message));
+    }
+    return { connectionId: existingId, created: false, previous };
+  }
+
+  /** The sign-in to fall back to, or null when the connection has none that works. */
+  private workingSignIn(connectionId: string): WorkingSignIn | null {
+    const connection = this.deps.connections.get(connectionId);
+    if (!connection || connection.state === "reconnect_required") return null;
+    const credential = this.deps.credentials.read(connectionId);
+    if (credential === "missing" || credential === "unreadable") return null;
+    return { connection, credential };
+  }
+
+  /** Capabilities and one collection with the new credentials. Only a definitive failure undoes the connect. */
+  private async firstCollection(
+    connector: Connector,
+    target: ConnectTarget,
+    credential: StoredCredential,
+    identity: Identity,
+  ): Promise<void> {
+    const { connections, snapshots } = this.deps;
+    const { connectionId } = target;
+    const run = snapshots.startRun(connectionId);
+    try {
+      const capabilities = await connector.capabilities(credential, identity);
+      snapshots.setCapabilities(connectionId, capabilities);
+      const result = await connector.collect(credential, identity);
+      snapshots.record(connectionId, run.id, result, connector.version);
       const partial =
         result.failures.length > 0 || result.metrics.some((m) => m.availability !== "available");
-      this.deps.connections.markSuccess(
+      connections.markSuccess(
         connectionId,
         new Date(result.observedAt),
         partial ? "partial" : "ready",
       );
-      this.deps.snapshots.finishRun(run.id, partial ? "partial" : "succeeded");
+      snapshots.finishRun(run.id, partial ? "partial" : "succeeded");
     } catch (error) {
-      const classifiedError = connector.classify(error);
-      this.deps.snapshots.finishRun(run.id, outcomeFor(classifiedError), classifiedError);
-      if (classifiedError.class === "definitive") {
-        this.deps.credentials.delete(connectionId);
-        if (created) this.deps.connections.delete(connectionId);
-        else this.deps.connections.requireReconnect(connectionId, "token_rejected");
-        this.fail(attemptId, classifiedError);
-        return;
+      const reason = safeClassify(connector, error);
+      if (reason.class === "definitive") {
+        this.undo(target, run.id, reason);
+        throw new CheckFailedError(reason);
       }
-      // Identity worked and credentials are stored; the first collection failing is a partial connection.
-      this.deps.connections.markSuccess(connectionId, this.now(), "partial");
+      // Identity worked and credentials are stored; no reading yet, so the last success stays as it was.
+      snapshots.finishRun(run.id, outcomeFor(reason), reason);
+      connections.markPartial(connectionId);
     }
-    this.deps.attempts.transition(attemptId, "succeeded");
-    this.bind(attemptId, connectionId);
   }
 
-  private bind(attemptId: string, connectionId: string): void {
-    // The attempt row keeps its connection id so the browser can navigate to the result.
-    this.deps.attempts.bindConnection(attemptId, connectionId);
+  /** The provider refused the new credentials: put back what the connection had before them. */
+  private undo(target: ConnectTarget, runId: string, reason: ClassifiedError): void {
+    const { connections, credentials, snapshots } = this.deps;
+    const { connectionId, created, previous } = target;
+    if (created) {
+      connections.delete(connectionId);
+      return;
+    }
+    if (previous) {
+      const { connection, credential } = previous;
+      credentials.put(connectionId, credential, credential.refreshState);
+      connections.restore(connection);
+      // Kept, it would count against the working credential as its first rejection.
+      snapshots.discardRun(runId);
+      return;
+    }
+    snapshots.finishRun(runId, outcomeFor(reason), reason);
+    credentials.delete(connectionId);
+    connections.requireReconnect(connectionId, "token_rejected");
   }
 
   private fail(attemptId: string, error: ClassifiedError): void {
     const attempt = this.deps.attempts.get(attemptId);
+    // Deleting the connection of a Reconnect deletes its attempt too.
     if (!attempt) return;
     const to: AttemptState = error.category === "approval_expired" ? "expired" : "failed";
     this.deps.attempts.transition(attemptId, to, error);
@@ -428,6 +631,14 @@ export class ConnectService {
   }
 }
 
+/** Whether the attempt still waits for the owner or the provider, so it can be cancelled or expire. */
+function isWaiting(attempt: AttemptRow): boolean {
+  return (
+    attempt.state !== "validating" &&
+    !(terminalAttemptStates as readonly AttemptState[]).includes(attempt.state)
+  );
+}
+
 function parseNextStep(raw: unknown): NextStepPayload | null {
   const parsed = nextStepPayloadSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
@@ -445,9 +656,28 @@ function safeClassify(connector: Connector, error: unknown): ClassifiedError {
   }
 }
 
+/** Whether both identities are fingerprints of a key, `<kind>:<fingerprint>`, of the same kind. */
+function isKeyReplacement(row: ConnectionRow, identity: Identity): boolean {
+  if (identity.assurance !== "weak" || row.workspaceId !== identity.workspaceId) return false;
+  const [kind, fingerprint] = identity.providerAccountId.split(":", 2);
+  return fingerprint !== undefined && row.providerAccountId.startsWith(`${kind}:`);
+}
+
+/** One refresh call. A throw counts as a transient failure. */
+async function refreshOnce(
+  connector: Connector,
+  credential: StoredCredential,
+): Promise<RefreshResult> {
+  try {
+    return await connector.refresh(credential);
+  } catch (error) {
+    return { status: "transient", error: safeClassify(connector, error) };
+  }
+}
+
 /**
  * One refresh call and its persistence. A rotated credential is stored before anyone uses it,
- * and the stored refresh state follows the result. A throw counts as a transient failure.
+ * and the stored refresh state follows the result.
  */
 export async function refreshAndStore(
   credentials: CredentialStore,
@@ -455,12 +685,7 @@ export async function refreshAndStore(
   connector: Connector,
   credential: StoredCredential,
 ): Promise<RefreshResult> {
-  let result: RefreshResult;
-  try {
-    result = await connector.refresh(credential);
-  } catch (error) {
-    result = { status: "transient", error: safeClassify(connector, error) };
-  }
+  const result = await refreshOnce(connector, credential);
   switch (result.status) {
     case "refreshed":
       credentials.put(connectionId, result.credential, "fresh");

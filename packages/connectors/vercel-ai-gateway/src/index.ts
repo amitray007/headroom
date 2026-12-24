@@ -29,7 +29,7 @@ import {
 
 import { keyPageUrl } from "./endpoints.ts";
 
-export const vercelConnectorVersion = "0.1.0";
+export const vercelConnectorVersion = "0.1.1";
 
 /** The SDK's own fetch type, so tests can substitute a stub without casts. */
 export type FetchLike = NonNullable<GatewayProviderSettings["fetch"]>;
@@ -37,8 +37,27 @@ export type FetchLike = NonNullable<GatewayProviderSettings["fetch"]>;
 export interface VercelConnectorOptions {
   readonly fetch?: FetchLike;
   readonly now?: () => number;
-  /** Days of spend report to request each collection. */
+  /** Days the spend report covers, today included. */
   readonly spendDays?: number;
+}
+
+const hourMs = 60 * 60_000;
+/** The spend report is billed per query, so an answer, total or refusal, stands this long. */
+const spendQueryMs = 12 * hourMs;
+/** A temporary failure answers nothing, so it is asked again sooner. */
+const spendRetryMs = hourMs;
+/** A total kept through temporary failures is marked with the failure once it is older than this. */
+const spendStaleMs = 24 * hourMs;
+
+/** What a spend read gives: a total, why it is missing or old, or both. */
+interface SpendReading {
+  readonly total: string | null;
+  readonly failure: ClassifiedError | null;
+}
+
+interface CachedSpend extends SpendReading {
+  readonly totalAt: number;
+  readonly nextQueryAt: number;
 }
 
 const credentialSchema = z.object({ apiKey: z.string().min(1) });
@@ -60,6 +79,68 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
 
   function gateway(apiKey: string) {
     return createGateway({ apiKey, fetch: timedFetch });
+  }
+
+  /** Kept by key fingerprint, in memory only: a restart costs one more query. */
+  const spendCache = new Map<string, CachedSpend>();
+
+  async function querySpend(apiKey: string, at: number): Promise<SpendReading> {
+    // Both dates are included, so the range starts one day less than its length back.
+    const start = new Date(at - (spendDays - 1) * 24 * 60 * 60 * 1000);
+    try {
+      const report = spendSchema.parse(
+        await call(
+          () =>
+            gateway(apiKey).getSpendReport({
+              startDate: isoDate(start),
+              endDate: isoDate(new Date(at)),
+              groupBy: "day",
+            }),
+          "spend report",
+        ),
+      );
+      const total = report.results.reduce((sum, row) => sum + row.totalCost, 0);
+      return { total: total.toFixed(6), failure: null };
+    } catch (error) {
+      const failure = classify(error);
+      // A spend report the plan does not include is a capability gap, never a reconnect.
+      return {
+        total: null,
+        failure:
+          failure.class === "definitive"
+            ? { ...failure, category: "permission_denied", class: "capability" }
+            : failure,
+      };
+    }
+  }
+
+  async function refreshSpend(
+    apiKey: string,
+    at: number,
+    cached: CachedSpend | undefined,
+  ): Promise<CachedSpend> {
+    const reading = await querySpend(apiKey, at);
+    if (reading.failure?.class !== "transient")
+      return { ...reading, totalAt: at, nextQueryAt: at + spendQueryMs };
+    // A temporary failure says nothing new, so an earlier total stands.
+    return {
+      total: cached?.total ?? null,
+      totalAt: cached?.totalAt ?? at,
+      failure: reading.failure,
+      nextQueryAt: at + spendRetryMs,
+    };
+  }
+
+  async function readSpend(apiKey: string, at: number): Promise<SpendReading> {
+    const key = fingerprintOf(apiKey);
+    let cached = spendCache.get(key);
+    if (!cached || at >= cached.nextQueryAt) {
+      cached = await refreshSpend(apiKey, at, cached);
+      spendCache.set(key, cached);
+    }
+    const { total, totalAt, failure } = cached;
+    const recent = total !== null && at - totalAt <= spendStaleMs;
+    return { total, failure: recent ? null : failure };
   }
 
   return {
@@ -108,9 +189,8 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
     async identity(credential: StoredCredential): Promise<Identity> {
       const { apiKey } = credentialSchema.parse(credential.secret);
       await call(() => gateway(apiKey).getCredits(), "credits");
-      const fingerprint = new Bun.CryptoHasher("sha256").update(apiKey).digest("hex").slice(0, 16);
       return {
-        providerAccountId: `gateway-key:${fingerprint}`,
+        providerAccountId: `gateway-key:${fingerprintOf(apiKey)}`,
         workspaceId: null,
         label: "Vercel AI Gateway",
         assurance: "weak",
@@ -156,52 +236,18 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
           interface: "official",
         },
       ];
-      const failures: ClassifiedError[] = [];
-      const end = new Date(observedAt);
-      const start = new Date(observedAt - spendDays * 24 * 60 * 60 * 1000);
-      try {
-        const report = spendSchema.parse(
-          await call(
-            () =>
-              client.getSpendReport({
-                startDate: isoDate(start),
-                endDate: isoDate(end),
-                groupBy: "day",
-              }),
-            "spend report",
-          ),
-        );
-        const total = report.results.reduce((sum, row) => sum + row.totalCost, 0);
-        metrics.push({
-          providerMetricKey: `spend.${spendDays}d`,
-          kind: "spend",
-          scope: "team",
-          valueText: total.toFixed(6),
-          unit: "USD",
-          windowStart: start.getTime(),
-          windowEnd: end.getTime(),
-          availability: "available",
-          interface: "official",
-        });
-      } catch (error) {
-        const failure = classify(error);
-        // A spend report the plan does not include is a capability gap, never a reconnect.
-        failures.push(
-          failure.class === "definitive"
-            ? { ...failure, category: "permission_denied", class: "capability" }
-            : failure,
-        );
-        metrics.push({
-          providerMetricKey: `spend.${spendDays}d`,
-          kind: "spend",
-          scope: "team",
-          valueText: null,
-          unit: "USD",
-          availability: spendAvailability(failure),
-          interface: "official",
-        });
-      }
-      return { observedAt, metrics, failures };
+      const spend = await readSpend(apiKey, observedAt);
+      metrics.push({
+        providerMetricKey: `spend.${spendDays}d`,
+        kind: "spend",
+        scope: "team",
+        valueText: spend.total,
+        unit: "USD",
+        availability:
+          spend.total === null && spend.failure ? spendAvailability(spend.failure) : "available",
+        interface: "official",
+      });
+      return { observedAt, metrics, failures: spend.failure ? [spend.failure] : [] };
     },
 
     refresh(): Promise<RefreshResult> {
@@ -215,6 +261,10 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
 
     classify,
   };
+}
+
+function fingerprintOf(apiKey: string): string {
+  return new Bun.CryptoHasher("sha256").update(apiKey).digest("hex").slice(0, 16);
 }
 
 async function call<T>(fn: () => Promise<T>, what: string): Promise<T> {
@@ -233,7 +283,7 @@ function toConnectorError(error: unknown, what: string): ConnectorError {
   if (error instanceof GatewayForbiddenError)
     return new ConnectorError("permission_denied", `${what}: not permitted`);
   if (error instanceof GatewayRateLimitError) {
-    return new ConnectorError("rate_limited", `${what}: rate limited`, 60_000);
+    return new ConnectorError("rate_limited", `${what}: rate limited`);
   }
   if (error instanceof GatewayError) {
     // The SDK wraps most HTTP failures in a generic response error; the status code is the signal.
@@ -241,7 +291,7 @@ function toConnectorError(error: unknown, what: string): ConnectorError {
     if (status === 401)
       return new ConnectorError("authentication_required", `${what}: key rejected`);
     if (status === 403) return new ConnectorError("permission_denied", `${what}: not permitted`);
-    if (status === 429) return new ConnectorError("rate_limited", `${what}: rate limited`, 60_000);
+    if (status === 429) return new ConnectorError("rate_limited", `${what}: rate limited`);
     if (status >= 500)
       return new ConnectorError("provider_unavailable", `${what}: gateway returned ${status}`);
     return new ConnectorError("invalid_response", `${what}: gateway returned ${status}`);

@@ -79,13 +79,13 @@ describe("demo site API reads", () => {
 
 describe("demo site API writes", () => {
   test("settings are kept for the session", async () => {
-    const saved = await api.saveSettings({ ...defaultSettings, lowThresholdPercent: 20 });
+    const saved = await api.saveSettings({ lowThresholdPercent: 20 });
     expect(saved.settings.lowThresholdPercent).toBe(20);
     expect((await api.settings()).settings.lowThresholdPercent).toBe(20);
   });
 
-  test("a settings document that does not parse is refused", () => {
-    expect(handleDemoRequest("PUT", "/api/settings", { nope: 1 }).status).toBe(400);
+  test("a settings change that does not parse is refused", () => {
+    expect(handleDemoRequest("PATCH", "/api/settings", { nope: 1 }).status).toBe(400);
   });
 
   test("every other change gets the demo refusal", async () => {

@@ -82,3 +82,30 @@ export const settingsSchema = z.object({
   }),
 });
 export type Settings = z.infer<typeof settingsSchema>;
+
+/** The keys one change touches. Everything left out keeps the value the server holds. */
+export const settingsPatchSchema = z.strictObject({
+  ...settingsSchema.omit({ notifications: true }).exactPartial().shape,
+  notifications: z
+    .strictObject({
+      ...settingsSchema.shape.notifications.exactPartial().shape,
+      kinds: z.partialRecord(notificationKindSchema, z.boolean()).exactOptional(),
+    })
+    .exactOptional(),
+});
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+
+/** The settings after one change. Providers and notification kinds merge entry by entry. */
+export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Settings {
+  const { notifications, providers, ...rest } = patch;
+  return {
+    ...settings,
+    ...rest,
+    providers: { ...settings.providers, ...providers },
+    notifications: {
+      ...settings.notifications,
+      ...notifications,
+      kinds: { ...settings.notifications.kinds, ...notifications?.kinds },
+    },
+  };
+}

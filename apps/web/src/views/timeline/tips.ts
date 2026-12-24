@@ -67,12 +67,11 @@ export function windowTip(lane: Lane, role: Role, context: TipContext): PopoverC
   const title = `${laneName(lane.connection)} · ${kindLabel(lane.kind)}`;
   const stale = staleLines(lane, context);
   if (role === "prev") {
-    const start = lane.start - lane.lengthMs;
     return {
       title,
       when: `Earlier window · ended ${exactFull(lane.start, now, clock)}`,
       lines: [
-        { text: `Opened ${exactFull(start, now, clock)}` },
+        { text: `Opened ${exactFull(lane.prevStart, now, clock)}` },
         { text: "Worked out from the window length" },
       ],
     };
@@ -85,9 +84,7 @@ export function windowTip(lane: Lane, role: Role, context: TipContext): PopoverC
         ? "Next window · starts on next use"
         : `Next window · opens ${exactFull(lane.end, now, clock)}`,
       lines: [
-        ...(idleNext
-          ? []
-          : [{ text: `Resets ${exactFull(lane.end + lane.lengthMs, now, clock)}` }]),
+        ...(idleNext ? [] : [{ text: `Resets ${exactFull(lane.nextEnd, now, clock)}` }]),
         { text: "Opens when this one resets" },
       ],
     };
@@ -110,7 +107,9 @@ export function windowTip(lane: Lane, role: Role, context: TipContext): PopoverC
       lines: [
         ...meters,
         { text: `Opened ${exactFull(lane.start, now, clock)}` },
-        { text: "Last reading, from before it ended" },
+        ...(lane.meters.some((meter) => meter.used !== null)
+          ? [{ text: "Last reading, from before it ended" }]
+          : []),
         ...stale,
       ],
     };

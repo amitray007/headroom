@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 
-import { AlertIcon, PauseIcon } from "../../icons.tsx";
+import { statusOf } from "@headroom/view-model/labels";
 import { formatNumber } from "@headroom/view-model/present";
 import { When } from "../../lib/when.tsx";
 import { Bar } from "../../ui/bar.tsx";
 import { Breakable } from "../../ui/breakable.tsx";
 import { cx } from "../../ui/cx.ts";
+import { StatusPill, statusKindOf } from "../../ui/pill.tsx";
 import { VerifiedSeal } from "../../ui/verified-seal.tsx";
 import {
   balanceKey,
@@ -124,7 +125,7 @@ function WindowCell(props: { readonly row: Row; readonly column: Column; readonl
       figure={figureOfWindow(window, provider, look)}
       name={name}
       caption={<ResetLine window={window} />}
-      limiting={!row.inactive && row.room.limiting?.key === window.key}
+      limiting={!row.outOfDate && row.room.limiting?.key === window.key}
     />
   );
 }
@@ -132,7 +133,7 @@ function WindowCell(props: { readonly row: Row; readonly column: Column; readonl
 function RoomCell(props: { readonly row: Row; readonly look: Look }) {
   const { row, look } = props;
   const { room } = row;
-  if (row.inactive) {
+  if (row.outOfDate) {
     return <Mini figure={{ kind: "unknown" }} name="Room left" caption="Not counted" large />;
   }
   if (room.left === null) {
@@ -169,7 +170,7 @@ function RoomCell(props: { readonly row: Row; readonly look: Look }) {
 function AccountCell(props: { readonly row: Row; readonly recommended: boolean }) {
   const { row } = props;
   const at = row.connection.lastSuccessAt;
-  const paused = row.connection.state === "paused";
+  const status = statusOf(row.connection).word;
   return (
     <div className="cmp-acct">
       <div className="line">
@@ -186,12 +187,10 @@ function AccountCell(props: { readonly row: Row; readonly recommended: boolean }
         </span>
         {props.recommended ? <VerifiedSeal size="sm" label="Recommended right now" /> : null}
       </div>
-      {row.inactive ? (
+      {status === "Active" ? null : <StatusPill kind={statusKindOf(status)} />}
+      {row.outOfDate ? (
         <>
-          <span className="why">
-            {paused ? <PauseIcon /> : <AlertIcon />}
-            {paused ? "Paused. Not counted." : "Disconnected. Not counted."}
-          </span>
+          <span className="why">Not counted.</span>
           {at === null ? null : (
             <span className="sub">
               <When at={at} kind="ago" prefix="Updated" />
@@ -268,7 +267,7 @@ export function Matrix(props: {
           </thead>
           <tbody>
             {props.rows.map((row) => (
-              <tr key={row.connection.id} className={row.inactive ? "inactive" : undefined}>
+              <tr key={row.connection.id} className={row.outOfDate ? "inactive" : undefined}>
                 <th scope="row">
                   <AccountCell row={row} recommended={row.connection.id === props.bestId} />
                 </th>
@@ -297,18 +296,17 @@ function MetricRow(props: {
   readonly children: ReactNode;
 }) {
   const { row } = props;
+  const status = statusOf(row.connection).word;
   return (
-    <li className={cx("cmp-m-row", row.inactive && "inactive")}>
+    <li className={cx("cmp-m-row", row.outOfDate && "inactive")}>
       <span className="cmp-m-name">
         <span>
           {row.name}
           {row.plan === null ? null : <span className="plan">{` · ${row.plan}`}</span>}
           {props.recommended ? <VerifiedSeal size="sm" label="Recommended right now" /> : null}
         </span>
-        {row.inactive ? (
-          <span className="who">
-            {row.connection.state === "paused" ? "Paused" : "Disconnected"}
-          </span>
+        {status !== "Active" ? (
+          <span className="who">{status}</span>
         ) : props.shared && row.connection.identity !== null ? (
           <span className="who">{row.connection.identity}</span>
         ) : null}

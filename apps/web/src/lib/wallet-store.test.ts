@@ -46,6 +46,9 @@ function fakeClient(options: { reject?: (what: string) => Error | null } = {}) {
   return { client, calls, gates };
 }
 
+const settle = () => Bun.sleep(0);
+const idle = (): void => {};
+
 describe("wallet store", () => {
   test("loads the server book; a failed load is flagged", async () => {
     const { client } = fakeClient();
@@ -135,6 +138,22 @@ describe("wallet store", () => {
     await second;
     expect(order).toEqual(["start a", "end a", "start t", "end t"]);
   });
+  test("a slow read holds up no save, and never lands over it", async () => {
+    const { client } = fakeClient();
+    const answers: ((book: ServerWallet) => void)[] = [];
+    const store = createWalletStore({
+      ...client,
+      wallet: () => new Promise((done) => answers.push(done)),
+    });
+    const first = store.load();
+    answers[0]?.(server());
+    await first;
+    const slow = store.load();
+    await store.setCost("a", { kind: "free" });
+    answers[1]?.(server());
+    await slow;
+    expect(Object.keys(store.getState().costs)).toEqual(["a"]);
+  });
   test("Demo Mode edits stay in memory", () => {
     const store = createWalletStore(fakeClient().client);
     let made = 0;
@@ -149,5 +168,63 @@ describe("wallet store", () => {
     expect(store.demo("1:100", make).displayCurrency).toBe("GBP");
     expect(store.demo("2:200", make)).toBe(emptyBook);
     expect(made).toBe(2);
+  });
+  test("an open page reads again each minute and when shown, never while hidden", async () => {
+    const { client } = fakeClient();
+    let reads = 0;
+    let down = false;
+    const counted: WalletClient = {
+      ...client,
+      wallet: () => {
+        reads += 1;
+        return down ? Promise.reject(new Error("down")) : client.wallet();
+      },
+    };
+    const page = { visibilityState: "visible", shown: () => {} };
+    let tick = idle;
+    const store = createWalletStore(counted, {
+      visibility: {
+        get visibilityState() {
+          return page.visibilityState;
+        },
+        addEventListener: (_type, listener) => {
+          page.shown = listener;
+        },
+        removeEventListener: () => {
+          page.shown = () => {};
+        },
+      },
+      every: (run) => {
+        tick = run;
+        return () => {
+          tick = idle;
+        };
+      },
+    });
+    const stop = store.subscribe(() => {});
+    await store.load();
+
+    await client.setCost("a", { kind: "free" });
+    tick();
+    await settle();
+    expect(store.getState().costs).toEqual({ a: { kind: "free" } });
+
+    page.visibilityState = "hidden";
+    tick();
+    page.shown();
+    await settle();
+    expect(reads).toBe(2);
+
+    page.visibilityState = "visible";
+    down = true;
+    page.shown();
+    await settle();
+    expect(reads).toBe(3);
+    expect(store.getState()).toMatchObject({ loadFailed: false, costs: { a: { kind: "free" } } });
+
+    stop();
+    tick();
+    page.shown();
+    expect(reads).toBe(3);
   });
 });

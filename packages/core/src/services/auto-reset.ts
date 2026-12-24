@@ -4,6 +4,7 @@ import type { AutomationStore } from "../automation.ts";
 import type { ConnectionStore } from "../lifecycle.ts";
 import type { SnapshotStore } from "../snapshots.ts";
 import {
+  autoResetSessionMaxHoursLeft,
   defaultAutoResetRule,
   type AccountEventDetail,
   type AutoResetRule,
@@ -23,7 +24,7 @@ import { ActionsDisabledError, type ActionService } from "./actions.ts";
 export interface AutoResetServiceOptions {
   readonly automation: Pick<AutomationStore, "autoReset">;
   readonly connections: Pick<ConnectionStore, "get">;
-  readonly snapshots: Pick<SnapshotStore, "latest" | "latestRun">;
+  readonly snapshots: Pick<SnapshotStore, "latest" | "latestRun" | "lastListedResetCredits">;
   readonly actionRows: Pick<ActionStore, "automaticSince" | "latestRequestedAt">;
   readonly events: Pick<AccountEventStore, "record">;
   readonly actions: Pick<ActionService, "perform" | "enabled" | "supported">;
@@ -64,6 +65,12 @@ export const expiryRetryBaseMs = 30_000;
 /** A reading this recent counts as fresh for a use-before-expiry attempt. */
 export const expiryFreshMs = 60_000;
 
+function minHoursLeft(rule: AutoResetRule, seconds: number): number {
+  return seconds <= sessionMaxSeconds
+    ? Math.min(rule.minHoursLeft, autoResetSessionMaxHoursLeft)
+    : rule.minHoursLeft;
+}
+
 function watches(rule: AutoResetRule, seconds: number): boolean {
   const weekly = seconds >= weeklyMinSeconds;
   const session = seconds <= sessionMaxSeconds;
@@ -95,6 +102,13 @@ function limitWindows(
     .toSorted((a, b) => b.seconds - a.seconds);
 }
 
+/** True when the provider reports that no banked reset is left, so an older list is out of date. */
+function countsNoResets(latest: Latest): boolean {
+  return latest.metrics.some(
+    (metric) => metric.kind === "reset_inventory" && metric.valueNum === 0,
+  );
+}
+
 export class AutoResetService {
   /**
    * Use-before-expiry tries per `connectionId:creditId`. A try counts whether the action ran, threw
@@ -117,7 +131,7 @@ export class AutoResetService {
       (window) =>
         watches(rule, window.seconds) &&
         window.percent >= rule.thresholdPercent &&
-        window.resetsAt - now > rule.minHoursLeft * hourMs,
+        window.resetsAt - now > minHoursLeft(rule, window.seconds) * hourMs,
     );
     if (candidates.length === 0) return { status: "skipped", reason: "no_window" };
 
@@ -158,7 +172,7 @@ export class AutoResetService {
     return (
       !("status" in found) &&
       !this.backingOff(found.key, now) &&
-      !this.fresh(connectionId, found.key, now)
+      !(found.listed && this.fresh(connectionId, found.key, now))
     );
   }
 
@@ -167,7 +181,8 @@ export class AutoResetService {
    * An account with no stored rule uses the default, which has this trigger on. Each try needs a
    * reading from the last minute, taken after the previous try and after the account's newest
    * action, that still lists the credit as usable inside the lead time: a credit that left the
-   * inventory was used, and an unconfirmed attempt may have applied. After a try, the next waits
+   * inventory was used, and an unconfirmed attempt may have applied. A reading that could not list
+   * the credits asks for another one, and nothing is used from an older list. After a try, the next waits
    * `expiryRetryBaseMs`, doubling each time, or longer when the provider sent a Retry-After.
    */
   async beforeExpiry(connectionId: string, now: number): Promise<AutoResetOutcome> {
@@ -180,7 +195,7 @@ export class AutoResetService {
     // Recorded before the call, so a throw still counts as a try.
     const entry = { count: (this.tries.get(found.key)?.count ?? 0) + 1, at: now, notBefore: 0 };
     this.tries.set(found.key, entry);
-    if (!fresh) return { status: "skipped", reason: "no_fresh_reading" };
+    if (!fresh || !found.listed) return { status: "skipped", reason: "no_fresh_reading" };
 
     const window = limitWindows(found.latest)[0];
     const outcome = await this.fire(connectionId, now, found.creditId, window?.key ?? null, {
@@ -205,17 +220,27 @@ export class AutoResetService {
     return this.deps.snapshots.latest(connectionId) ?? { status: "skipped", reason: "no_snapshot" };
   }
 
-  /** The usable credit that expires first inside the lead time, in the latest reading. */
+  /**
+   * The usable credit that expires first inside the lead time. `listed` is false when the latest
+   * reading could not list the credits and this one comes from an older list.
+   */
   private expiring(
     connectionId: string,
     now: number,
-  ): { latest: Latest; creditId: string; expiresAt: number; key: string } | Skipped {
+  ):
+    | { latest: Latest; creditId: string; expiresAt: number; key: string; listed: boolean }
+    | Skipped {
     const rule = this.deps.automation.autoReset(connectionId) ?? defaultAutoResetRule;
     if (!rule.beforeExpiry) return { status: "skipped", reason: "expiry_disabled" };
     const latest = this.ready(connectionId);
     if ("status" in latest) return latest;
     const leadMs = rule.beforeExpiryMinutes * 60_000;
-    const credit = latest.resetCredits
+    const listed = latest.resetCredits.length > 0;
+    const credits =
+      listed || countsNoResets(latest)
+        ? latest.resetCredits
+        : this.deps.snapshots.lastListedResetCredits(connectionId);
+    const credit = credits
       .flatMap((c) => {
         const expiresAt = c.expiresAt?.getTime();
         if (!c.usable || expiresAt === undefined || expiresAt <= now) return [];
@@ -223,7 +248,7 @@ export class AutoResetService {
       })
       .toSorted((a, b) => a.expiresAt - b.expiresAt)[0];
     if (!credit) return { status: "skipped", reason: "no_credit" };
-    return { latest, ...credit, key: `${connectionId}:${credit.creditId}` };
+    return { latest, ...credit, key: `${connectionId}:${credit.creditId}`, listed };
   }
 
   private backingOff(key: string, now: number): boolean {

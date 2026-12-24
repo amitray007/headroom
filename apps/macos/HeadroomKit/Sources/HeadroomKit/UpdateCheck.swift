@@ -102,6 +102,31 @@ public enum HomebrewUpdate {
     candidates.first(where: isExecutable)
   }
 
+  public enum Outcome: Equatable, Sendable {
+    case reopen
+    case failed(String)
+  }
+
+  /// What to do after a run. Homebrew also exits 0 when it had nothing newer to install, and
+  /// reopening then would only offer the same update again.
+  public static func outcome(
+    status: Int32, output: String, running: String, installed: String?
+  ) -> Outcome {
+    guard status == 0 else { return .failed(reason(output: output, status: status)) }
+    return installed == nil || installed == running
+      ? .failed("Homebrew does not have this version yet. Try again later.") : .reopen
+  }
+
+  /// The version of the app on disk now. `Bundle` keeps what it read at launch.
+  public static func installedVersion(of app: URL) -> String? {
+    let plist = app.appending(path: "Contents/Info.plist")
+    guard let data = try? Data(contentsOf: plist),
+      let info = try? PropertyListSerialization.propertyList(from: data, format: nil)
+        as? [String: Any]
+    else { return nil }
+    return info["CFBundleShortVersionString"] as? String
+  }
+
   /// One short line for a failed run: the last line brew printed, or the exit status.
   public static func reason(output: String, status: Int32) -> String {
     let line =

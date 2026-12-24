@@ -1,6 +1,8 @@
 /* eslint-disable no-await-in-loop -- the steps of a test run in order */
 import { describe, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import type { NotificationEvent } from "@headroom/core/contracts";
 
 import { testContext } from "../test-helpers.ts";
@@ -267,6 +269,30 @@ describe("NotificationDispatcher", () => {
     setEvents([syntheticEvent({ id: "c1:running_low:seven_day:1:20" })]);
     await ctx.dispatcher.dispatch(t0 + minute);
     expect(sent).toHaveLength(2);
+  });
+
+  test("a group that became a supergroup gets the new chat id and the message once more", async () => {
+    const calls: unknown[] = [];
+    const fetchFn: Fetch = async (_url, init) => {
+      const { chat_id } = z.object({ chat_id: z.string() }).parse(JSON.parse(bodyText(init)));
+      calls.push(chat_id);
+      return chat_id === "-100"
+        ? Response.json(
+            { ok: false, error_code: 400, parameters: { migrate_to_chat_id: -100999 } },
+            { status: 400 },
+          )
+        : Response.json({ ok: true, result: {} });
+    };
+    const events = [syntheticEvent(), syntheticEvent({ id: "second" })];
+    const ctx = testContext({}, { fetch: fetchFn, derive: () => events });
+    const channel = ctx.channels.create(
+      "telegram",
+      { botToken: token, chatId: "-100" },
+      { includeIdentity: false, label: "@synthetic_bot" },
+    );
+    expect(await ctx.dispatcher.dispatch(t0)).toEqual({ sent: 2, delivered: 2, failed: 0 });
+    expect(calls).toEqual(["-100", "-100999", "-100999"]);
+    expect(ctx.channels.secretConfig(channel.id)).toMatchObject({ chatId: "-100999" });
   });
 
   test("Telegram retry_after wins over a shorter backoff", () => {

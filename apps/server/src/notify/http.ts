@@ -12,6 +12,8 @@ export type SendResult =
       readonly failure: NotificationDeliveryFailure;
       /** Seconds the receiver asked us to wait, when it said so (Telegram 429). */
       readonly retryAfterSeconds?: number;
+      /** The chat's new id, when Telegram upgraded the group to a supergroup. */
+      readonly movedToChatId?: string;
     };
 
 const requestTimeoutMs = 10_000;

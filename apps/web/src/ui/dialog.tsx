@@ -4,10 +4,11 @@ import { ChevronLeftIcon, CloseIcon } from "../icons.tsx";
 import { Button } from "./button.tsx";
 import { isPhone } from "../lib/use-phone.ts";
 import { cx } from "./cx.ts";
+import { createOutsidePress } from "./outside-press.ts";
 import { SheetGrip } from "./sheet-grip.tsx";
 
 /**
- * A modal dialog on the native <dialog> element. It closes on Escape, on a press of the backdrop and on the
+ * A modal dialog on the native <dialog> element. It closes on Escape, on a press that begins and ends on the backdrop, and on the
  * close button, then calls `onClose`; the browser returns focus to the control that opened it. The body
  * scrolls when the dialog is taller than the window. On a phone it is a bottom sheet that a pull down closes.
  */
@@ -39,13 +40,20 @@ export function Dialog(props: {
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
+    const press = createOutsidePress(dialog);
+    const onDown = (event: PointerEvent): void => press.down(event.target);
+    const onUp = (event: PointerEvent): void => press.up(event.target);
     const onBackdrop = (event: MouseEvent): void => {
-      if (event.target === dialog) dialog.close();
+      if (event.target === dialog && press.outside()) dialog.close();
     };
     const onNativeClose = (): void => onClose();
+    dialog.addEventListener("pointerdown", onDown);
+    dialog.addEventListener("pointerup", onUp);
     dialog.addEventListener("click", onBackdrop);
     dialog.addEventListener("close", onNativeClose);
     return () => {
+      dialog.removeEventListener("pointerdown", onDown);
+      dialog.removeEventListener("pointerup", onUp);
       dialog.removeEventListener("click", onBackdrop);
       dialog.removeEventListener("close", onNativeClose);
     };

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { midnightOf } from "./format.ts";
 import { seriesOf, type Weekly } from "./test-series.ts";
-import { todayHeadline, todayOf } from "./today.ts";
+import { learningOf, todayHeadline, todayOf } from "./today.ts";
 
 const hour = 3_600_000;
 /** A Tuesday, 15:00 local time. */
@@ -56,11 +56,33 @@ describe("today against a usual day", () => {
     expect(today.uses[0]?.usual).toBeCloseTo(18, 0);
   });
 
+  test("compares only the hours today has read, so an outage is not a quiet morning", () => {
+    const series = seriesOf(now, steady("a", 1, 1));
+    const offUntilNoon = (value: number | null, slot: number) => {
+      const at = series.from + slot * hour;
+      return at >= midnight && at < midnight + 12 * hour ? null : value;
+    };
+    const [account] = series.accounts;
+    if (account === undefined) throw new Error("no account");
+    const gapped = { ...account, hourly: account.hourly.map(offUntilNoon) };
+    const [use] = todayOf({ ...series, accounts: [gapped] }).uses;
+    expect(use?.today).toBeCloseTo(3, 1);
+    expect(use?.usual).toBeCloseTo(3, 1);
+    expect(use?.mood).toBe("usual");
+  });
+
   test("says nothing without enough comparable days", () => {
     const today = todayOf(seriesOf(now, steady("new", 0.4, 0.4, 0)));
     expect(today.uses).toEqual([]);
     expect(todayHeadline(today)).toBe("Not enough history yet");
   });
+});
+
+test("an account with no readings has learned no day", () => {
+  const series = seriesOf(now, steady("a", 1, 1));
+  const [account] = series.accounts;
+  const silent = { ...account!, hourly: account!.hourly.map(() => null) };
+  expect(learningOf({ ...series, accounts: [silent] }).map((item) => item.days)).toEqual([0]);
 });
 
 test("the same hours every day read as usual, minutes into an hour", () => {

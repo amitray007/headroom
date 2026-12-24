@@ -1,8 +1,7 @@
-import type { Provider } from "@headroom/core/contracts";
+import type { Provider, SettingsPatch } from "@headroom/core/contracts";
 import { providerName } from "@headroom/view-model/labels";
 
 import { useSettings } from "../lib/settings.tsx";
-import type { SettingsPatch } from "../lib/settings-store.ts";
 import { Section, SwitchRow } from "./settings-rows.tsx";
 import "./providers-tab.css";
 

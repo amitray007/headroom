@@ -44,6 +44,18 @@ function build(
   });
 }
 
+const failedRun = (failureStreak: number) => ({
+  startedAt: now,
+  finishedAt: now,
+  outcome: "provider_unavailable" as const,
+  retryAfter: null,
+  error: null,
+  failureStreak,
+});
+
+const failingAfter = (streak: number) =>
+  build([connection("claude", { latestRun: failedRun(streak) })]).accounts[0]?.failing;
+
 describe("app feed", () => {
   test("all demo providers parse, with only explicit public fields", () => {
     for (const seed of [1, 2, 42]) {
@@ -243,6 +255,28 @@ describe("app feed", () => {
     expect(parts).toEqual({ seven_day: false, "limits.Fable": true, seven_day_sonnet: true });
   });
 
+  test("Codex extra limits and Grok product shares are parts, and a share raises no notice", () => {
+    const codex = connection("codex", {
+      metrics: [
+        percent("rate_limit.primary_window", 20, { resetsAt: now + hour }),
+        percent("additional.spark.primary_window", 100, { resetsAt: now + hour }),
+      ],
+    });
+    const grok = connection("grok", {
+      metrics: [
+        percent("weekly_pool.used_percent", 40, { scope: "window:weekly" }),
+        percent("product.grok_code.used_percent", 95, { scope: "window:weekly" }),
+      ],
+    });
+    const feed = build([codex, grok]);
+    expect(feed.accounts.map((item) => item.limits.map((limit) => limit.part))).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+    expect(feed.summary.nextLimitBack).toBeNull();
+    expect(feed.notices.filter((notice) => notice.provider === "grok")).toEqual([]);
+  });
+
   test("Cursor parts, provider caps, units, banked expiries and the next exhausted limit", () => {
     const cursor = connection("cursor", {
       metrics: [
@@ -393,6 +427,26 @@ describe("app feed", () => {
       "at 22:30",
     );
     expect(feed.notices.some((notice) => notice.kind === "credits_expiring")).toBe(true);
+  });
+
+  test("a limit whose reset passed has no percent left and raises no notice", () => {
+    const account = connection("claude", {
+      observedAt: now - 2 * hour,
+      metrics: [percent("seven_day", 97, { resetsAt: now - hour })],
+    });
+    const feed = build([account]);
+    expect(feed.accounts[0]?.limits[0]).toMatchObject({
+      percentLeft: null,
+      resetsAt: now - hour,
+      resetWords: "resets",
+      notStarted: false,
+      runsOutAt: null,
+    });
+    expect(feed.notices).toEqual([]);
+  });
+
+  test("an account is failing after two failed refreshes in a row", () => {
+    expect([failingAfter(1), failingAfter(2)]).toEqual([false, true]);
   });
 
   test("a notice carries read when its id is in the read set, whatever the offset", () => {

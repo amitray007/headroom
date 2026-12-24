@@ -958,3 +958,55 @@ func markSamplesMarkTheLastAccount(
     #expect(used.text == "85% used")
   }
 }
+
+// MARK: Readings that are not current
+
+private func stale(_ account: FeedAccount) -> FeedAccount {
+  var account = account
+  account.failing = true
+  return account
+}
+
+@Test func tightestSkipsAnAccountWhoseRefreshesFail() throws {
+  let list = try items([
+    stale(account("alpha", .claude, left: 5)), account("bravo", .codex, left: 70),
+  ])
+  #expect(names(status(.accounts, visible: list)) == ["Codex Bravo"])
+  #expect(names(status(.accounts, visible: [list[0]])).isEmpty)
+}
+
+@Test func theEarliestRunOutOutranksACalmerOne() throws {
+  let list = try items([
+    account("alpha", .claude, left: 80, runsOutInHours: 6),
+    account("bravo", .codex, left: 5, runsOutInHours: 0.2),
+    account("charlie", .cursor, left: 30),
+  ])
+  let order = names(status(.accounts, preferences(slots: threeTightest), visible: list))
+  #expect(order == ["Codex Bravo", "Claude Alpha", "Cursor Charlie"])
+}
+
+@Test func aPinnedSlotSaysItsServerIsOffline() throws {
+  let list = try items([account("alpha", .claude, left: 12)], state: .offline)
+  let pinned = preferences(slots: [Slot(account: list[0].id, look: .bars)])
+  let slot = status(.accounts, pinned, visible: list, sources: [.offline])
+  #expect(slot.readings.first?.quietNote == "offline")
+  #expect(slot.readings.first?.bars.map(\.tone) == [.plain])
+  #expect(slot.tooltip == "Headroom\nClaude Alpha: 12% left, offline")
+  let beside = status(.logoAndRoom, pinned, visible: list, sources: [.offline])
+  #expect(beside.textQuiet)
+  #expect(beside.summary.hasSuffix("12% left, offline"))
+}
+
+@Test func aPinnedSlotSaysItsReadingIsOutOfDate() throws {
+  let list = try items([stale(account("alpha", .claude, left: 12))])
+  let slot = status(.accounts, preferences(slots: [Slot(account: list[0].id)]), visible: list)
+  #expect(slot.readings.first?.text == "12%")
+  #expect(slot.readings.first?.tone == .plain)
+  #expect(slot.readings.first?.quietNote == "out of date")
+}
+
+@Test func anOutLimitWhoseResetPassedRaisesNoDot() throws {
+  var spent = try account("alpha", .claude, left: 0)
+  spent.limits[0].resetsAt = nowMs - 1
+  #expect(status(.logo, visible: try items([spent])).dot == nil)
+}

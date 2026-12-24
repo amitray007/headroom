@@ -241,6 +241,39 @@ describe("delivery routes", () => {
     expect(calls.at(-1)?.headers["webhook-signature"]).not.toBe(sign(firstSecret));
   });
 
+  test("a repaired channel forgets its failed sends, so current alerts go out again", async () => {
+    const { send, ctx } = await harness();
+    const created = createdBody.parse(
+      await (await send("POST", "/channels", createTelegram)).json(),
+    );
+    const id = created.channel.id;
+    const record = (eventId: string, status: "failed" | "delivered") =>
+      ctx.deliveries.recordAttempt({
+        channelId: id,
+        eventId,
+        kind: "almost_out",
+        status,
+        attempts: 1,
+        failure: status === "failed" ? "rejected" : null,
+        at: ctx.now(),
+        nextAttemptAt: null,
+      });
+    const repairs = [
+      () => send("PATCH", `/channels/${id}`, { chatId: "-200" }),
+      () => send("PATCH", `/channels/${id}`, { enabled: true }),
+      () => send("POST", `/channels/${id}/test`),
+    ];
+    record("sent", "delivered");
+    for (const repair of repairs) {
+      await send("PATCH", `/channels/${id}`, { enabled: false });
+      record("missed", "failed");
+      expect(ctx.deliveries.get(id, "missed")).not.toBeNull();
+      expect((await repair()).status).toBe(200);
+      expect(ctx.deliveries.get(id, "missed")).toBeNull();
+    }
+    expect(ctx.deliveries.get(id, "sent")).not.toBeNull();
+  });
+
   test("rotating a Telegram channel is refused", async () => {
     const { send } = await harness();
     const created = createdBody.parse(

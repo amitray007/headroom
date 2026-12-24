@@ -7,7 +7,8 @@ import { shortDate } from "./time.ts";
  * account may not read, is left out. Money, credits, percentages and reset counts stay separate.
  */
 
-type AmountUnit = "credits" | "usd" | "count" | "requests";
+/** `currency` is money other than dollars; the cell carries its code. */
+type AmountUnit = "credits" | "usd" | "count" | "requests" | "currency";
 
 export type Cell =
   | {
@@ -20,6 +21,10 @@ export type Cell =
       readonly used: number | null;
       readonly unlimited: boolean;
       readonly resetsAt: number | null;
+      /** The reset time is behind us and nothing was read since, so `used` is unknown. */
+      readonly resetPassed: boolean;
+      /** A share of another limit: always read as used, never as room left. */
+      readonly share: boolean;
       /** How the caption words the reset: "Resets in" or "Cycle ends in". */
       readonly resetWords: "resets" | "cycle_end" | "not_started";
       readonly decimals: number;
@@ -32,6 +37,8 @@ export type Cell =
       readonly value: number | null;
       readonly unlimited: boolean;
       readonly unit: AmountUnit;
+      /** The currency code, only when `unit` is `currency`. */
+      readonly currency?: string;
       readonly decimals: number;
       /** A total the value is part of, already formatted, for example "5.00". */
       readonly of: string | null;
@@ -51,6 +58,7 @@ export type Cell =
     };
 
 type MeterCell = Extract<Cell, { kind: "meter" }>;
+type AmountCell = Extract<Cell, { kind: "amount" }>;
 
 interface Fact {
   readonly key: string;
@@ -159,6 +167,13 @@ function decimalsFor(used: number | null, provider: OverviewConnection["provider
   return used !== null && used > 0 && used < 1 ? 1 : 0;
 }
 
+// ---------- shares ----------
+
+/** Grok reports each product's share of the one weekly pool, which is not a limit of its own. */
+export function isShare(provider: OverviewConnection["provider"], key: string): boolean {
+  return provider === "grok" && key.startsWith("product.");
+}
+
 // ---------- builders ----------
 
 /** The owner's display choices for this account's provider (Settings, Providers). */
@@ -171,6 +186,7 @@ const defaultDisplay: PanelDisplay = { hideZeroBalance: false };
 
 interface Context {
   readonly connection: OverviewConnection;
+  readonly now: number;
   readonly display: PanelDisplay;
   readonly metrics: ReadonlyMap<string, Metric>;
   /** Keys a provider rule already turned into a cell or fact. */
@@ -191,17 +207,19 @@ interface MeterOptions {
   readonly resetWords?: MeterCell["resetWords"];
 }
 
-/** A 5-hour session window with no reset time has not started yet: the clock starts on first use. */
+/** A 5-hour session with no reset time and nothing used has not started: the clock starts on first use. */
 function resetWordsOf(metric: Metric, words: MeterCell["resetWords"]): MeterCell["resetWords"] {
-  if (words === "resets" && metric.resetsAt === null && windowSeconds(metric.scope) === 18_000)
-    return "not_started";
+  const unused = metric.resetsAt === null && numberOf(metric) === 0;
+  if (words === "resets" && unused && windowSeconds(metric.scope) === 18_000) return "not_started";
   return words;
 }
 
 function meterOf(context: Context, metric: Metric, options: MeterOptions): MeterCell {
   context.used.add(metric.providerMetricKey);
   const unlimited = metric.unlimited === true;
-  const used = unlimited ? null : numberOf(metric);
+  // The reading belongs to the window that ended, so it says nothing about the new one.
+  const resetPassed = metric.resetsAt !== null && metric.resetsAt <= context.now;
+  const used = unlimited || resetPassed ? null : numberOf(metric);
   return {
     kind: "meter",
     key: metric.providerMetricKey,
@@ -211,6 +229,8 @@ function meterOf(context: Context, metric: Metric, options: MeterOptions): Meter
     used,
     unlimited,
     resetsAt: metric.resetsAt,
+    resetPassed,
+    share: isShare(context.connection.provider, metric.providerMetricKey),
     resetWords: resetWordsOf(metric, options.resetWords ?? "resets"),
     decimals: decimalsFor(used, context.connection.provider),
   };
@@ -233,7 +253,7 @@ function amountOf(
     /** The figure is a balance held, which the hide-at-zero choice applies to. */
     balance?: boolean;
   },
-): Cell {
+): AmountCell {
   const value = metric.unlimited === true ? null : numberOf(metric);
   return {
     kind: "amount",
@@ -344,6 +364,42 @@ function cloudCreditsCell(context: Context): Cell[] {
   ];
 }
 
+interface Inventory {
+  /** Null when the provider reported the count as unknown. */
+  readonly count: number | null;
+  /** Usable resets still ahead of now. */
+  readonly live: readonly ResetCredit[];
+}
+
+/** The banked resets as of now: an expired one leaves both the list and the count reported before it lapsed. */
+function inventoryOf(context: Context, reported: Metric | null): Inventory {
+  const usable = (context.connection.snapshot?.resetCredits ?? []).filter(
+    (credit) => credit.usable,
+  );
+  const live = usable.filter(
+    (credit) => credit.expiresAt === null || credit.expiresAt > context.now,
+  );
+  if (reported === null) return { count: live.length, live };
+  const count = numberOf(reported);
+  const lapsed = usable.length - live.length;
+  return { count: count === null ? null : Math.max(0, count - lapsed), live };
+}
+
+/** Extra usage in the account's own currency: only dollars get a dollar sign. */
+function extraUsageCell(spend: Metric, limit: number | null): AmountCell {
+  const dollars = spend.unit === "USD";
+  const money = (value: number) =>
+    dollars ? formatUsd(value) : `${spend.unit} ${formatNumber(value, 2)}`;
+  const cell = amountOf(spend, {
+    label: "Extra Usage",
+    window: "this month",
+    unit: dollars ? "usd" : "currency",
+    decimals: 2,
+    note: limit === null ? null : `of ${money(limit)}`,
+  });
+  return dollars ? cell : { ...cell, currency: spend.unit };
+}
+
 function claude(context: Context): Built {
   const meters: MeterCell[] = [
     ...meterFor(context, "five_hour", { label: "Session", window: "5 hours" }),
@@ -373,8 +429,8 @@ function claude(context: Context): Built {
   const grants = take(context, "reset_grants.available");
   const stored = context.connection.snapshot?.resetCredits ?? [];
   // Display only: no hold, because the Claude connector supports no account action.
-  const grantCount = grants === null ? stored.filter((c) => c.usable).length : numberOf(grants);
-  const usable = stored.filter((grant) => grant.usable && grant.expiresAt !== null);
+  const { count: grantCount, live } = inventoryOf(context, grants);
+  const usable = live.filter((grant) => grant.expiresAt !== null);
   // An unreported count is unknown, not zero, so it shows nothing.
   const banked: PanelModel["banked"] =
     (grants === null && stored.length === 0) || grantCount === null
@@ -387,16 +443,8 @@ function claude(context: Context): Built {
         };
   const others: Cell[] = [];
   if (spend !== null) {
-    const limit = cap === null ? null : numberOf(cap);
-    others.push(
-      amountOf(spend, {
-        label: "Extra Usage",
-        window: "this month",
-        unit: "usd",
-        decimals: 2,
-        note: limit === null ? null : `of ${formatUsd(limit)}`,
-      }),
-    );
+    const limit = cap === null || cap.unit !== spend.unit ? null : numberOf(cap);
+    others.push(extraUsageCell(spend, limit));
   }
   others.push(...usageCreditsCell(context), ...cloudCreditsCell(context));
   return { meters, others, facts, banked };
@@ -448,15 +496,15 @@ function codex(context: Context): Built {
   const count = take(context, "reset_credits.available_count");
   const banked = context.connection.snapshot?.resetCredits ?? [];
   if (count !== null || banked.length > 0) {
-    const reported = count === null ? banked.filter((c) => c.usable).length : numberOf(count);
+    const inventory = inventoryOf(context, count);
     others.push({
       kind: "resets",
       key: "reset_credits.available_count",
       label: "Reset Credits",
       window: "banked",
-      count: reported,
-      expiries: banked
-        .filter((credit) => credit.usable && credit.expiresAt !== null)
+      count: inventory.count,
+      expiries: inventory.live
+        .filter((credit) => credit.expiresAt !== null)
         .map((credit) => credit.expiresAt ?? 0)
         .toSorted((a, b) => a - b),
     });
@@ -735,13 +783,13 @@ export const fallbackPrimaryKeys: Partial<Record<OverviewConnection["provider"],
 function holdOf(
   connection: OverviewConnection,
   credits: readonly ResetCredit[],
-  now: number | undefined,
+  now: number,
 ): PanelModel["hold"] {
   if (!connection.actions.supported.includes("consume_reset_credit")) return null;
   // The soonest-expiring credit that is still live, so the hold always spends the one about to lapse.
   const usable = credits
     .filter((credit) => credit.usable && credit.eligible)
-    .filter((credit) => now === undefined || credit.expiresAt === null || credit.expiresAt > now)
+    .filter((credit) => credit.expiresAt === null || credit.expiresAt > now)
     .toSorted(
       (a, b) =>
         (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity) ||
@@ -757,7 +805,7 @@ function tightestOf(
   provider: OverviewConnection["provider"],
   meters: readonly MeterCell[],
 ): PanelModel["tightest"] {
-  const candidates = meters.filter((cell) => cell.used !== null && !cell.unlimited);
+  const candidates = meters.filter((cell) => cell.used !== null && !cell.unlimited && !cell.share);
   const primary =
     candidates.find((cell) => cell.key === primaryKeys[provider]) ??
     candidates.find((cell) => cell.key === fallbackPrimaryKeys[provider]);
@@ -776,15 +824,16 @@ function tightestOf(
   };
 }
 
-/** `now` drops reset credits that have already expired from the hold target. */
+/** `now` blanks limits whose reset has passed and drops reset credits that have expired. */
 export function presentPanel(
   connection: OverviewConnection,
-  now?: number,
+  now: number,
   display: PanelDisplay = defaultDisplay,
 ): PanelModel {
   const snapshot = connection.snapshot;
   const context: Context = {
     connection,
+    now,
     display,
     metrics: new Map((snapshot?.metrics ?? []).map((metric) => [metric.providerMetricKey, metric])),
     used: new Set(),

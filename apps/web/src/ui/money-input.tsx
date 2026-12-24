@@ -14,10 +14,12 @@ import { ListboxPanel, useListbox } from "./listbox.tsx";
 import {
   caretAfter,
   draftToMinor,
+  editAmount,
+  entryDraft,
+  entryMinor,
   formatDraft,
   groupingLocale,
   minorToDraft,
-  parseDraft,
   placeholderFor,
   rescaleMinor,
   significantBefore,
@@ -27,7 +29,7 @@ import "./fields.css";
 /**
  * Arc's money input, built natively: one field with the currency symbol inside, a currency menu at its end,
  * live grouping as you type, and minor-unit output (cents, paise). `minor` is null while the field is empty
- * or not a number.
+ * or unclear; `unclear` tells the two apart.
  */
 export function MoneyInput<C extends string>(props: {
   readonly label: string;
@@ -35,7 +37,12 @@ export function MoneyInput<C extends string>(props: {
   readonly currency: C;
   /** The currencies the menu offers. One entry locks the currency and shows it as static text. */
   readonly currencies: readonly C[];
-  readonly onChange: (next: { readonly minor: number | null; readonly currency: C }) => void;
+  readonly onChange: (next: {
+    readonly minor: number | null;
+    readonly currency: C;
+    /** The field holds text that is not a clear amount. */
+    readonly unclear?: boolean;
+  }) => void;
   readonly hint?: string;
   readonly error?: string | null;
 }) {
@@ -45,16 +52,18 @@ export function MoneyInput<C extends string>(props: {
   const locale = groupingLocale(currency);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // The draft is what is typed ("12." or "12.50"); `minor` is what it means. An outside change to either wins.
-  const [draft, setDraft] = useState(() => minorToDraft(minor, digits));
+  // The entry is what the field holds; `minor` is what it means. An outside change to either wins.
+  const [entry, setEntry] = useState(() => ({ text: minorToDraft(minor, digits), typed: false }));
   const [seen, setSeen] = useState({ minor, digits });
   if (seen.minor !== minor || seen.digits !== digits) {
     setSeen({ minor, digits });
-    if (seen.digits !== digits || draftToMinor(draft, digits) !== minor) {
-      setDraft(minorToDraft(minor, digits));
+    if ((seen.digits !== digits && !entry.typed) || entryMinor(entry, digits) !== minor) {
+      setEntry({ text: minorToDraft(minor, digits), typed: false });
     }
   }
-  const display = formatDraft(draft, locale);
+  const display = entry.typed ? entry.text : formatDraft(entry.text, locale);
+  const [focused, setFocused] = useState(false);
+  const unclear = entryDraft(entry, digits) === null;
 
   // Put the caret back after the digits it followed, since grouping commas shift every position after them.
   const caret = useRef<number | null>(null);
@@ -70,15 +79,22 @@ export function MoneyInput<C extends string>(props: {
 
   const onInput = (event: ChangeEvent<HTMLInputElement>): void => {
     const raw = event.currentTarget.value;
-    const next = parseDraft(raw, digits);
-    caret.current = significantBefore(
-      raw,
-      event.currentTarget.selectionStart ?? raw.length,
-      digits,
-    );
-    setDraft(next);
+    const { data = null, inputType = "" } = event.nativeEvent as Partial<InputEvent>;
+    const next = editAmount(entry, { raw, data, inputType }, digits);
+    if (!next.typed) {
+      caret.current = significantBefore(
+        raw,
+        event.currentTarget.selectionStart ?? raw.length,
+        digits,
+      );
+    }
+    setEntry(next);
     setTick((value) => value + 1);
-    onChange({ minor: draftToMinor(next, digits), currency });
+    onChange({
+      minor: entryMinor(next, digits),
+      currency,
+      unclear: entryDraft(next, digits) === null,
+    });
   };
 
   const options = useMemo(
@@ -95,16 +111,27 @@ export function MoneyInput<C extends string>(props: {
     items: options,
     value: currency,
     onPick: (value) => {
-      const code = currencies.find((entry) => entry === value);
+      const code = currencies.find((option) => option === value);
       if (code === undefined) return;
-      onChange({ minor: rescaleMinor(minor, digits, minorDigits(code)), currency: code });
+      const next = minorDigits(code);
+      // Unclear text stays, and is read again: "1.250" is clear in yen.
+      onChange(
+        unclear
+          ? {
+              minor: entryMinor(entry, next),
+              currency: code,
+              unclear: entryDraft(entry, next) === null,
+            }
+          : { minor: rescaleMinor(minor, digits, next), currency: code },
+      );
     },
     gap: 12,
     align: "end",
     matchWidth: false,
   });
 
-  const error = props.error ?? null;
+  // Wait until you leave the field: "1.2" is on its way to being clear.
+  const error = unclear && !focused ? "Check the amount." : (props.error ?? null);
   const note = error ?? props.hint ?? null;
   const focusInput = (event: PointerEvent<HTMLDivElement>): void => {
     const target = event.target;
@@ -141,9 +168,14 @@ export function MoneyInput<C extends string>(props: {
           aria-invalid={error === null ? undefined : true}
           aria-describedby={note === null ? undefined : `${id}-note`}
           onChange={onInput}
+          onFocus={() => setFocused(true)}
           onBlur={() => {
-            // Settle "12.5" to "12.50" once you leave the field.
-            if (draft !== "") setDraft(minorToDraft(draftToMinor(draft, digits), digits));
+            setFocused(false);
+            // Settle "12,5" to "12.50" once you leave the field.
+            const draft = entryDraft(entry, digits);
+            if (draft !== null && draft !== "") {
+              setEntry({ text: minorToDraft(draftToMinor(draft, digits), digits), typed: false });
+            }
           }}
         />
         {currencies.length > 1 ? (

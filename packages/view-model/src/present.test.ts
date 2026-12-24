@@ -32,7 +32,7 @@ describe("claude", () => {
       }),
     ],
   });
-  const panel = presentPanel(conn);
+  const panel = presentPanel(conn, 0);
   test("a session window with no reset time has not started", () => {
     const idle = presentPanel(
       connection("claude", {
@@ -41,6 +41,7 @@ describe("claude", () => {
           percent("seven_day", 9, { resetsAt: null }),
         ],
       }),
+      0,
     );
     const words = idle.cells.map((cell) => (cell.kind === "meter" ? cell.resetWords : null));
     expect(words).toEqual(["not_started", "resets"]);
@@ -78,6 +79,7 @@ describe("claude", () => {
         ],
         actions: { enabled: true, supported: [] },
       }),
+      0,
     );
     expect(banked.banked).toEqual({
       count: 2,
@@ -91,7 +93,7 @@ describe("claude", () => {
     expect(banked.hold).toBeNull();
   });
   test("an ineligible account shows no banked summary", () => {
-    const none = presentPanel(connection("claude", { metrics: [percent("seven_day", 5)] }));
+    const none = presentPanel(connection("claude", { metrics: [percent("seven_day", 5)] }), 0);
     expect(none.banked).toBeNull();
   });
   test("the table shows the weekly all-models limit, not the highest", () => {
@@ -107,9 +109,13 @@ describe("claude", () => {
       connection("claude", {
         metrics: [percent("seven_day_sonnet", 10), percent("limits.Sonnet", 12)],
       }),
+      0,
     );
     expect(meters(both.cells)).toEqual([["Weekly", "Sonnet", 12]]);
-    const only = presentPanel(connection("claude", { metrics: [percent("seven_day_sonnet", 10)] }));
+    const only = presentPanel(
+      connection("claude", { metrics: [percent("seven_day_sonnet", 10)] }),
+      0,
+    );
     expect(meters(only.cells)).toEqual([["Weekly", "Sonnet", 10]]);
   });
   test("extra usage is a figure with the cap in its caption, leaving the facts row alone", () => {
@@ -126,6 +132,7 @@ describe("claude", () => {
           }),
         ],
       }),
+      0,
     );
     expect(amounts(withCap.cells)).toEqual([["Extra Usage", "this month", 12.5, "of $1,000.00"]]);
     expect(withCap.facts).toEqual([]);
@@ -133,6 +140,7 @@ describe("claude", () => {
       connection("claude", {
         metrics: [metric("extra_usage.used", { ...usd, valueText: "12.5", valueNum: 12.5 })],
       }),
+      0,
     );
     expect(amounts(noCap.cells)).toEqual([["Extra Usage", "this month", 12.5, null]]);
   });
@@ -153,6 +161,7 @@ describe("claude", () => {
           }),
         ],
       }),
+      0,
     );
     expect(amounts(withExpiry.cells)).toEqual([
       ["Usage Credits", null, 25, "$10.00 expires Nov 4"],
@@ -160,11 +169,11 @@ describe("claude", () => {
     expect(withExpiry.facts).toEqual([]);
     // A zero balance shows by default, and hides only when the owner chose so for the provider.
     const empty = connection("claude", { metrics: [balance(0)] });
-    expect(amounts(presentPanel(empty).cells)).toEqual([["Usage Credits", null, 0, null]]);
-    expect(amounts(presentPanel(empty, undefined, { hideZeroBalance: true }).cells)).toEqual([]);
+    expect(amounts(presentPanel(empty, 0).cells)).toEqual([["Usage Credits", null, 0, null]]);
+    expect(amounts(presentPanel(empty, 0, { hideZeroBalance: true }).cells)).toEqual([]);
     expect(
       amounts(
-        presentPanel(connection("claude", { metrics: [balance(3)] }), undefined, {
+        presentPanel(connection("claude", { metrics: [balance(3)] }), 0, {
           hideZeroBalance: true,
         }).cells,
       ),
@@ -173,6 +182,7 @@ describe("claude", () => {
       connection("claude", {
         metrics: [metric("prepaid.balance", { ...money, availability: "temporarily_unavailable" })],
       }),
+      0,
     );
     expect(amounts(unknown.cells)).toEqual([["Usage Credits", null, null, null]]);
   });
@@ -196,7 +206,7 @@ describe("claude", () => {
           }),
         ],
       });
-    const cell = presentPanel(cloud(220)).cells.find((c) => c.kind === "amount");
+    const cell = presentPanel(cloud(220), 0).cells.find((c) => c.kind === "amount");
     expect(cell).toMatchObject({
       label: "Cloud Credits",
       value: 220,
@@ -204,8 +214,8 @@ describe("claude", () => {
       of: "250.00",
       note: "of $250.00 · expires Nov 5",
     });
-    expect(amounts(presentPanel(cloud(0)).cells)).toHaveLength(1);
-    expect(amounts(presentPanel(cloud(0), undefined, { hideZeroBalance: true }).cells)).toEqual([]);
+    expect(amounts(presentPanel(cloud(0), 0).cells)).toHaveLength(1);
+    expect(amounts(presentPanel(cloud(0), 0, { hideZeroBalance: true }).cells)).toEqual([]);
   });
   test("hide at zero is one rule for every balance, never for spend or an unread balance", () => {
     const money = { kind: "currency_balance", unit: "USD", scope: "account" } as const;
@@ -224,15 +234,13 @@ describe("claude", () => {
         metric("cloud_credits.limit", { ...money, valueText: "250.00", valueNum: 250 }),
       ],
     });
-    expect(amounts(presentPanel(claudeZero).cells).map((row) => row[0])).toEqual([
+    expect(amounts(presentPanel(claudeZero, 0).cells).map((row) => row[0])).toEqual([
       "Extra Usage",
       "Usage Credits",
       "Cloud Credits",
     ]);
     expect(
-      amounts(presentPanel(claudeZero, undefined, { hideZeroBalance: true }).cells).map(
-        (row) => row[0],
-      ),
+      amounts(presentPanel(claudeZero, 0, { hideZeroBalance: true }).cells).map((row) => row[0]),
     ).toEqual(["Extra Usage"]);
   });
   test("a missing bucket is absent, an unknown one is a cell without a number", () => {
@@ -240,6 +248,7 @@ describe("claude", () => {
       connection("claude", {
         metrics: [metric("seven_day", { availability: "unknown" }), percent("five_hour", 5)],
       }),
+      0,
     );
     expect(meters(unknown.cells)).toEqual([
       ["Session", "5 hours", 5],
@@ -281,7 +290,7 @@ describe("codex", () => {
     ],
     actions: { enabled: true, supported: ["consume_reset_credit"] },
   });
-  const panel = presentPanel(conn);
+  const panel = presentPanel(conn, 0);
   test("weekly meter, credits balance, banked resets", () => {
     expect(panel.cells).toEqual([
       expect.objectContaining({ kind: "meter", label: "Weekly", window: "7 days", used: 23 }),
@@ -311,7 +320,7 @@ describe("codex", () => {
     expect(presentPanel(conn, afterFirst).hold?.expiresAt).toBe(expiries[0] ?? null);
   });
   test("no hold unless the connection supports the action", () => {
-    expect(presentPanel({ ...conn, actions: { enabled: true, supported: [] } }).hold).toBeNull();
+    expect(presentPanel({ ...conn, actions: { enabled: true, supported: [] } }, 0).hold).toBeNull();
   });
   test("windows are labelled by their length, shortest first", () => {
     const two = presentPanel(
@@ -323,6 +332,7 @@ describe("codex", () => {
           percent("additional.Spark.secondary_window", 1, { scope: "window:86400s" }),
         ],
       }),
+      0,
     );
     expect(meters(two.cells)).toEqual([
       ["Session", "5 hours", 60],
@@ -344,6 +354,7 @@ describe("codex", () => {
           }),
         ],
       }),
+      0,
     );
     expect(unlimited.cells[0]).toEqual(
       expect.objectContaining({ kind: "amount", value: null, unlimited: true }),
@@ -363,6 +374,7 @@ describe("codex", () => {
           }),
         ],
       }),
+      0,
     );
     expect(only.balance).toEqual({ label: "Credits", value: 12.5, unit: "credits" });
     expect(only.tightest).toBeNull();
@@ -401,6 +413,7 @@ describe("cursor", () => {
         }),
       ],
     }),
+    0,
   );
   test("pools stay separate meters", () => {
     expect(meters(panel.cells)).toEqual([
@@ -448,6 +461,7 @@ describe("cursor", () => {
           }),
         ],
       }),
+      0,
     );
     expect(meters(weekly.cells)).toEqual([
       ["Included", "weekly", 5.4],
@@ -475,6 +489,7 @@ describe("cursor", () => {
           }),
         ],
       }),
+      0,
     );
     expect(monthly.facts.map((fact) => fact.label)).toEqual(["Cycle"]);
   });
@@ -494,6 +509,7 @@ describe("cursor", () => {
           }),
         ],
       }),
+      0,
     );
     expect(meters(pooled.cells)).toEqual([
       ["Included", "billing cycle", null],
@@ -517,6 +533,7 @@ describe("cursor", () => {
           }),
         ],
       }),
+      0,
     );
     expect(meters(withBot.cells)).toEqual([
       ["Included", "billing cycle", 17.02],
@@ -525,6 +542,58 @@ describe("cursor", () => {
     const bot = withBot.cells.find((cell) => cell.key === "grok_bot.used_percent");
     expect(bot).toMatchObject({ resetsAt: weekEnd, resetWords: "resets" });
     expect(withBot.tightest?.label).toBe("Included Usage");
+  });
+});
+
+const twoResets = (key: string) =>
+  metric(key, { kind: "reset_inventory", unit: "count", valueText: "2", valueNum: 2 });
+
+describe("expired banked resets", () => {
+  const now = Date.UTC(2026, 9, 1);
+  const resetCredits = [
+    credit("gone", { expiresAt: now }),
+    credit("live", { expiresAt: now + 3_600_000 }),
+  ];
+
+  test("leave the Codex count and expiries", () => {
+    const account = connection("codex", {
+      metrics: [twoResets("reset_credits.available_count")],
+      resetCredits,
+    });
+    const cell = presentPanel(account, now).cells.find((item) => item.kind === "resets");
+    expect(cell).toMatchObject({ count: 1, expiries: [now + 3_600_000] });
+  });
+
+  test("leave the Claude grant summary", () => {
+    const account = connection("claude", {
+      metrics: [twoResets("reset_grants.available")],
+      resetCredits,
+    });
+    expect(presentPanel(account, now).banked).toMatchObject({
+      count: 1,
+      expiries: [now + 3_600_000],
+    });
+  });
+});
+
+describe("Claude extra usage in another currency", () => {
+  test("carries the currency code and no dollar sign", () => {
+    const money = { kind: "spend", unit: "EUR", scope: "month" } as const;
+    const panel = presentPanel(
+      connection("claude", {
+        metrics: [
+          metric("extra_usage.used", { ...money, valueNum: 12.5 }),
+          metric("extra_usage.monthly_limit", { ...money, valueNum: 50 }),
+        ],
+      }),
+      0,
+    );
+    expect(panel.cells[0]).toMatchObject({
+      value: 12.5,
+      unit: "currency",
+      currency: "EUR",
+      note: "of EUR 50.00",
+    });
   });
 });
 
@@ -546,6 +615,7 @@ describe("grok", () => {
           metric("prepaid_balance", { ...credits, kind: "credits", valueText: "0", valueNum: 0 }),
         ],
       }),
+      0,
     );
     expect(meters(panel.cells)).toEqual([
       ["Weekly Pool", "7 days", 0],
@@ -571,6 +641,7 @@ describe("grok", () => {
           metric("on_demand.used", { ...credits, kind: "spend", valueText: "120", valueNum: 120 }),
         ],
       }),
+      0,
     );
     expect(panel.facts).toEqual([
       { key: "on_demand_cap", label: "On-Demand", value: "120 of 5,000 credits" },
@@ -581,6 +652,7 @@ describe("grok", () => {
       connection("grok", {
         metrics: [metric("weekly_pool.used_percent", { availability: "not_authorized" })],
       }),
+      0,
     );
     expect(panel.cells).toEqual([]);
   });
@@ -595,6 +667,7 @@ describe("antigravity", () => {
           percent("quota.gemini-weekly", 0, { scope: "window:604800s" }),
         ],
       }),
+      0,
     );
     expect(meters(panel.cells)).toEqual([
       ["Gemini", "weekly", 0],
@@ -645,6 +718,7 @@ describe("copilot", () => {
           }),
         ],
       }),
+      0,
     );
     expect(panel.cells).toEqual([
       expect.objectContaining({ kind: "meter", label: "AI Credits", used: null, unlimited: true }),
@@ -660,6 +734,7 @@ describe("copilot", () => {
   test("small usage keeps a decimal so it does not read as zero", () => {
     const panel = presentPanel(
       connection("copilot", { metrics: [percent("credits.used_percent", 0.8, month)] }),
+      0,
     );
     expect(panel.cells[0]).toEqual(expect.objectContaining({ used: 0.8, decimals: 1 }));
   });
@@ -668,6 +743,7 @@ describe("copilot", () => {
       connection("copilot", {
         metrics: [metric("credits.used_percent", { ...month, availability: "unsupported" })],
       }),
+      0,
     );
     expect(panel.cells).toEqual([]);
   });
@@ -680,7 +756,7 @@ describe("vercel", () => {
     metric("credits.total_used", { ...gateway, valueText: "0.01", valueNum: 0.01 }),
   ];
   test("balance against a total, and credits used", () => {
-    const panel = presentPanel(connection("vercel_ai_gateway", { metrics: base }));
+    const panel = presentPanel(connection("vercel_ai_gateway", { metrics: base }), 0);
     expect(panel.cells).toEqual([
       {
         kind: "amount",
@@ -717,6 +793,7 @@ describe("vercel", () => {
       connection("vercel_ai_gateway", {
         metrics: [...base, metric("spend.30d", { ...spend, availability: "not_authorized" })],
       }),
+      0,
     );
     expect(hidden.cells).toHaveLength(2);
     const later = presentPanel(
@@ -726,6 +803,7 @@ describe("vercel", () => {
           metric("spend.30d", { ...spend, availability: "temporarily_unavailable" }),
         ],
       }),
+      0,
     );
     expect(later.cells[2]).toEqual(
       expect.objectContaining({ label: "Spend", window: "30 days", unit: "usd", value: null }),
@@ -735,7 +813,7 @@ describe("vercel", () => {
 
 describe("general", () => {
   test("no snapshot gives an empty panel", () => {
-    const panel = presentPanel({ ...connection("claude"), snapshot: null });
+    const panel = presentPanel({ ...connection("claude"), snapshot: null }, 0);
     expect(panel).toEqual({
       cells: [],
       facts: [],
@@ -758,6 +836,7 @@ describe("general", () => {
           }),
         ],
       }),
+      0,
     );
     expect(meters(panel.cells)).toEqual([["Future Bucket", "5 hours", 40]]);
     expect(panel.facts).toEqual([{ key: "future.count", label: "Future Count", value: "7" }]);

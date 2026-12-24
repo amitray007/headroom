@@ -50,3 +50,9 @@ export function displayMeter(
   const value = Number(shown.toFixed(decimals));
   return { tone, caption, value, unit, fill: Math.min(100, Math.max(0, value)) };
 }
+
+/** A share of another limit: the used percent whatever the owner's view, and never "low". */
+export function displayShare(used: number | null, decimals: number): MeterDisplay {
+  const shown = displayMeter(used, "used", 0, decimals);
+  return { ...shown, tone: used === null ? null : "good", caption: null };
+}

@@ -137,8 +137,8 @@ describe("GET /api/overview", () => {
     addConnection(h, "codex", "a1", "Codex");
     const read = async () => overviewSchema.parse(await (await h.get("/api/overview")).json());
     expect((await read()).connections[0]?.actions.enabled).toBe(false);
-    const next = { ...h.ctx.settings.get(), refreshIntervalMinutes: 5, accountActions: true };
-    expect((await h.send("PUT", "/api/settings", next)).status).toBe(200);
+    const change = { refreshIntervalMinutes: 5, accountActions: true };
+    expect((await h.send("PATCH", "/api/settings", change)).status).toBe(200);
     const after = await read();
     expect(after.refreshIntervalMs).toBe(300_000);
     expect(after.connections[0]?.actions.enabled).toBe(true);
@@ -248,19 +248,20 @@ describe("settings routes", () => {
       density: "comfortable",
       accountActions: false,
     });
-    const next = { ...first.settings, limitsView: "left", clock: "12h" };
-    const put = await h.send("PUT", "/api/settings", next);
-    expect(put.status).toBe(200);
-    expect(await put.json()).toEqual({ settings: next });
+    const change = { limitsView: "left", clock: "12h" };
+    const next = { ...first.settings, ...change };
+    const patch = await h.send("PATCH", "/api/settings", change);
+    expect(patch.status).toBe(200);
+    expect(await patch.json()).toEqual({ settings: next });
     expect(await (await h.get("/api/settings")).json()).toEqual({ settings: next });
   });
 
-  test("rejects a partial or out-of-range body", async () => {
+  test("rejects an unknown key or an out-of-range value", async () => {
     const h = await harness();
     const full = h.ctx.settings.get();
-    const bodies = [{}, { ...full, refreshIntervalMinutes: 7 }, { ...full, clock: "36h" }, "x"];
+    const bodies = [{ nope: 1 }, { refreshIntervalMinutes: 7 }, { clock: "36h" }, "x"];
     const responses = await Promise.all(
-      bodies.map(async (bad) => h.send("PUT", "/api/settings", bad)),
+      bodies.map(async (bad) => h.send("PATCH", "/api/settings", bad)),
     );
     expect(responses.map((r) => r.status)).toEqual([400, 400, 400, 400]);
     expect(await Promise.all(responses.map(async (r) => r.json()))).toEqual(

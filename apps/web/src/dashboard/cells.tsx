@@ -2,7 +2,7 @@ import type { Cell } from "@headroom/view-model/present";
 import { formatNumber } from "@headroom/view-model/present";
 import { useSettings } from "../lib/settings.tsx";
 import { exactFull } from "@headroom/view-model/time";
-import { displayMeter, toneOf } from "@headroom/view-model/tone";
+import { displayMeter, displayShare, toneOf } from "@headroom/view-model/tone";
 import { useNow } from "../lib/now.ts";
 import { ResetCaption } from "../lib/reset-caption.tsx";
 import { When } from "../lib/when.tsx";
@@ -37,12 +37,9 @@ function MeterCell(props: {
 }) {
   const { cell } = props;
   const { settings } = useSettings();
-  const shown = displayMeter(
-    cell.used,
-    settings.limitsView,
-    settings.lowThresholdPercent,
-    cell.decimals,
-  );
+  const shown = cell.share
+    ? displayShare(cell.used, cell.decimals)
+    : displayMeter(cell.used, settings.limitsView, settings.lowThresholdPercent, cell.decimals);
   const name = cell.window === null ? cell.label : `${cell.label} ${cell.window}`;
   if (cell.unlimited) {
     return (
@@ -53,13 +50,20 @@ function MeterCell(props: {
       </div>
     );
   }
+  const caption = (
+    <ResetCaption
+      resetWords={cell.resetWords}
+      resetsAt={cell.resetsAt}
+      resetPassed={cell.resetPassed}
+    />
+  );
   if (shown.value === null || shown.fill === null) {
     return (
       <div className="cell">
         <Label label={cell.label} window={cell.window} />
         <Unknown />
         <Bar unknown label={`${name} not reported`} />
-        <div className="caption">Not reported</div>
+        <div className="caption">{cell.resetPassed ? caption : "Not reported"}</div>
       </div>
     );
   }
@@ -86,13 +90,19 @@ function MeterCell(props: {
             {" · "}
           </>
         )}
-        <ResetCaption resetWords={cell.resetWords} resetsAt={cell.resetsAt} />
+        {caption}
       </div>
     </div>
   );
 }
 
-const unitWords = { credits: "credits", usd: "", count: "", requests: "requests" } as const;
+const unitWords = {
+  credits: "credits",
+  usd: "",
+  count: "",
+  requests: "requests",
+  currency: "",
+} as const;
 
 function AmountCell(props: { readonly cell: Extract<Cell, { kind: "amount" }> }) {
   const { cell } = props;
@@ -118,7 +128,7 @@ function AmountCell(props: { readonly cell: Extract<Cell, { kind: "amount" }> })
   const total = cell.of === null ? Number.NaN : Number(cell.of.replaceAll(",", ""));
   const hasBar = Number.isFinite(total) && total > 0;
   const usedPercent = hasBar ? Math.min(100, Math.max(0, ((total - cell.value) / total) * 100)) : 0;
-  const unitWord = unitWords[cell.unit];
+  const unitWord = cell.currency ?? unitWords[cell.unit];
   const tone = hasBar ? (toneOf(usedPercent, settings.lowThresholdPercent) ?? "good") : "good";
   return (
     <div className={hasBar ? "cell" : "cell fact"}>

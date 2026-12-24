@@ -53,7 +53,7 @@ import {
   type UsageSummary,
 } from "./schemas.ts";
 
-export const cursorConnectorVersion = "0.1.1";
+export const cursorConnectorVersion = "0.1.2";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -422,6 +422,7 @@ function periodFromSummary(summary: UsageSummary, rpc: PeriodUsage): PeriodUsage
       ? {
           planUsage: {
             limit: plan.limit ?? rpc.planUsage?.limit ?? null,
+            totalSpend: plan.used ?? rpc.planUsage?.totalSpend ?? null,
             totalPercentUsed: plan.totalPercentUsed ?? null,
             autoPercentUsed: plan.autoPercentUsed ?? null,
             apiPercentUsed: plan.apiPercentUsed ?? null,
@@ -557,14 +558,7 @@ function metricsFrom(usage: PeriodUsage, personalPlan = true, weekly = false): M
     (individualLimit === null || individualLimit === undefined) &&
     limit !== null &&
     limit !== undefined;
-  // The first positive figure wins: a seat can report 0 used beside real spend (OpenUsage fixture). Otherwise the first
-  // reported zero. An individual cap never takes the team pool's spend; with no cap at all, an enterprise seat reports
-  // only pooledUsed.
-  const candidates = pooled
-    ? [spend?.pooledUsed]
-    : individualLimit !== null && individualLimit !== undefined
-      ? [spend?.individualUsed, spend?.totalSpend]
-      : [spend?.individualUsed, spend?.pooledUsed, spend?.totalSpend];
+  const candidates = pooled ? [spend?.pooledUsed] : memberSpend(spend, limit);
   const used =
     candidates.find((value) => typeof value === "number" && value > 0) ??
     candidates.find((value) => typeof value === "number");
@@ -594,6 +588,22 @@ function metricsFrom(usage: PeriodUsage, personalPlan = true, weekly = false): M
 }
 
 const week = 7 * 24 * 60 * 60_000;
+
+/**
+ * The figures that may be the member's own on-demand spend, best first. The first positive one wins, since a seat can
+ * report 0 used beside real spend (OpenUsage fixture). The team pool's spend is never one of them beside a cap or an
+ * own figure, not even as a team seat's `totalSpend`; an enterprise seat with neither reports only `pooledUsed`.
+ */
+function memberSpend(
+  spend: PeriodUsage["spendLimitUsage"],
+  limit: number | null | undefined,
+): (number | null | undefined)[] {
+  const own = spend?.individualUsed;
+  const capped = limit !== null && limit !== undefined;
+  if (!capped && (own === null || own === undefined)) return [spend?.pooledUsed, spend?.totalSpend];
+  const teamTotal = spend?.limitType === "team" && spend.totalSpend === spend.pooledUsed;
+  return [own, teamTotal ? undefined : spend?.totalSpend];
+}
 
 /**
  * The Grok Bot allowance as a weekly percentage, or null when the account has none of its own (a pooled enterprise

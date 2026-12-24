@@ -328,10 +328,9 @@ describe("Scheduler", () => {
       connectorVersion: "fake-1",
     });
     ctx.credentials.put(second.id, credentialFixture());
-    // The first connection's credential cannot be read, as after a bad key or a corrupt row.
-    ctx.sqlite.run("UPDATE credentials SET ciphertext = x'00' WHERE connection_id = ?", [
-      connection.id,
-    ]);
+    const collect = ctx.collection.run.bind(ctx.collection);
+    ctx.collection.run = (id, holder) =>
+      id === connection.id ? Promise.reject(new Error("disk full")) : collect(id, holder);
     const logs: string[] = [];
     let afterTicks = 0;
     const scheduler = new Scheduler({

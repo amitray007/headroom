@@ -43,7 +43,7 @@ Treat account quota, session metrics, organization billing, and analytics as sep
 | --- | --- | --- | --- |
 | Credits percent | `unknown` until validated | `copilot_internal/user` credits percent remaining, converted to used [S5] | `private`. Paid plans only. Keep it a percentage; do not convert to money or a count. |
 | Extra usage | `unknown` until validated | Extra-usage count from the same response [S5] | `private`. Separate unit from the percent. |
-| Chat | `unknown` until validated | Paid plans: unlimited. Free plans: fixed count [S5] | `private`. Keep separate from completions. `-1` or the unlimited signal stores `unlimited = true`. |
+| Chat | `unknown` until validated | Paid plans: unlimited. Free plans: fixed count [S5]. Without `quota_snapshots`, used is `monthly_quotas` minus `limited_user_quotas` (what is left), reset at `limited_user_reset_date`, and no credit metric is emitted (source-inspected in OpenUsage `CopilotUsageMapper`) | `private`. Keep separate from completions. `-1` or the unlimited signal stores `unlimited = true`. |
 | Completions | `unknown` until validated | Same as Chat [S5] | `private`. Do not add to chat. |
 | Org credits | `not_authorized` for ordinary members | `premium_interactions` `credits_used` when `entitlement` is 0 on an org-managed seat [S5] | `private`. Show as a plain count. No per-seat percent exists. |
 | Org spend | `not_authorized` for ordinary members | `GET /orgs/{org}/settings/billing/usage/summary` [S4] | `official`, scope `organization`. Org-wide, not per seat. Needs org owner or billing manager. |

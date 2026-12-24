@@ -74,7 +74,6 @@ private func row(
   #expect(
     WidgetLedger.meters(claude, at: now, every: true).map(\.label)
       == ["Session", "Weekly", "Fable"])
-  #expect(WidgetLedger.binding(claude)?.key == "weekly")
 }
 
 @Test func anAccountWithNoQuotaShowsItsBalance() {
@@ -117,4 +116,31 @@ private func row(
   let calmSession = limit("session", left: 100, reset: 13_080, window: "Session", session: true)
   let calm = row("c", limits: [calmSession, weekly], keys: ["session", "weekly"])
   #expect(WidgetLedger.primary(calm, at: now)?.label == "Weekly")
+}
+
+@Test func anAccountIsRankedByItsSmallestLimitAndAfterCurrentOnesWhenOutOfDate() {
+  let session = limit("session", left: 2, reset: 13_080, window: "Session", session: true)
+  let spent = row(
+    "spent", limits: [session, limit("weekly", left: 90, reset: 300_000, window: "Weekly")],
+    keys: ["session", "weekly"])
+  let mid = row(
+    "mid", limits: [limit("w", left: 40, reset: 300_000, window: "Weekly")], keys: ["w"])
+  var failing = row(
+    "failing", limits: [limit("w", left: 1, reset: 300_000, window: "Weekly")], keys: ["w"])
+  failing.outOfDate = true
+  #expect(!WidgetLedger.isCurrent(failing, at: now))
+  #expect(
+    WidgetLedger.tightest([failing, mid, spent], at: now).map(\.id) == ["spent", "mid", "failing"])
+}
+
+@Test func extraLargeKeepsTheOrderUntilRowsNoLongerFitThenKeepsTheUrgentOnes() {
+  let rows = [90.0, 80, 70, 3].map { left in
+    row("\(Int(left))", limits: [limit("w", left: left, reset: 300_000, window: "W")], keys: ["w"])
+  }
+  let roomy = WidgetLedger.detailColumns(rows, at: now, capacity: 2)
+  #expect(roomy.columns.map { $0.map(\.id) } == [["90", "80"], ["70", "3"]])
+  #expect(roomy.hidden == 0)
+  let tight = WidgetLedger.detailColumns(rows, at: now, capacity: 1)
+  #expect(tight.columns.map { $0.map(\.id) } == [["3"], ["70"]])
+  #expect(tight.hidden == 2)
 }

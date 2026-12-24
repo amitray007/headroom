@@ -63,7 +63,7 @@ const autoResetWhat = {
 } as const;
 
 function rowsOf(connection: OverviewConnection, words: ResetWords): ResetRow[] {
-  const meters = meterWindows(connection);
+  const meters = meterWindows(connection, words.now);
   const limitOf = (key: string | null): string =>
     meters.find((meter) => meter.key === key)?.short ?? "Limit";
   const word = words.view === "left" ? "left" : "used";

@@ -56,6 +56,11 @@ export class SnapshotStore {
       .run();
   }
 
+  /** Remove a run, and its snapshot if any, that says nothing about the connection's own credential. */
+  discardRun(runId: string): void {
+    this.db.delete(schema.syncRuns).where(eq(schema.syncRuns.id, runId)).run();
+  }
+
   /**
    * Close every run still open as `interrupted`. Called once at startup: the process that
    * opened them is gone, and an open run would otherwise look in progress forever.
@@ -250,6 +255,24 @@ export class SnapshotStore {
         .where(eq(schema.resetCredits.snapshotId, snapshot.id))
         .all(),
     };
+  }
+
+  /** The reset credits of the newest snapshot that stored any. A failed list read stores none. */
+  lastListedResetCredits(connectionId: string): ResetCreditRow[] {
+    const listed = this.db
+      .select({ id: schema.snapshots.id })
+      .from(schema.snapshots)
+      .innerJoin(schema.resetCredits, eq(schema.resetCredits.snapshotId, schema.snapshots.id))
+      .where(eq(schema.snapshots.connectionId, connectionId))
+      .orderBy(desc(schema.snapshots.observedAt), desc(schema.snapshots.receivedAt))
+      .limit(1)
+      .get();
+    if (!listed) return [];
+    return this.db
+      .select()
+      .from(schema.resetCredits)
+      .where(eq(schema.resetCredits.snapshotId, listed.id))
+      .all();
   }
 
   history(connectionId: string, limit = 500): SnapshotRow[] {

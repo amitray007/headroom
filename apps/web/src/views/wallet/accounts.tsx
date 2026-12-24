@@ -96,7 +96,7 @@ function CreditsCell(props: { readonly account: WalletAccount }) {
 function UsedCell(props: { readonly account: WalletAccount }) {
   const { connection } = props.account;
   const now = useNow();
-  const headline = headlineOf(connection, presentPanel(connection, now).cells);
+  const headline = headlineOf(connection, presentPanel(connection, now).cells, now);
   if (headline.kind === "balance") return <span className="muted">—</span>;
   return <RowLimit headline={headline} />;
 }

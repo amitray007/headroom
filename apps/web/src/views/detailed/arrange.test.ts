@@ -9,6 +9,7 @@ const options: ArrangeOptions = {
   providerOrder: ["claude", "codex"],
   keepInactiveLast: true,
   lowThreshold: 30,
+  now: 0,
 };
 
 const ids = (connections: readonly OverviewConnection[]): string[] =>

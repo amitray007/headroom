@@ -45,7 +45,7 @@ export function AccountRow(props: {
   const now = useNow();
   const model = presentPanel(connection, now);
   const inactive = isInactive(connection);
-  const headline = headlineOf(connection, model.cells);
+  const headline = headlineOf(connection, model.cells, now);
   const plan = planLabel(connection.plan);
   // The figures count up the first time a row opens, so a closed row does not render them at all.
   const [seen, setSeen] = useState(open);

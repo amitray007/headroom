@@ -10,7 +10,7 @@ A Connect starts a bounded login attempt on the server. Its result is a connecti
 | --- | --- | --- |
 | Connect | Always, per enabled provider | Starts a new attempt and creates a new connection on success |
 | Reconnect | Only when the connection is `reconnect_required` | Starts a new attempt bound to the existing connection; on success replaces its credentials and keeps its history, label and selection |
-| Disconnect | Always on an existing connection | Stops jobs, revokes at the provider where a documented endpoint exists, deletes the credential row; history deletion is a separate retention choice |
+| Disconnect | Always on an existing connection | Stops jobs, revokes at the provider where a documented endpoint exists, deletes the credential row, also when the credential cannot be read (then nothing is revoked); history deletion is a separate retention choice |
 
 Cancel is part of an attempt, not an action on a connection: it kills any CLI process, deletes the attempt directory and removes the attempt. There is no owner-facing "refresh token", "re-authorize" or "repair" action. If credentials stop working, the connection shows `reconnect_required` with a reason, and Reconnect is the one button.
 
@@ -21,8 +21,10 @@ Cancel is part of an attempt, not an action on a connection: it kills any CLI pr
 3. The connector returns a typed next step: a URL to open, a device code to enter, a field to paste a redirected URL or code into, an account to choose, a key to enter, or a credential file to paste.
 4. The browser shows only that step and polls the attempt status at the interval the server returns. Steps that wait on the provider site always poll; steps that wait for pasted input poll only when the connector says it may finish on its own. No persistent HTTP connection is needed.
 5. The connector finishes the exchange: the CLI completes and writes its file, the provider token endpoint answers the poll, or the pasted input is consumed.
-6. The backend reads identity and runs one read-only collection with the new credentials.
-7. The backend stores the encrypted credentials, capabilities and first snapshot, deletes any temporary directory, and marks the connection `ready` or `partial`.
+6. The backend refreshes a credential that has expired or is about to, then reads identity. On Reconnect it first checks the account that the token itself names, so a file of another account is refused before a refresh spends its token. When the pasted credential is the one already stored, the rotated one is saved at once. A refused refresh fails the attempt; so does one that cannot run when the access token no longer works.
+7. The backend stores the encrypted credentials, runs one read-only collection, stores the capabilities and first snapshot, deletes any temporary directory, and marks the connection `ready` or `partial`. When that first collection fails for a passing reason, the connection is `partial` and `last_success_at` does not change.
+
+For an account that is already linked, the attempt holds the connection lease from before its first write until it ends. It waits for a running collection up to the life of a lease, then fails with a "try again" error. When the account still worked and the first collection refuses the new credentials, the earlier credential, state and label come back and the failed run is removed, so a stale paste does not harm a healthy account.
 
 Closing a browser tab does not cancel an attempt. Let it expire or provide an explicit Cancel control. The next page load can resume displaying a still-valid attempt.
 
@@ -47,7 +49,7 @@ The Connect page starts with the first available method that is not `import`, sh
 
 ## CLI login runner
 
-The runner is a plain `Bun.spawn` or pseudo-terminal wrapper in the backend, never a virtual shell. It sets only the CLI's config-directory variable (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME` or the documented equivalent) plus `PATH` and `HOME` pointing inside the attempt's directory. The one exception is `VP_HOME`: when the server's own home has a vite-plus install (`~/.vite-plus`), or `VP_HOME` is set, the runner passes it on. A vite-plus `codex` or `grok` shim finds the real CLI there; with `HOME` redirected and no `VP_HOME` the shim runs `vp` itself, which rejects `login`. The directory holds installed tools, not credentials. A CLI that exits before printing its first step fails the attempt with `internal_error` and its last output line, redacted; one that stays silent past the deadline fails with `provider_unavailable`. It bounds runtime and output, redacts everything except the URL, code and exit state, and kills the process on expiry or cancel. The CLI is used for sign-in only. Refresh and collection are direct HTTP against the stored token, and the CLI never runs again for that connection.
+The runner is a plain `Bun.spawn` or pseudo-terminal wrapper in the backend, never a virtual shell. It sets only the CLI's config-directory variable (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME` or the documented equivalent) plus `PATH` and `HOME` pointing inside the attempt's directory. The one exception is `VP_HOME`: when the server's own home has a vite-plus install (`~/.vite-plus`), or `VP_HOME` is set, the runner passes it on. A vite-plus `codex` or `grok` shim finds the real CLI there; with `HOME` redirected and no `VP_HOME` the shim runs `vp` itself, which rejects `login`. The directory holds installed tools, not credentials. A CLI that exits before printing its first step fails the attempt with `internal_error` and its last output line, redacted; one that stays silent past the deadline fails with `provider_unavailable`. It bounds runtime and output, redacts everything except the URL, code and exit state, and stops the process on expiry, cancel or shutdown. The CLI runs in its own process group: the group gets SIGTERM, then SIGKILL after five seconds, and Headroom never waits longer than a second after that. The CLI is used for sign-in only. Refresh and collection are direct HTTP against the stored token, and the CLI never runs again for that connection.
 
 The runner also puts shims first on the CLI's `PATH`. `open` and `xdg-open` do nothing, and `BROWSER` points at them: Claude Code's login spawns `open` with an authorization URL whose redirect is its own loopback listener; on the owner's machine that opens a browser outside Headroom's flow and completes the sign-in invisibly, and in a container it fails. With the shims every CLI falls back to printing the URL Headroom shows. `security` refuses keychain storage: on macOS Claude Code stores the token in the login keychain, and with `HOME` redirected there is none, so the system shows a "Keychain Not Found" dialog and the login ends without a file. The shim answers "no item" to reads and fails writes, which makes the CLI write `.credentials.json` instead. A CLI step that awaits a pasted code still asks to be polled, so if a CLI ever completes on its own the credentials file is picked up on the next poll.
 
@@ -58,7 +60,7 @@ The runner also puts shims first on the CLI's `PATH`. `open` and `xdg-open` do n
 | `created` | Owned attempt exists | Connector produces the first next step |
 | `awaiting_user` | The user must act on the provider site | Provider result, cancel or expiry |
 | `awaiting_input` | Headroom needs a pasted code, redirected URL, key, file or account choice | Submit input, cancel or expiry |
-| `validating` | Credentials obtained; identity and data access are being checked | `succeeded` or `failed` |
+| `validating` | Credentials obtained; identity and data access are being checked. Cancel changes nothing here; an attempt a restart left in this state fails at the next start | `succeeded` or `failed` |
 | `succeeded` | Connection saved | Read the connection |
 | `failed` | Definitive failure with a sanitized reason | Start a new attempt |
 | `expired` | Deadline elapsed | Start a new attempt |
@@ -75,7 +77,7 @@ These are the only attempt states. Dossiers use these names.
 | `reconnect_required` | Credentials definitively unusable; see reasons below | Last snapshot with its age, the reason, and the Reconnect button |
 | `paused` | Owner paused scheduling; credentials retained | Last snapshot, a Resume control |
 
-Authentication state and metric health are separate. A `ready` connection can have a failed latest run. Metric availability lives on capabilities and metric rows, not on the connection.
+Authentication state and metric health are separate. A `ready` connection can have a failed latest run. A collection that finishes after the owner pressed Pause stores its reading and leaves the connection `paused`. Metric availability lives on capabilities and metric rows, not on the connection.
 
 ## Automatic refresh
 
@@ -97,6 +99,7 @@ Every failed request is classified before it can change anything. Only definitiv
 | --- | --- | --- |
 | Refresh returns `invalid_grant`, `invalid_token` or an equivalent documented rejection | Definitive | `reconnect_required`, reason `refresh_rejected` |
 | 401 that survives one refresh and retry, or 401 where no refresh exists | Definitive | `reconnect_required`, reason `token_rejected` |
+| The stored credential cannot be opened with the master key | Definitive | `reconnect_required`, reason `token_rejected`; no request is sent |
 | Identity read returns a different account or workspace than stored | Definitive | `reconnect_required`, reason `identity_changed`; never overwrite silently |
 | 403 or a documented permission response on one metric | Capability | That metric `not_authorized`; connection `partial`; no reconnect |
 | Provider-specific "account shape" responses, such as Grok's 412 for team logins | Capability | That metric unavailable with the dossier's reason; connection `partial` |
@@ -112,7 +115,7 @@ Transient failures can continue for days while the connection stays `ready`. The
 
 ## Reconnect
 
-Reconnect starts an attempt with the existing connection id. The new credentials must resolve to the same provider account id and workspace; a mismatch ends the attempt as `failed` with `identity_changed` and offers the owner Connect as a new connection instead. On success the credential row is replaced, `reconnect_reason` is cleared, the capabilities are re-read, and history continues unbroken.
+Reconnect starts an attempt with the existing connection id. The new credentials must resolve to the same provider account id and workspace; a mismatch ends the attempt as `failed` with `identity_changed` and offers the owner Connect as a new connection instead. One exception: an account known only by the fingerprint of its key (Vercel AI Gateway) moves to the new key, unless another connection already has that key. On success the credential row is replaced, `reconnect_reason` is cleared, the capabilities are re-read, and history continues unbroken.
 
 What the owner re-enters depends on the method:
 

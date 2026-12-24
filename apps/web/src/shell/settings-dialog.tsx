@@ -5,6 +5,7 @@ import {
   refreshIntervalOptions,
   type NotificationKind,
   type Provider,
+  type SettingsPatch,
 } from "@headroom/core/contracts";
 import type { OverviewConnection } from "@headroom/view-model/overview";
 
@@ -12,7 +13,6 @@ import { useDevicePrefs } from "../lib/device-prefs.ts";
 import { isDemoSite } from "../lib/site.ts";
 import { usePhone } from "../lib/use-phone.ts";
 import { useSettings } from "../lib/settings.tsx";
-import type { SettingsPatch } from "../lib/settings-store.ts";
 import {
   AgentIcon,
   BellIcon,

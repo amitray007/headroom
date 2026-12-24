@@ -1,3 +1,4 @@
+import { refreshFailed } from "./labels.ts";
 import type { Metric, OverviewConnection } from "./overview.ts";
 import { fallbackPrimaryKeys, presentPanel, type Cell } from "./present.ts";
 import { toneOf, type Tone } from "./tone.ts";
@@ -23,6 +24,18 @@ export function isInactive(connection: Pick<OverviewConnection, "state">): boole
   return connection.state === "paused" || connection.state === "reconnect_required";
 }
 
+/** Two or more refreshes in a row failed. */
+export function isFailing({ latestRun }: Pick<OverviewConnection, "latestRun">): boolean {
+  return refreshFailed(latestRun) && (latestRun?.failureStreak ?? 0) >= 2;
+}
+
+/** The figures cannot be taken as current: not being read, read too long ago, or failing. */
+export function isOutOfDate(
+  connection: Pick<OverviewConnection, "state" | "stale" | "latestRun">,
+): boolean {
+  return isInactive(connection) || connection.stale || isFailing(connection);
+}
+
 /** One meter, named the way the panel names it. */
 export interface MeterRef {
   readonly key: string;
@@ -32,6 +45,10 @@ export interface MeterRef {
   readonly short: string;
   readonly used: number | null;
   readonly resetsAt: number | null;
+  /** The reset time is behind us and nothing was read since. */
+  readonly resetPassed: boolean;
+  /** A share of another limit, such as one Grok product in the weekly pool. */
+  readonly share: boolean;
   /** How the reset is worded; see `ResetCaption`. */
   readonly resetWords: MeterCell["resetWords"];
   /** A session window whose clock has not started: nothing was used since the last reset. */
@@ -50,22 +67,25 @@ export interface MeterWindow extends MeterRef {
   readonly kind: WindowKind;
 }
 
-/** The same clock time one calendar month before `end`, clamped to the shorter month, in UTC. */
-function monthBefore(end: number): number {
-  const at = new Date(end);
+/** The same clock time `months` calendar months from `from`, clamped to a shorter month, in UTC. */
+function monthShift(from: number, months: number): number {
+  const at = new Date(from);
   const year = at.getUTCFullYear();
-  const month = at.getUTCMonth();
-  const daysBefore = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const month = at.getUTCMonth() + months;
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   return Date.UTC(
     year,
-    month - 1,
-    Math.min(at.getUTCDate(), daysBefore),
+    month,
+    Math.min(at.getUTCDate(), days),
     at.getUTCHours(),
     at.getUTCMinutes(),
     at.getUTCSeconds(),
     at.getUTCMilliseconds(),
   );
 }
+
+export const monthBefore = (end: number): number => monthShift(end, -1);
+export const monthAfter = (start: number): number => monthShift(start, 1);
 
 interface Length {
   readonly seconds: number | null;
@@ -105,21 +125,25 @@ function refOf(cell: MeterCell): MeterRef {
     short: cell.short,
     used: cell.used,
     resetsAt: cell.resetsAt,
+    resetPassed: cell.resetPassed,
+    share: cell.share,
     resetWords: cell.resetWords,
     notStarted: cell.resetWords === "not_started",
   };
 }
 
-function metersOf(connection: OverviewConnection): MeterCell[] {
-  return presentPanel(connection).cells.filter((cell): cell is MeterCell => cell.kind === "meter");
+function metersOf(connection: OverviewConnection, now: number): MeterCell[] {
+  return presentPanel(connection, now).cells.filter(
+    (cell): cell is MeterCell => cell.kind === "meter",
+  );
 }
 
 /** Every meter the panel shows, with its window. The end is the reset; the start is reported or end minus length. */
-export function meterWindows(connection: OverviewConnection): MeterWindow[] {
+export function meterWindows(connection: OverviewConnection, now: number): MeterWindow[] {
   const metrics = new Map(
     (connection.snapshot?.metrics ?? []).map((metric) => [metric.providerMetricKey, metric]),
   );
-  return metersOf(connection).map((cell) => {
+  return metersOf(connection, now).map((cell) => {
     const metric = metrics.get(cell.key);
     const end = cell.resetsAt ?? metric?.windowEnd ?? null;
     const length = lengthOf(metric, end);
@@ -165,8 +189,8 @@ function tightestRoom(windows: readonly MeterRef[]): Room {
   return { left, unit: "percent", limiting, windows };
 }
 
-function balanceRoom(connection: OverviewConnection): Room {
-  const amounts = presentPanel(connection).cells.filter((cell) => cell.kind === "amount");
+function balanceRoom(connection: OverviewConnection, now: number): Room {
+  const amounts = presentPanel(connection, now).cells.filter((cell) => cell.kind === "amount");
   const balance = amounts.find((cell) => cell.key === "credits.balance")?.value ?? null;
   const spent = amounts.find((cell) => cell.key === "credits.total_used")?.value ?? null;
   const total = balance === null || spent === null ? null : balance + spent;
@@ -187,9 +211,9 @@ const totalKeys: Partial<Record<OverviewConnection["provider"], string>> = {
  * and model windows; Cursor and Grok take their total (a Cursor team seat its shared pool when the total is unknown); Antigravity and Copilot the tightest of all windows;
  * Vercel AI Gateway the balance as a percent of everything granted, or the balance itself when the total is unknown.
  */
-export function roomOf(connection: OverviewConnection): Room {
-  if (connection.provider === "vercel_ai_gateway") return balanceRoom(connection);
-  const all = metersOf(connection);
+export function roomOf(connection: OverviewConnection, now: number): Room {
+  if (connection.provider === "vercel_ai_gateway") return balanceRoom(connection, now);
+  const all = metersOf(connection, now);
   const withKey = (key: string | undefined) =>
     all.filter((cell) => key === undefined || cell.key === key);
   let meters = withKey(totalKeys[connection.provider]);
@@ -207,8 +231,12 @@ const unknownRank = 3000;
  * A sort key, lowest first: accounts whose tightest window reads bad, then warn, then good, then unknown; within a
  * tone, the most used first. The caller sets inactive accounts apart.
  */
-export function urgencyRank(connection: OverviewConnection, lowThreshold: number): number {
-  const room = roomOf(connection);
+export function urgencyRank(
+  connection: OverviewConnection,
+  lowThreshold: number,
+  now: number,
+): number {
+  const room = roomOf(connection, now);
   if (room.left === null || room.unit !== "percent") return unknownRank;
   const used = 100 - room.left;
   const tone = toneOf(used, lowThreshold);

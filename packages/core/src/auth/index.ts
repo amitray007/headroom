@@ -79,7 +79,8 @@ export function createAuth(options: AuthOptions) {
     session: {
       expiresIn: 30 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
-      cookieCache: { enabled: true, maxAge: 5 * 60 },
+      // A cached session would outlive its revocation on Better Auth's own routes, such as adding a passkey.
+      cookieCache: { enabled: false },
     },
     rateLimit: {
       enabled: options.rateLimit ?? true,
@@ -119,6 +120,39 @@ export function createAuth(options: AuthOptions) {
 
 export type Auth = ReturnType<typeof createAuth>;
 export type SessionInfo = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
+
+/**
+ * Give the owner a new password and end every session. Passkeys and app tokens stay.
+ * Throws when the password breaks the sign-up length rules.
+ */
+export async function resetOwnerPassword(
+  auth: Auth,
+  ownerId: string,
+  password: string,
+): Promise<void> {
+  const { internalAdapter, password: passwords } = await auth.$context;
+  const { minPasswordLength: min, maxPasswordLength: max } = passwords.config;
+  if (password.length < min || password.length > max) {
+    throw new Error(`the password must have ${min} to ${max} characters`);
+  }
+  const hash = await passwords.hash(password);
+  // Sign-up writes the user and the password in two steps; an interrupted one left no password.
+  if (await internalAdapter.findCredentialAccount(ownerId)) {
+    await internalAdapter.updatePassword(ownerId, hash);
+  } else {
+    await internalAdapter.createAccount({
+      userId: ownerId,
+      providerId: "credential",
+      accountId: ownerId,
+      password: hash,
+    });
+  }
+  await internalAdapter.deleteUserSessions(ownerId);
+}
+
+export function findOwner(db: Db): { id: string; username: string | null } | undefined {
+  return db.select({ id: schema.user.id, username: schema.user.username }).from(schema.user).get();
+}
 
 /** True once the single owner has signed up. */
 export function ownerExists(db: Db): boolean {

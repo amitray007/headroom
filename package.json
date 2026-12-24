@@ -27,7 +27,7 @@
     "check": "bun run docs:check && bun run notices:check && bun run mac:contract:check && bun run mac:compat && bun run format:check && bun run lint && bun run typecheck && bun run knip && bun run test",
     "audit:dependencies": "bun audit --audit-level=high",
     "db:generate": "drizzle-kit generate",
-    "auth:generate": "cd packages/core && bunx auth@1.7.7 generate --config auth-schema.config.ts --output src/db/auth-schema.ts --yes",
+    "auth:generate": "cd packages/core && bunx auth@1.7.16 generate --config auth-schema.config.ts --output src/db/auth-schema.ts --yes",
     "web:dev": "bun run --cwd apps/web dev",
     "web:build": "bun run --cwd apps/web build",
     "web:build:demo": "bun run --cwd apps/web build --mode demo",

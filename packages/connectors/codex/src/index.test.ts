@@ -389,6 +389,23 @@ describe("identity and collection", () => {
     expect(result.failures[0]?.class).toBe("transient");
   });
 
+  test.each([{}, { plan_type: "pro", rateLimit: {} }])(
+    "an empty or renamed usage reply %p is invalid_response",
+    async (body) => {
+      expect(
+        await rejection(usageConnector(200, body).collect(credential, identity)),
+      ).toMatchObject({ category: "invalid_response" });
+    },
+  );
+
+  test("usage parts that are explicitly null are accepted", async () => {
+    const result = await usageConnector(200, { rate_limit: null, credits: null }).collect(
+      credential,
+      identity,
+    );
+    expect(result.metrics).toEqual([]);
+  });
+
   test("401 is authentication_required, 429 carries Retry-After, drift is invalid_response", async () => {
     expect(await rejection(usageConnector(401).collect(credential, identity))).toMatchObject({
       category: "authentication_required",
@@ -408,6 +425,12 @@ describe("identity and collection", () => {
     ).toMatchObject({ category: "invalid_response" });
   });
 });
+
+const consume = {
+  action: "consume_reset_credit" as const,
+  creditId: "credit-synthetic",
+  idempotencyKey: "action-row-id",
+};
 
 describe("refresh", () => {
   const credential = credentialFromAuthFile(authFile());
@@ -494,11 +517,7 @@ describe("refresh", () => {
         );
       },
     });
-    const request = {
-      action: "consume_reset_credit" as const,
-      creditId: "credit-synthetic",
-      idempotencyKey: "action-row-id",
-    };
+    const request = consume;
     const ok = await connector.performAction!(credential, request);
     expect(calls).toBe(1);
     expect(ok).toEqual({
@@ -544,6 +563,35 @@ describe("refresh", () => {
     expect(await offline.performAction!(credential, request)).toMatchObject({
       status: "uncertain",
     });
+  });
+
+  test.each([
+    ["already_redeemed", "succeeded"],
+    ["nothing_to_reset", "failed"],
+    ["no_credit", "failed"],
+    ["something_new", "uncertain"],
+    [undefined, "uncertain"],
+  ])("a consume reply with code %p is %s", async (code, status) => {
+    const connector = createCodexConnector({
+      runner: new FakeRunner(),
+      fetch: fakeFetch({ [consumeResetCreditUrl]: () => json({ code }) }).fetch,
+    });
+    expect(await connector.performAction!(credential, consume)).toMatchObject({ status });
+  });
+
+  test("a redirected consume is not followed and proves nothing", async () => {
+    let sent: RequestInit | undefined;
+    const connector = createCodexConnector({
+      runner: new FakeRunner(),
+      fetch: (_url, init) => {
+        sent = init;
+        return Promise.resolve(new Response(null, { status: 302, headers: { location: "/x" } }));
+      },
+    });
+    expect(await connector.performAction!(credential, consume)).toMatchObject({
+      status: "uncertain",
+    });
+    expect(sent?.redirect).toBe("manual");
   });
 
   test("disconnect is local only", async () => {

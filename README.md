@@ -144,7 +144,7 @@ docker run -d --name headroom -p 8080:8080 \
   ghcr.io/amitray007/headroom:latest
 ```
 
-Open <http://localhost:8080> and create the owner account. Back up both volumes together: without the key, every account must be reconnected. A compose file is [deploy/compose.simple.yaml](deploy/compose.simple.yaml). To reach Headroom from other devices, put an HTTPS reverse proxy in front and set `HEADROOM_PUBLIC_URL` to its address. Image tags are in [Releases](docs/operations/releases.md).
+Open <http://localhost:8080> and create the owner account. Back up both volumes together: without the key, Headroom does not start on that database, and you begin again with an empty one. A compose file is [deploy/compose.simple.yaml](deploy/compose.simple.yaml). To reach Headroom from other devices, put an HTTPS reverse proxy in front and set `HEADROOM_PUBLIC_URL` to its address. Image tags are in [Releases](docs/operations/releases.md).
 
 ### Docker on a Tailscale tailnet
 
@@ -167,7 +167,7 @@ mise install && mise run install
 mise run start         # builds the web app and the binary, then serves on :4323
 ```
 
-Open <http://localhost:4323>. In the checkout, `mise` sets data to `.data/` and the two secret files to `.state/`. Back up `.state/headroom.key` with `.data/headroom.db`: without the key every account must be reconnected.
+Open <http://localhost:4323>. In the checkout, `mise` sets data to `.data/` and the two secret files to `.state/`. Back up `.state/headroom.key` with `.data/headroom.db`: without the key, Headroom does not start on that database, and you begin again with an empty one.
 
 ### The binary
 
@@ -181,6 +181,7 @@ headroom update          # install the newest release (--check only reports)
 headroom service install # run at login (launchd on macOS, a systemd user unit on Linux)
 headroom service status  # installed and running?
 headroom service uninstall
+headroom reset-password  # lost your password? set a new one
 ```
 
 `service install` must run from the compiled binary, not `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. Back up the key with the database.
@@ -192,7 +193,7 @@ headroom service uninstall
 | `HEADROOM_PUBLIC_URL` | none | The address you open Headroom at. Required behind a proxy; passkeys and cookies use it |
 | `HEADROOM_ENABLED_PROVIDERS` | all seven | Comma list: `codex`, `claude`, `grok`, `antigravity`, `copilot`, `cursor`, `vercel_ai_gateway` |
 | `HEADROOM_HOST` | `127.0.0.1` | Listen address. The container image sets `0.0.0.0` |
-| `HEADROOM_PORT` | `4323`, or the next free port up to `4342` | HTTP port. Set, it is exact and Headroom fails if the port is busy (`--port` overrides). Unset, the binary keeps the port it used last; an install that already has data keeps `8080`. The container image sets `8080` |
+| `HEADROOM_PORT` | `4323`, or the next free port up to `4342` | HTTP port. Set, it is exact and Headroom fails if the port is busy (`--port` overrides). Unset, the binary keeps the first port it used and returns to it after a clash; an install that already has data keeps `8080`. The container image sets `8080` |
 | `HEADROOM_DATA_DIR` | macOS `~/Library/Application Support/Headroom/data`, Linux `~/.local/share/headroom/data` | Where the database lives |
 | `HEADROOM_MASTER_KEY_FILE` | next to the data on macOS, `~/.config/headroom/headroom.key` on Linux | The key that seals credentials. Keep it out of the data folder |
 | `HEADROOM_AUTH_SECRET_FILE` | same folder as the key, `headroom.auth-secret` | Session signing secret |

@@ -79,6 +79,9 @@ export const autoResetThresholds = [90, 95, 100] as const;
 /** Hours the window's own reset must still be away, so a banked reset is not spent on a window about to reset anyway. */
 export const autoResetMinHoursLeft = [1, 3, 6, 12, 24, 48] as const;
 
+/** The most a 5-hour window can be asked to have left, whatever the rule stores: it never has more than 5. */
+export const autoResetSessionMaxHoursLeft = 3;
+
 /** Minutes before a banked reset expires that Headroom uses it, if it is still unused. */
 export const autoResetExpiryMinutes = [2, 5, 10] as const;
 

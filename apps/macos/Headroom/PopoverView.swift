@@ -430,9 +430,11 @@ private struct AccountsPage: View {
   }
 
   private func summaryLine(_ rows: [LedgerRow]) -> some View {
-    let summary = LedgerSummary(rows: rows, feeds: model.popoverSources.compactMap(\.cached?.feed))
+    let summary = LedgerSummary(rows: rows, sources: model.popoverSources)
     return HStack(spacing: 14) {
-      if let plans = summary.plans { Text("**\(plans)** a month in plans") }
+      if let plans = summary.plans {
+        Text("**\(plans)** a month in plans\(summary.plansPartial ? ", partial" : "")")
+      }
       if let spend = summary.extraSpend { Text("**\(spend)** extra spend") }
       if summary.banked > 0 {
         Text("**\(summary.banked)** banked \(summary.banked == 1 ? "reset" : "resets")")

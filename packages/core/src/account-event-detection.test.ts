@@ -17,6 +17,7 @@ const hour = 3_600_000;
 function metric(overrides: Partial<ReadingMetric> & { providerMetricKey: string }): ReadingMetric {
   return {
     kind: "quota_percentage",
+    scope: "account",
     unit: "percent",
     valueNum: 0,
     availability: "available",
@@ -174,6 +175,11 @@ describe("early_reset", () => {
     availability: Availability = "available",
   ) => metric({ providerMetricKey: key, valueNum, resetsAt, availability });
 
+  const slot = (percent: number, seconds: number) => ({
+    ...window(percent, t0 + 24 * hour),
+    scope: `window:${seconds}s`,
+  });
+
   test("a drop from 60 to 2 with the reset a day away fires", () => {
     const events = detect({
       previous: reading([window(60, t0 + 24 * hour)]),
@@ -198,6 +204,14 @@ describe("early_reset", () => {
       current: reading([window(0, t0 + 5 * hour)]),
     });
     expect(events).toHaveLength(1);
+  });
+
+  test("a slot that now holds a window of another length does not fire", () => {
+    const events = detect({
+      previous: reading([slot(60, 7 * 86_400)]),
+      current: reading([slot(2, 5 * 3_600)]),
+    });
+    expect(events).toEqual([]);
   });
 
   test("a window that reset on time does not fire", () => {

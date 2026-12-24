@@ -36,7 +36,7 @@ Do not use ACP. Do not use a general Vercel personal access token for these read
 | --- | --- | --- | --- |
 | Current credit balance | Yes | `getCredits().balance` [S1] | `official`. Team-scoped, not monthly allowance. |
 | Total credits used | Yes | `getCredits().total_used` [S1] | `official`. Reset period requires provider evidence. |
-| Spend report | Pro/Enterprise only | `getSpendReport` [S1] | `official`. Plan gate, dimensions and date range. Without the plan: `unsupported` or `not_authorized`, not zero. |
+| Spend report | Pro/Enterprise only | `getSpendReport` [S1] | `official`. Plan gate, dimensions and date range. Without the plan: `unsupported` or `not_authorized`, not zero. The total covers 30 UTC days, today included, with no window start or end. |
 | Generation cost / tokens | Yes by generation ID | `getGenerationInfo` [S1] | `official`. Not complete account history. Not collected. |
 | Monthly allowance | `unknown` | No verified mapping | Do not label balance as allowance. |
 | Renewal or reset timestamp | `unknown` | No verified contract | Do not infer calendar month. |
@@ -61,7 +61,7 @@ Do not ask for a Vercel personal access token just because it is familiar. It do
 | Interface | Method and endpoint | Label | Use in Headroom |
 | --- | --- | --- | --- |
 | Credits | `getCredits()`, which calls `GET /v1/credits` on `https://ai-gateway.vercel.sh` [S2] | `official` | `balance` and `total_used` for the selected team [S1]. Call first; it is the smallest useful read. |
-| Spend report | `getSpendReport(params)` | `official` | Pro and Enterprise only [S1]. Date range and grouping are separate from credit access. |
+| Spend report | `getSpendReport(params)` | `official` | Pro and Enterprise only [S1]. Date range and grouping are separate from credit access. Billed at $5 per 1,000 queries [S3], so a total or a plan refusal stands for 12 hours per key, cached in memory by key fingerprint, and a temporary failure is asked again after 1 hour. A temporary failure keeps the last total; once that total is over 24 hours old the failure is reported with it. Credits are read on every refresh. |
 | Generation info | `getGenerationInfo` | `official` | Not used. |
 
 The credits endpoint selects the team from a `teamId` or `slug` query parameter. A credential that can access several teams must pass the configured team on every call. Without it the response may describe a different team.
@@ -117,3 +117,4 @@ An earlier credits request returned balance and usage values. It did not establi
 
 - [S1] Vercel AI SDK, [AI Gateway provider](https://ai-sdk.dev/providers/ai-sdk-providers/ai-gateway), reviewed 2026-10-01.
 - [S2] Vercel AI SDK, [gateway-fetch-metadata.ts](https://github.com/vercel/ai/blob/main/packages/gateway/src/gateway-fetch-metadata.ts), reviewed 2026-10-01.
+- [S3] Vercel, [custom reporting pricing](https://vercel.com/docs/ai-gateway/observability-and-spend/custom-reporting), reviewed 2026-12-24.

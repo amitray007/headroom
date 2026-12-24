@@ -77,16 +77,19 @@ final class AppUpdater {
     return available == nil ? .upToDate : .available
   }
 
-  /// Runs `brew upgrade --cask ...` away from the main actor, then reopens the app.
+  /// Runs `brew upgrade --cask ...` away from the main actor, then reopens the app when its
+  /// version on disk changed.
   func installWithHomebrew() {
     guard let brew, install != .running else { return }
     install = .running
     Task {
       let done = await Self.runBrew(at: brew)
-      if done.status == 0 {
-        Self.relaunch()
-      } else {
-        install = .failed(HomebrewUpdate.reason(output: done.output, status: done.status))
+      switch HomebrewUpdate.outcome(
+        status: done.status, output: done.output, running: running,
+        installed: HomebrewUpdate.installedVersion(of: Bundle.main.bundleURL))
+      {
+      case .reopen: Self.relaunch()
+      case .failed(let reason): install = .failed(reason)
       }
     }
   }

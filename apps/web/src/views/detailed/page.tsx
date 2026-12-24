@@ -3,6 +3,7 @@ import { useState } from "react";
 import { BrandMark, SlidersIcon } from "../../icons.tsx";
 import { AddAccountLink, LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
 import { providerName } from "@headroom/view-model/labels";
+import { useNow } from "../../lib/now.ts";
 import { useSettings } from "../../lib/settings.tsx";
 import { usePhone } from "../../lib/use-phone.ts";
 import { cx } from "../../ui/cx.ts";
@@ -58,6 +59,7 @@ function GroupHead(props: { readonly section: Section; readonly visible: number 
 export function DetailedPage(props: ViewProps) {
   const { connections, providerOrder, failed, stale, reload } = props.overview;
   const store = useSettings();
+  const now = useNow();
   const { settings, loaded, loadFailed } = store;
   const [filter, setFilter] = useState<ProviderFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -97,6 +99,7 @@ export function DetailedPage(props: ViewProps) {
     providerOrder,
     keepInactiveLast: settings.keepInactiveLast,
     lowThreshold: settings.lowThresholdPercent,
+    now,
   });
 
   const orderSwitch = (

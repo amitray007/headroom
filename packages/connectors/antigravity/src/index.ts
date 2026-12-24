@@ -51,7 +51,7 @@ import {
   type AvailableModels,
 } from "./schemas.ts";
 
-export const antigravityConnectorVersion = "0.1.1";
+export const antigravityConnectorVersion = "0.1.2";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -308,6 +308,8 @@ export function createAntigravityConnector(options: AntigravityConnectorOptions 
           metrics.push(quotaMetric(id, bucket.remainingFraction, bucket.resetTime));
         }
       }
+      if (seen.size === 0)
+        throw new ConnectorError("invalid_response", "quota summary has no buckets");
       // A Google AI Pro summary of 2026-11-01 reported 3p-5h but no Gemini buckets; fetchAvailableModels has them.
       const summaryGemini = metrics.find((m) => m.providerMetricKey === "quota.gemini-5h");
       if (seen.has("3p-5h") && summaryGemini?.availability !== "available") {
@@ -433,16 +435,21 @@ function quotaMetric(
   };
 }
 
-/** The Gemini five-hour window from `fetchAvailableModels`: the model with the least quota left, ties by model id. */
+/**
+ * The Gemini five-hour window from `fetchAvailableModels`: the model with the least quota left, ties by model id. A
+ * model with quota info but no fraction may be the exhausted one, so it makes the window unknown.
+ */
 function worstGeminiWindow(models: AvailableModels): MetricObservation | null {
-  const gemini = Object.entries(models).flatMap(([id, model]) => {
-    const remaining = model.quotaInfo?.remainingFraction;
-    return id.startsWith("gemini-") && remaining !== undefined
-      ? [{ id, remaining, resetTime: model.quotaInfo?.resetTime }]
-      : [];
-  });
+  const quotas = Object.entries(models).flatMap(([id, { quotaInfo }]) =>
+    id.startsWith("gemini-") && quotaInfo ? [{ id, ...quotaInfo }] : [],
+  );
+  const gemini = quotas.flatMap(({ id, remainingFraction, resetTime }) =>
+    remainingFraction === undefined ? [] : [{ id, remaining: remainingFraction, resetTime }],
+  );
   if (gemini.some(({ remaining }) => remaining < 0 || remaining > 1))
     throw new ConnectorError("invalid_response", "fetchAvailableModels fraction out of range");
+  const blank = quotas.find(({ remainingFraction }) => remainingFraction === undefined);
+  if (blank) return quotaMetric("gemini-5h", undefined, blank.resetTime);
   const worst = gemini.reduce<(typeof gemini)[number] | null>(
     (a, b) =>
       a === null || b.remaining < a.remaining || (b.remaining === a.remaining && b.id < a.id)

@@ -334,6 +334,158 @@ describe("Claude connector", () => {
     expect(byKey["reset_grants.available"]).toBeUndefined();
   });
 
+  test.each([{}, { fiveHour: { utilization: 1 } }])(
+    "an empty or renamed usage reply %p is invalid_response, not an empty reading",
+    async (body) => {
+      const http = fakeFetch({ [usageUrl]: () => json(body) });
+      const connector = createClaudeConnector({ runner: new FakeRunner(), fetch: http.fetch });
+      const run = connector.collect(credentialFromCredentialsFile(credentialsFile), {
+        providerAccountId: "a",
+        workspaceId: null,
+        label: "x",
+        assurance: "strong",
+      });
+      expect(await run.catch((error: unknown) => error)).toMatchObject({
+        category: "invalid_response",
+      });
+    },
+  );
+
+  test("main parts that are all null are accepted", async () => {
+    const http = fakeFetch({ [usageUrl]: () => json({ five_hour: null, seven_day: null }) });
+    const connector = createClaudeConnector({ runner: new FakeRunner(), fetch: http.fetch });
+    const result = await connector.collect(credentialFromCredentialsFile(credentialsFile), {
+      providerAccountId: "a",
+      workspaceId: null,
+      label: "x",
+      assurance: "strong",
+    });
+    expect(result.metrics).toEqual([]);
+  });
+
+  const person: Identity = {
+    providerAccountId: "a",
+    workspaceId: null,
+    label: "x",
+    assurance: "strong",
+  };
+  const collectUsage = (body: unknown) =>
+    createClaudeConnector({
+      runner: new FakeRunner(),
+      fetch: fakeFetch({ [usageUrl]: () => json(body) }).fetch,
+      now: () => Date.parse("2026-10-01T00:00:00Z"),
+    }).collect(credentialFromCredentialsFile(credentialsFile), person);
+
+  test("nulls in a window, a scope and a grant are read, not rejected", async () => {
+    const result = await collectUsage({
+      five_hour: { utilization: null },
+      seven_day: { utilization: 10 },
+      limits: [
+        { kind: "weekly_scoped", percent: 5, scope: { model: null, surface: "Cowork" } },
+        {
+          kind: "weekly_scoped",
+          percent: 6,
+          scope: { model: { display_name: null }, surface: { display_name: "Chats" } },
+        },
+      ],
+      cedar_ember: {
+        eligible: true,
+        grants: [
+          {
+            resets_left: 1,
+            resets_total: null,
+            paused: null,
+            usable_now: null,
+            clears: null,
+            label: null,
+          },
+        ],
+      },
+    });
+    expect(result.failures).toEqual([]);
+    expect(result.metrics.map((m) => [m.providerMetricKey, m.valueText])).toEqual([
+      ["five_hour", null],
+      ["seven_day", "10"],
+      ["limits.Cowork", "5"],
+      ["limits.Chats", "6"],
+      ["reset_grants.available", "1"],
+    ]);
+  });
+
+  test("an unreadable limit or grant is one failure; the other figures stay", async () => {
+    const result = await collectUsage({
+      seven_day: { utilization: 10 },
+      limits: ["odd", { kind: "weekly_scoped", percent: 5 }],
+      cedar_ember: { eligible: true, grants: [{ resets_left: "two" }, { resets_left: 1 }] },
+    });
+    expect(result.failures.map((f) => f.category)).toEqual([
+      "invalid_response",
+      "invalid_response",
+    ]);
+    expect(result.metrics.map((m) => [m.providerMetricKey, m.valueText])).toEqual([
+      ["seven_day", "10"],
+      ["limits.scoped", "5"],
+      ["reset_grants.available", null],
+    ]);
+    expect(result.resetCredits?.map((c) => c.providerCreditId)).toEqual(["grant-1"]);
+  });
+
+  test("an unreadable grant block leaves the count unknown", async () => {
+    const result = await collectUsage({ seven_day: { utilization: 10 }, cedar_ember: "odd" });
+    expect(result.failures).toHaveLength(1);
+    expect(result.metrics.at(-1)).toMatchObject({
+      providerMetricKey: "reset_grants.available",
+      availability: "unknown",
+    });
+  });
+
+  test.each([
+    ["EUR", 2, "12.50", "50.00"],
+    ["JPY", 0, "1250", "5000"],
+    [null, null, "12.50", "50.00"],
+  ])("extra usage in %p keeps its own unit and digits", async (currency, places, used, cap) => {
+    const result = await collectUsage({
+      extra_usage: {
+        is_enabled: true,
+        used_credits: 1250,
+        monthly_limit: 5000,
+        currency,
+        decimal_places: places,
+      },
+      five_hour: null,
+    });
+    const unit = currency ?? "USD";
+    expect(result.metrics.map((m) => [m.valueText, m.unit])).toEqual([
+      [used, unit],
+      [cap, unit],
+    ]);
+  });
+
+  test("an odd currency leaves only the extra usage amount unknown", async () => {
+    const result = await collectUsage({
+      extra_usage: { is_enabled: true, used_credits: 1250, currency: "", decimal_places: 2 },
+      five_hour: { utilization: 12, resets_at: null },
+    });
+    const byKey = Object.fromEntries(result.metrics.map((m) => [m.providerMetricKey, m]));
+    expect(byKey["five_hour"]).toMatchObject({ valueText: "12" });
+    expect(byKey["extra_usage.used"]).toMatchObject({ valueText: null, availability: "unknown" });
+  });
+
+  test.each([
+    [{}, "transient"],
+    [{ error: "forbidden" }, "transient"],
+    [{ error: "invalid_grant" }, "rejected"],
+    [{ error: { type: "invalid_grant" } }, "rejected"],
+  ])("a 403 refresh answer %p is %s", async (body, status) => {
+    const connector = createClaudeConnector({
+      runner: new FakeRunner(),
+      fetch: fakeFetch({ [tokenUrl]: () => json(body, 403) }).fetch,
+    });
+    expect(await connector.refresh(credentialFromCredentialsFile(credentialsFile))).toMatchObject({
+      status,
+    });
+  });
+
   describe("cloud credits", () => {
     test("the live dollar shape of 2026-10-08 gives what is left, the allowance and the expiry", async () => {
       const byKey = await collectCloud({

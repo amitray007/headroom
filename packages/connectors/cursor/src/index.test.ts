@@ -67,6 +67,12 @@ function collectWithSpend(spendLimitUsage: unknown) {
   }).collect(credential, identity);
 }
 
+/** The on-demand figure shown for a seat with no cap beside $300 of pool spend. */
+async function pooledSpendShown(individual: object): Promise<string | null | undefined> {
+  const result = await collectWithSpend({ limitType: "user", pooledUsed: 30000, ...individual });
+  return result.metrics.find((m) => m.providerMetricKey === "on_demand.used")?.valueText;
+}
+
 describe("Cursor connector", () => {
   test("a Business seat's int64 pool fields arrive as decimal strings and still parse", async () => {
     const result = await createCursorConnector({
@@ -518,6 +524,53 @@ describe("Cursor connector", () => {
       valueText: "0.00",
       availability: "available",
     });
+  });
+
+  test.each([
+    ["no cap", {}],
+    ["its own cap", { individualLimit: 10000 }],
+  ])("a team seat with %s never shows the team's spend as its own $0", async (_case, cap) => {
+    const result = await collectWithSpend({
+      limitType: "team",
+      individualUsed: 0,
+      pooledUsed: 30000,
+      totalSpend: 30000,
+      ...cap,
+    });
+    expect(result.metrics.find((m) => m.providerMetricKey === "on_demand.used")).toMatchObject({
+      valueText: "0.00",
+    });
+  });
+
+  test("with no cap the pool's spend stands in only for an absent own figure", async () => {
+    expect(await pooledSpendShown({ individualUsed: 0 })).toBe("0.00");
+    expect(await pooledSpendShown({ individualUsed: null })).toBe("300.00");
+    expect(await pooledSpendShown({})).toBe("300.00");
+  });
+
+  test("placeholder zeros in the usage summary take their share from its used figure", async () => {
+    const summary = {
+      ...usageSummaryEnterprise,
+      individualUsage: {
+        plan: {
+          enabled: true,
+          used: 1200,
+          limit: 4000,
+          totalPercentUsed: 0,
+          autoPercentUsed: 0,
+          apiPercentUsed: 0,
+        },
+      },
+    };
+    const result = await createCursorConnector({
+      fetch: fakeFetch({
+        [usageUrl]: () => json(periodUsageEnterprise),
+        [usageSummaryUrl]: () => json(summary),
+      }).fetch,
+    }).collect(credential, identity);
+    expect(
+      result.metrics.find((m) => m.providerMetricKey === "included.total_percent"),
+    ).toMatchObject({ valueText: "30" });
   });
 
   test("a team seat with model pools drops the stale included limit", async () => {

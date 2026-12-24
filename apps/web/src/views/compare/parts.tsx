@@ -8,10 +8,19 @@ export function LimitTag() {
 
 /** When a window resets, or why it has no time. */
 export function ResetLine(props: {
-  readonly window: Pick<MeterWindow, "unlimited" | "notStarted" | "end" | "resetWords">;
+  readonly window: Pick<
+    MeterWindow,
+    "unlimited" | "notStarted" | "end" | "resetWords" | "resetPassed"
+  >;
 }) {
   const { window } = props;
   if (window.unlimited) return <>No limit on this account</>;
   if (window.notStarted) return <>Nothing running yet</>;
-  return <ResetCaption resetWords={window.resetWords} resetsAt={window.end} />;
+  return (
+    <ResetCaption
+      resetWords={window.resetWords}
+      resetsAt={window.end}
+      resetPassed={window.resetPassed}
+    />
+  );
 }

@@ -84,6 +84,19 @@ export class DeliveryStore {
       .run();
   }
 
+  /** Forget the channel's given-up sends, so a notice that is still current is sent again. */
+  deleteFailed(channelId: string): void {
+    this.db
+      .delete(schema.notificationDeliveries)
+      .where(
+        and(
+          eq(schema.notificationDeliveries.channelId, channelId),
+          eq(schema.notificationDeliveries.status, "failed"),
+        ),
+      )
+      .run();
+  }
+
   /** The most recent attempt on the channel, or null when it never sent. */
   lastDelivery(channelId: string): LastDelivery | null {
     const row = this.db

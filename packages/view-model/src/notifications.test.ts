@@ -632,6 +632,25 @@ const grokSpend = (used: number, cap: number) =>
 const capNotices = (...args: Parameters<typeof deriveNotifications>) =>
   deriveNotifications(...args).filter((item) => item.kind !== "extra_usage_started");
 
+describe("spend in another currency", () => {
+  test("warns near the cap with the share only, and raises no extra-usage or budget notice", () => {
+    const euros = connection("claude", {
+      metrics: [
+        usd("extra_usage.used", 45, { unit: "EUR" }),
+        usd("extra_usage.monthly_limit", 50, { unit: "EUR" }),
+      ],
+      automation: {
+        autoReset: null,
+        budgets: [{ metricKey: "extra_usage.used", amount: 10, unit: "USD" }],
+      },
+    });
+    const [near, ...others] = deriveNotifications([euros], defaultSettings, now);
+    expect(others).toEqual([]);
+    expect(near).toMatchObject({ kind: "spend_near_cap", message: "90% of the cap is spent." });
+    expect(near?.figures).not.toHaveProperty("amount");
+  });
+});
+
 describe("spend notices", () => {
   test("Claude: warns from 70% on the default threshold, reached at 100%, in dollars", () => {
     expect(capNotices([claudeSpend(34, 50)], defaultSettings, now)).toEqual([]);
@@ -678,6 +697,11 @@ describe("spend notices", () => {
       metrics: [usd("extra_usage.used", 40), usd("extra_usage.monthly_limit", 50)],
     });
     expect(capNotices([later], defaultSettings, now)[0]?.id).not.toBe(first?.id);
+  });
+  test("a raised cap gets a new id", () => {
+    const [first] = capNotices([claudeSpend(50, 50)], defaultSettings, now);
+    const [raised] = capNotices([claudeSpend(100, 100)], defaultSettings, now);
+    expect(raised?.id).not.toBe(first?.id);
   });
   test("Cursor pairs spend and limit of the same scope only", () => {
     const [item] = capNotices([cursorPair("on_demand:user")], defaultSettings, now);
@@ -1200,7 +1224,24 @@ describe("top_up_detected", () => {
   });
 });
 
+const rolling = (observedAt: number) =>
+  connection("vercel_ai_gateway", {
+    observedAt,
+    metrics: [usd("spend.30d", 60, { scope: "window:30d" })],
+    automation: {
+      autoReset: null,
+      budgets: [{ metricKey: "spend.30d", amount: 50, unit: "USD" }],
+    },
+  });
+
 describe("budget notices", () => {
+  test("rolling spend without a window is one notice across refreshes", () => {
+    const ids = [now - 300_000, now].flatMap((at) =>
+      budgetOnly(derive([rolling(at)])).map((n) => n.id),
+    );
+    expect(new Set(ids).size).toBe(1);
+  });
+
   test("warns at 70% of the budget with the default threshold, in dollars", () => {
     expect(budgetOnly(derive([budgetCursor(34.99, 50)]))).toEqual([]);
     const [item] = budgetOnly(derive([budgetCursor(35, 50)]));

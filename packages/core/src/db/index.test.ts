@@ -19,6 +19,7 @@ describe("openDatabase", () => {
       "0007_expiry_reset",
       "0008_api_tokens",
       "0009_notice_reads",
+      "0010_snapshot_run_index",
     ]);
     const tables = sqlite
       .query<{ name: string }, []>(
@@ -57,6 +58,18 @@ describe("openDatabase", () => {
     const { sqlite } = openDatabase({ path: ":memory:" });
     const fk = sqlite.query<{ foreign_keys: number }, []>("PRAGMA foreign_keys").get();
     expect(fk?.foreign_keys).toBe(1);
+  });
+
+  test("deleting a sync run finds its snapshots through an index", () => {
+    const { sqlite } = openDatabase({ path: ":memory:" });
+    // The lookup SQLite runs for the foreign key each time a run is deleted.
+    const plan = sqlite
+      .query<{ detail: string }, []>(
+        "EXPLAIN QUERY PLAN SELECT id FROM snapshots WHERE sync_run_id = 'run-1'",
+      )
+      .all()
+      .map((row) => row.detail);
+    expect(plan).toEqual([expect.stringContaining("USING INDEX snapshots_sync_run")]);
   });
 
   test("foreign keys cascade and typed inserts round-trip", () => {

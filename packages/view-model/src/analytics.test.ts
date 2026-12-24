@@ -123,6 +123,52 @@ describe("weekly windows with no stored start", () => {
   });
 });
 
+describe("windows seen only in part", () => {
+  const week = 7 * day;
+  const T = Date.UTC(2026, 8, 1);
+  const limitFor = (points: [number, number][], ends: number[]) => {
+    const resetsAt = ends.at(-1)! + week;
+    const { account, history } = accountWithHistory({
+      scope: "window:604800s",
+      key: "weekly",
+      used: 10,
+      resetsAt,
+      points: [...points, ...rise(ends.at(-1)!, ends.at(-1)! + day, 0, 10)],
+      windows: [...ends, resetsAt].map((end) => ({ start: null, end })),
+    });
+    const now = ends.at(-1)! + day;
+    return buildAnalytics([account], history, now, 90, new Map()).accounts[0]?.primary;
+  };
+
+  test("a week with one day of readings is a fragment, a week read near its end is not", () => {
+    const limit = limitFor(
+      [
+        ...rise(T - week, T, 0, 70),
+        ...rise(T, T + day, 0, 10),
+        ...rise(T + week, T + week + day, 0, 10),
+        // A gap in the middle is fine: the last reading is near the end.
+        ...rise(T + week + 6.5 * day, T + 2 * week, 60, 70),
+      ],
+      [T, T + week, T + 2 * week],
+    );
+    expect(limit?.past.map((item) => item.end)).toEqual([T, T + 2 * week]);
+    expect(limit?.fragments.map((item) => item.end)).toEqual([T + week]);
+  });
+
+  test("a week cut short under the limit is a fragment, one that hit it is not", () => {
+    // Each window ends a day after it started, when the next one opens with a new reset time.
+    const cut = limitFor(
+      [...rise(T - week, T, 0, 70), ...rise(T, T + day, 0, 40)],
+      [T, T + week, T + day + week],
+    );
+    expect(cut?.fragments.map((item) => item.peak)).toContainEqual(expect.closeTo(38, 0));
+    expect(cut?.past.map((item) => item.end)).not.toContain(T + day);
+    const full: [number, number][] = [...rise(T, T + day, 0, 40), [T + day - hour, 100]];
+    const hit = limitFor([...rise(T - week, T, 0, 70), ...full], [T, T + week, T + day + week]);
+    expect(hit?.past.map((item) => item.peak)).toContain(100);
+  });
+});
+
 const limitOf = (past: readonly PastWindow[]): LimitStory => ({
   key: "weekly",
   kind: "weekly",

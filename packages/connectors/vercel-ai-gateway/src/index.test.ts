@@ -34,6 +34,25 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   }
 }
 
+/** A connector on a clock the test moves; `report` answers each spend query. */
+function clocked(report: () => Response) {
+  const http = fakeFetch((url) =>
+    url.includes("/credits") ? json({ balance: "1", total_used: "0" }) : report(),
+  );
+  let at = Date.parse("2026-10-01T00:00:00Z");
+  const connector = createVercelConnector({ fetch: http.fetch, now: () => at });
+  return {
+    async readAfter(hours: number) {
+      at += hours * 60 * 60_000;
+      const result = await connector.collect(credential, identity);
+      const spend = result.metrics.find((m) => m.providerMetricKey === "spend.30d");
+      return { spend, failures: result.failures };
+    },
+    queries: () => http.calls.filter((url) => url.includes("/v1/report")).length,
+    credits: () => http.calls.filter((url) => url.includes("/credits")).length,
+  };
+}
+
 describe("Vercel AI Gateway connector", () => {
   test("connect is a single api_key step that becomes a non-refreshable credential", async () => {
     const connector = createVercelConnector({ fetch: fakeFetch(() => json({})).fetch });
@@ -90,8 +109,9 @@ describe("Vercel AI Gateway connector", () => {
     });
     expect(byKey["credits.total_used"]).toMatchObject({ valueText: "7.25" });
     expect(byKey["spend.30d"]).toMatchObject({ valueText: "1.750000", unit: "USD", kind: "spend" });
+    expect(byKey["spend.30d"]).not.toHaveProperty("windowEnd");
     const spendCall = http.calls.find((c) => c.includes("/v1/report"));
-    expect(spendCall).toContain("start_date=2026-09-01");
+    expect(spendCall).toContain("start_date=2026-09-02");
     expect(spendCall).toContain("end_date=2026-10-01");
   });
 
@@ -157,6 +177,65 @@ describe("Vercel AI Gateway connector", () => {
     expect(result.metrics.find((m) => m.providerMetricKey === "spend.30d")).toMatchObject({
       availability: "temporarily_unavailable",
     });
+  });
+
+  test("the paid spend report is queried at most once in 12 hours; credits every time", async () => {
+    const reads = clocked(() => json({ results: [{ total_cost: 2 }] }));
+    for (const hours of [0, 1, 10]) {
+      // eslint-disable-next-line no-await-in-loop -- the clock advances between reads
+      expect((await reads.readAfter(hours)).spend).toMatchObject({ valueText: "2.000000" });
+    }
+    expect(reads.queries()).toBe(1);
+    expect(reads.credits()).toBe(3);
+    await reads.readAfter(1);
+    expect(reads.queries()).toBe(2);
+  });
+
+  test("a plan refusal is remembered for the same 12 hours", async () => {
+    const reads = clocked(() => json({ error: { message: "plan" } }, 403));
+    await reads.readAfter(0);
+    const again = await reads.readAfter(1);
+    expect(again.spend).toMatchObject({ availability: "not_authorized" });
+    expect(again.failures).toHaveLength(1);
+    expect(reads.queries()).toBe(1);
+  });
+
+  test("a temporary failure with no total is asked again after 1 hour, not 12", async () => {
+    let down = true;
+    const reads = clocked(() =>
+      down ? json({ error: { message: "down" } }, 503) : json({ results: [{ total_cost: 2 }] }),
+    );
+    await reads.readAfter(0);
+    down = false;
+    const waiting = await reads.readAfter(0.5);
+    expect(waiting.spend).toMatchObject({ availability: "temporarily_unavailable" });
+    expect(waiting.failures).toHaveLength(1);
+    expect((await reads.readAfter(0.5)).spend).toMatchObject({ valueText: "2.000000" });
+    expect(reads.queries()).toBe(2);
+  });
+
+  test("a temporary failure keeps the last total, and marks it once it is over 24 hours old", async () => {
+    let down = false;
+    const reads = clocked(() =>
+      down ? json({ error: { message: "down" } }, 503) : json({ results: [{ total_cost: 2 }] }),
+    );
+    await reads.readAfter(0);
+    down = true;
+    const during = await reads.readAfter(13);
+    expect(during.spend).toMatchObject({ valueText: "2.000000", availability: "available" });
+    expect(during.failures).toEqual([]);
+    await reads.readAfter(1);
+    expect(reads.queries()).toBe(3);
+    const stale = await reads.readAfter(10.5);
+    expect(stale.spend).toMatchObject({ valueText: "2.000000", availability: "available" });
+    expect(stale.failures.map((f) => f.category)).toEqual(["provider_unavailable"]);
+  });
+
+  test("a rate limit carries no invented wait", async () => {
+    const reads = clocked(() => json({ error: { message: "slow" } }, 429));
+    const { failures } = await reads.readAfter(0);
+    expect(failures[0]?.category).toBe("rate_limited");
+    expect(failures[0]?.retryAfterMs).toBeUndefined();
   });
 
   test("drift in the credits response is invalid_response", async () => {

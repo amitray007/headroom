@@ -169,7 +169,15 @@ public struct AccountItem: Identifiable, Sendable {
   }
   public var providerName: String { Presentation.providerName(account.provider) }
   public var name: String { "\(providerName) \(account.name)" }
-  public var binding: FeedAccount.limitsPayloadPayload? { Presentation.binding(account) }
+  /// Paused, failing twice or more in a row, or last read too long ago, so the figures cannot
+  /// be taken as current. Older servers send no `failing`.
+  public func isOutOfDate(at now: Date) -> Bool {
+    if account.state == .paused || account.failing == true { return true }
+    guard let staleAfterMs = snapshot.cached?.feed.staleAfterMs,
+      let success = Formatting.date(milliseconds: account.lastSuccessAt)
+    else { return false }
+    return now.timeIntervalSince(success) * 1000 > Double(staleAfterMs)
+  }
 }
 
 public enum Presentation {
@@ -192,11 +200,15 @@ public enum Presentation {
   public static func limitLabel(_ limit: FeedAccount.limitsPayloadPayload, in account: FeedAccount)
     -> String
   {
-    guard account.limits.filter({ $0.label == limit.label }).count > 1,
-      let window = limit.window, !window.isEmpty,
-      limit.key.hasPrefix("limits.")
-    else { return limit.label }
-    return window
+    guard let window = limit.window, !window.isEmpty else { return limit.label }
+    let repeated = account.limits.filter { $0.label == limit.label }.count > 1
+    if limit.key.hasPrefix("limits."), repeated || limit.part { return window }
+    return limit.part && isPlainWindow(limit.label) ? "\(limit.label), \(window)" : limit.label
+  }
+
+  /// A label that names only a window, so it cannot tell a single-model limit from the account's.
+  static func isPlainWindow(_ label: String) -> Bool {
+    ["session", "weekly"].contains(label.lowercased())
   }
 
   public static func binding(_ account: FeedAccount) -> FeedAccount.limitsPayloadPayload? {

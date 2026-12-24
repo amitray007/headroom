@@ -26,6 +26,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285626460,
       "observedAt": 1793285626006,
+      "failing": false,
       "limits": [
         {
           "key": "rate_limit.primary_window",
@@ -88,6 +89,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285831017,
       "observedAt": 1793285830356,
+      "failing": false,
       "limits": [
         {
           "key": "rate_limit.primary_window",
@@ -136,6 +138,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285702166,
       "observedAt": 1793285701157,
+      "failing": false,
       "limits": [
         {
           "key": "five_hour",
@@ -254,6 +257,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285640548,
       "observedAt": 1793285640016,
+      "failing": false,
       "limits": [
         {
           "key": "five_hour",
@@ -312,6 +316,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285434339,
       "observedAt": 1793285433722,
+      "failing": false,
       "limits": [
         {
           "key": "weekly_pool.used_percent",
@@ -338,7 +343,7 @@
           "resetsAt": 1793597915714,
           "resetWords": "resets",
           "runsOutAt": null,
-          "part": false,
+          "part": true,
           "interface": "private"
         },
         {
@@ -352,7 +357,7 @@
           "resetsAt": 1793597915714,
           "resetWords": "resets",
           "runsOutAt": null,
-          "part": false,
+          "part": true,
           "interface": "private"
         }
       ],
@@ -398,6 +403,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285348334,
       "observedAt": 1793285347429,
+      "failing": false,
       "limits": [
         {
           "key": "weekly_pool.used_percent",
@@ -424,7 +430,7 @@
           "resetsAt": 1793426668100,
           "resetWords": "resets",
           "runsOutAt": null,
-          "part": false,
+          "part": true,
           "interface": "private"
         }
       ],
@@ -442,6 +448,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285590503,
       "observedAt": 1793285589667,
+      "failing": false,
       "limits": [
         {
           "key": "quota.gemini-5h",
@@ -514,6 +521,7 @@
       "interface": "private",
       "lastSuccessAt": 1793201178673,
       "observedAt": 1793201177529,
+      "failing": true,
       "limits": [
         {
           "key": "quota.gemini-weekly",
@@ -558,6 +566,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285315937,
       "observedAt": 1793285315399,
+      "failing": false,
       "limits": [
         {
           "key": "credits.used_percent",
@@ -637,6 +646,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285679886,
       "observedAt": 1793285679444,
+      "failing": false,
       "limits": [
         {
           "key": "included.total_percent",
@@ -725,6 +735,7 @@
       "interface": "private",
       "lastSuccessAt": 1793285497282,
       "observedAt": 1793285496705,
+      "failing": false,
       "limits": [
         {
           "key": "included.total_percent",
@@ -810,6 +821,7 @@
       "interface": "official",
       "lastSuccessAt": 1793285592176,
       "observedAt": 1793285591770,
+      "failing": false,
       "limits": [],
       "charges": [
         {
@@ -862,6 +874,7 @@
       "interface": "official",
       "lastSuccessAt": 1793285820921,
       "observedAt": 1793285820097,
+      "failing": false,
       "limits": [],
       "charges": [
         {

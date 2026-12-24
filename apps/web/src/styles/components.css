@@ -717,6 +717,12 @@ time.when {
 .hold.holding {
   --p: 100%;
 }
+/* The fill says how long to hold, so it keeps its pace with Reduce Motion. */
+@media (prefers-reduced-motion: reduce) {
+  .hold.holding {
+    transition-duration: 1200ms !important;
+  }
+}
 .hold.done {
   --p: 0%;
   color: var(--text-secondary);

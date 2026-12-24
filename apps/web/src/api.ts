@@ -25,6 +25,7 @@ import {
   topUpSchema,
   type AutoResetRule,
   type Settings,
+  type SettingsPatch,
   type SubmitInput,
   type UsageAction,
   type UsageView,
@@ -95,6 +96,8 @@ const setupSchema = z.object({
   ownerExists: z.boolean(),
   minimumPasswordLength: z.number(),
   minimumUsernameLength: z.number(),
+  /** Headroom's public address, when the page asked from an address the server does not trust. */
+  expectedAddress: z.string().nullable(),
 });
 const tokenSchema = z.object({
   id: z.string(),
@@ -449,7 +452,12 @@ export const api = {
     request("POST", "/api/delivery/telegram/bot", botSchema, { botToken }),
   verifyDelivery: (body: VerifyRequest) =>
     request("POST", "/api/delivery/verify", testResultSchema, body),
-  setup: () => request("GET", "/api/setup", setupSchema),
+  setup: (origin?: string) =>
+    request(
+      "GET",
+      origin === undefined ? "/api/setup" : `/api/setup?origin=${encodeURIComponent(origin)}`,
+      setupSchema,
+    ),
   me: () => request("GET", "/api/me", meSchema),
   providers: () => request("GET", "/api/providers", providersSchema),
   beginAttempt: changesAccount(
@@ -519,8 +527,8 @@ export const api = {
       z.object({ success: z.literal(true) }),
     ),
   settings: () => request("GET", "/api/settings", settingsEnvelopeSchema),
-  saveSettings: (settings: Settings) =>
-    request("PUT", "/api/settings", settingsEnvelopeSchema, settings),
+  saveSettings: (patch: SettingsPatch) =>
+    request("PATCH", "/api/settings", settingsEnvelopeSchema, patch),
   noticeReads: () => request("GET", "/api/notices/read", noticeReadSetSchema),
   setNoticeRead: (ids: string[], read: boolean) =>
     request("PUT", "/api/notices/read", noticeReadSetSchema, { ids, read }),

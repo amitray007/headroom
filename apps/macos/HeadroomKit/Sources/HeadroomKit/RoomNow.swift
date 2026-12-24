@@ -3,12 +3,16 @@ import HeadroomAPI
 
 /// Display-only quota semantics for the popover. Money never becomes quota room.
 public struct RoomColumn: Identifiable, Sendable {
-  public enum State: Equatable, Sendable { case room, tight, out, signIn, unknown, kept }
+  public enum State: Equatable, Sendable { case room, tight, out, signIn, unknown, kept, outOfDate }
   public let item: AccountItem
   public let limit: FeedAccount.limitsPayloadPayload?
   public let state: State
   public let percentLeft: Double?
   public let runsOutAt: Date?
+  /// Why the figures cannot be taken as current ("offline"), or nil when they can.
+  public let quietNote: String?
+  /// The age of a reading that is not current, or nil when it is.
+  public let quietAge: String?
   public var id: String { item.id }
 
   public init(item: AccountItem, now: Date) {
@@ -16,12 +20,26 @@ public struct RoomColumn: Identifiable, Sendable {
     limit = RoomNow.binding(item.account, now: now)
     percentLeft = limit?.percentLeft.map { min(100, max(0, $0)) }
     runsOutAt = limit.flatMap { RoomNow.projection($0, now: now) }
+    // A sign-in problem has its own message.
+    let outOfDate =
+      item.account.state != .reconnect_required && item.isOutOfDate(at: now)
+    quietNote =
+      switch item.snapshot.state {
+      case .connected: outOfDate ? "out of date" : nil
+      case .offline: "offline"
+      case .signedOut, .needsUpdate, .appOutdated, .noData: "kept reading"
+      }
+    quietAge =
+      quietNote == nil
+      ? nil : Formatting.age(Formatting.date(milliseconds: item.account.observedAt), now: now)
     if item.snapshot.state == .signedOut || item.account.state == .reconnect_required {
       state = .signIn
     } else if item.snapshot.state != .connected, percentLeft != nil {
       state = .kept
     } else if percentLeft == nil {
       state = .unknown
+    } else if outOfDate {
+      state = .outOfDate
     } else if percentLeft == 0 {
       state = .out
     } else if runsOutAt != nil || (percentLeft ?? 100) <= 20 {
@@ -38,19 +56,22 @@ public struct RoomColumn: Identifiable, Sendable {
   public func text(now: Date, timeZone: TimeZone = .current) -> String {
     var parts = [item.name]
     if state == .kept { parts.append("\(item.snapshot.source.name) offline. Kept reading") }
+    if state == .outOfDate { parts.append("Out of date. Last reading") }
     if state == .signIn { parts.append("Sign-in needed. Last reading") }
     if let limit {
       parts.append("\(limit.label): \(Formatting.percentLeft(percentLeft))")
       parts.append(
         "\(state == .out ? "Out. Back" : "Resets") \(Formatting.when(Formatting.date(milliseconds: limit.resetsAt), now: now, timeZone: timeZone))"
       )
+    } else if item.account.limits.contains(where: { !$0.part && RoomNow.resetPassed($0, now: now) }) {
+      parts.append("Reset passed. Quota unknown")
     } else {
       parts.append("Quota unknown")
     }
-    if let runsOutAt, state != .signIn && state != .kept {
+    if let runsOutAt, state != .signIn && quietNote == nil {
       parts.append(Formatting.runOut(runsOutAt, now: now, timeZone: timeZone))
     }
-    if item.account.limits.contains(where: { !$0.unlimited && $0.percentLeft == nil }) {
+    if item.account.limits.contains(where: { !$0.unlimited && RoomNow.percentLeft($0, now: now) == nil }) {
       parts.append("Other limits unknown")
     }
     return parts.joined(separator: ". ")
@@ -83,12 +104,31 @@ public struct RoomNow: Sendable {
     }
   }
 
+  /// A cached feed can outlive the reset, and older servers keep the old figure after it.
+  public static func resetPassed(_ limit: FeedAccount.limitsPayloadPayload, now: Date) -> Bool {
+    guard !limit.unlimited, !limit.notStarted,
+      let reset = Formatting.date(milliseconds: limit.resetsAt)
+    else { return false }
+    return reset <= now
+  }
+
+  /// The reading at `now`: nil once the reset has passed, never a made-up full allowance.
+  public static func percentLeft(_ limit: FeedAccount.limitsPayloadPayload, now: Date) -> Double? {
+    resetPassed(limit, now: now) ? nil : limit.percentLeft
+  }
+
+  /// The account's own limits with a current figure. A single-model limit never counts.
+  static func known(_ account: FeedAccount, now: Date) -> [FeedAccount.limitsPayloadPayload] {
+    account.limits.filter {
+      !$0.part && !$0.unlimited && !$0.notStarted
+        && percentLeft($0, now: now)?.isFinite == true
+    }
+  }
+
   public static func binding(_ account: FeedAccount, now: Date)
     -> FeedAccount.limitsPayloadPayload?
   {
-    let known = account.limits.filter {
-      !$0.part && !$0.unlimited && !$0.notStarted && $0.percentLeft?.isFinite == true
-    }
+    let known = known(account, now: now)
     // An account stays out until its last exhausted window returns.
     if let out = known.filter({ ($0.percentLeft ?? 100) <= 0 }).max(by: {
       ($0.resetsAt ?? Int.max) < ($1.resetsAt ?? Int.max)

@@ -1,59 +1,31 @@
-import { kindSwitches } from "@headroom/core/contracts";
+import { applySettingsPatch, kindSwitches, type SettingsPatch } from "@headroom/core/contracts";
 import { describe, expect, test } from "bun:test";
 
 import type { Settings, SettingsEnvelope } from "../api.ts";
-import {
-  applyPatch,
-  createSettingsStore,
-  defaultSettings,
-  type SettingsClient,
-} from "./settings-store.ts";
+import { createSettingsStore, defaultSettings, type SettingsClient } from "./settings-store.ts";
 
 const envelope = (settings: Settings): SettingsEnvelope => ({
   settings,
 });
 
 function fakeClient(options: { failSave?: boolean; stored?: Settings } = {}) {
-  const saves: Settings[] = [];
+  const saves: SettingsPatch[] = [];
+  let stored = options.stored ?? defaultSettings;
   const client: SettingsClient = {
-    settings: () => Promise.resolve(envelope(options.stored ?? defaultSettings)),
-    saveSettings: async (settings) => {
-      saves.push(settings);
+    settings: () => Promise.resolve(envelope(stored)),
+    saveSettings: async (patch) => {
+      saves.push(patch);
       if (options.failSave === true) throw new Error("boom");
-      return envelope(settings);
+      stored = applySettingsPatch(stored, patch);
+      return envelope(stored);
     },
   };
-  return { client, saves };
+  /** Another browser saves a change on the same server. */
+  const elsewhere = (patch: SettingsPatch): void => {
+    stored = applySettingsPatch(stored, patch);
+  };
+  return { client, saves, elsewhere, stored: () => stored };
 }
-
-describe("applyPatch", () => {
-  test("merges notifications key by key", () => {
-    const next = applyPatch(defaultSettings, {
-      timeStyle: "exact",
-      notifications: { kinds: { running_low: false } },
-    });
-    expect(next.timeStyle).toBe("exact");
-    expect(next.notifications).toEqual({
-      ...defaultSettings.notifications,
-      kinds: { ...defaultSettings.notifications.kinds, running_low: false },
-    });
-    const lead = applyPatch(defaultSettings, { notifications: { resetLeadDays: 7 } });
-    expect(lead.notifications.resetLeadDays).toBe(7);
-    expect(lead.notifications.kinds.running_low).toBe(true);
-    expect(defaultSettings.notifications.kinds.running_low).toBe(true);
-  });
-});
-
-describe("providers", () => {
-  test("a patch for one provider keeps the others", () => {
-    const first = applyPatch(defaultSettings, { providers: { claude: { hideZeroBalance: true } } });
-    const next = applyPatch(first, { providers: { codex: { hideZeroBalance: true } } });
-    expect(next.providers).toEqual({
-      claude: { hideZeroBalance: true },
-      codex: { hideZeroBalance: true },
-    });
-  });
-});
 
 describe("defaults", () => {
   test("match the backend", () => {
@@ -124,15 +96,66 @@ describe("store", () => {
     expect(store.getState().settings).toEqual(stored);
   });
 
-  test("update shows at once and saves the full document", async () => {
+  test("update shows at once and saves only the changed key", async () => {
     const fake = fakeClient();
     const store = createSettingsStore(fake.client);
     await store.load();
     const done = store.update({ limitsView: "left" });
     expect(store.getState().settings.limitsView).toBe("left");
     await done;
-    expect(fake.saves).toEqual([{ ...defaultSettings, limitsView: "left" }]);
+    expect(fake.saves).toEqual([{ limitsView: "left" }]);
     expect(store.getState().error).toBeNull();
+  });
+
+  test("a page left open does not undo a change made in another browser", async () => {
+    const fake = fakeClient({
+      stored: { ...defaultSettings, accountActions: true, historyRetentionDays: 90 },
+    });
+    const store = createSettingsStore(fake.client);
+    await store.load();
+    fake.elsewhere({ accountActions: false, historyRetentionDays: 365 });
+    await store.update({ limitsView: "left" });
+    expect(fake.stored()).toMatchObject({
+      limitsView: "left",
+      accountActions: false,
+      historyRetentionDays: 365,
+    });
+    expect(store.getState().settings).toEqual(fake.stored());
+  });
+
+  test("nothing is saved until a load has worked", async () => {
+    let fail = true;
+    const fake = fakeClient();
+    const store = createSettingsStore({
+      ...fake.client,
+      settings: () => (fail ? Promise.reject(new Error("down")) : fake.client.settings()),
+    });
+    const refused = "Your settings have not loaded. Nothing was changed.";
+    await store.update({ limitsView: "left" });
+    expect(store.getState()).toMatchObject({ settings: defaultSettings, error: refused });
+    await store.load();
+    await store.update({ limitsView: "left" });
+    expect(store.getState()).toMatchObject({ settings: defaultSettings, error: refused });
+    expect(fake.saves).toEqual([]);
+    fail = false;
+    await store.load();
+    await store.update({ limitsView: "left" });
+    expect(fake.saves).toEqual([{ limitsView: "left" }]);
+    expect(store.getState()).toMatchObject({ settings: { limitsView: "left" }, error: null });
+  });
+
+  test("a failed save takes back only its own change", async () => {
+    const fake = fakeClient();
+    const store = createSettingsStore({
+      ...fake.client,
+      saveSettings: (patch) =>
+        "clock" in patch ? Promise.reject(new Error("down")) : fake.client.saveSettings(patch),
+    });
+    await store.load();
+    void store.update({ clock: "12h" });
+    await store.update({ density: "compact" });
+    expect(store.getState().settings).toEqual({ ...defaultSettings, density: "compact" });
+    expect(store.getState().error).toBe("Could not save your settings. Nothing was changed.");
   });
 
   test("a failed save rolls back with a message", async () => {
@@ -155,11 +178,12 @@ describe("store", () => {
       clock: "12h",
       lowThresholdPercent: 15,
     });
-    expect(fake.saves.at(-1)).toEqual(store.getState().settings);
+    expect(fake.saves).toEqual([{ clock: "12h" }, { lowThresholdPercent: 15 }]);
   });
 
   test("notifies subscribers", async () => {
     const store = createSettingsStore(fakeClient().client);
+    await store.load();
     let calls = 0;
     const stop = store.subscribe(() => (calls += 1));
     await store.update({ timeStyle: "exact" });

@@ -29,8 +29,8 @@ Tone is `bad`, `warn` or `info`. "Left" is the percent of the limit still free. 
 | `pacing` | A weekly limit at or above the threshold left runs out at least one day before it resets at its recent burn rate. See [Pacing](#pacing) | `warn` | `pacing` | `pacing:<metricKey>:<resetsAt>:<level>` |
 | `reset_expiring` | A usable banked reset expires within `resetLeadDays`. One notice, for the soonest | `info` | `reset_expiring` | `reset_expiring:<creditId>:<expiresAt>` |
 | `balance_low` | Vercel balance is under the threshold of balance plus total used. Under 10% is `bad`. Only when both are reported and the total is above 0. Claude: `prepaid.balance` is 0 while extra usage is on, `bad`, at most once a calendar month; or `cloud_credits.remaining` is 0 with an allowance above 0 and the expiry not passed, `bad`, once per grant | `warn`, `bad` | `balance_low` | `balance_low:credits.balance:<total>:<tone>` (a top-up changes the total); Claude `balance_low:prepaid.balance:<YYYY-MM>` and `balance_low:cloud_credits.remaining:<expiresAt>` |
-| `spend_near_cap` | Spend is at least (100 - threshold)% of its cap | `warn` | `spend_near_cap` | `spend_near_cap:<spendKey>:<periodEnd>` |
-| `spend_cap_reached` | Spend is at least 100% of its cap | `bad` | `spend_cap_reached` | `spend_cap_reached:<spendKey>:<periodEnd>` |
+| `spend_near_cap` | Spend is at least (100 - threshold)% of its cap | `warn` | `spend_near_cap` | `spend_near_cap:<spendKey>:<periodEnd>:<cap>` |
+| `spend_cap_reached` | Spend is at least 100% of its cap | `bad` | `spend_cap_reached` | `spend_cap_reached:<spendKey>:<periodEnd>:<cap>` |
 | `extra_usage_started` | Copilot `extra_usage.count`, Cursor or Grok `on_demand.used`, or Claude `extra_usage.used` is above 0 | `info` | `extra_usage_started` | `extra_usage_started:<metricKey>:<periodEnd>` |
 | `budget_near` | Spend on a metric the owner set a budget for is at least (100 - threshold)% of the budget | `warn` | `budget_near` | `budget_near:<metricKey>:<periodEnd>:<amount>` |
 | `budget_exceeded` | Spend is at least the budget | `bad` | `budget_exceeded` | `budget_exceeded:<metricKey>:<periodEnd>:<amount>` |
@@ -72,7 +72,7 @@ Rules that apply to every kind:
 - A muted provider (`mutedProviders`) raises nothing except `disconnected`, and an `auto_reset` that failed or ended `uncertain`. A broken sign-in and an unknown reset result still matter.
 - `includeSessions` off skips meters whose window is 5 hours or shorter.
 - Claude reports the weekly all-models limit and model-scoped weekly limits that overlap it. When the all-models limit and a scoped limit are both low with the same tone, only the tighter one is raised. With different tones, both are raised.
-- Money is in USD. Grok, Codex and Vercel figures are credits and never use a dollar sign. Units are never converted.
+- Money is in USD. Grok, Codex and Vercel figures are credits and never use a dollar sign. Units are never converted. Claude extra usage in another currency gets the cap notices with the percent only.
 - Event notices come from `connection.events` (the last 7 days, at most 20) and show for 72 hours after `occurredAt`. Budget notices come from `connection.automation.budgets`; the overview carries both, so the browser bell and server delivery derive the same notices. Expiring credits come from the Wallet's top-ups, passed to the derivation as `topUps`.
 - Read state lives on the server, in `notice_reads` (see [the data model](data-model.md)), and is shared by every browser and the Mac app ([ADR 0005](../decisions/0005-shared-notice-read-state.md)). The browser reads it with `GET /api/notices/read` and writes with `PUT /api/notices/read`; the Mac app uses `PUT /api/app/v1/notices/read` and the `read` flag on each feed notice. Both sides use the same notice id, which does not depend on the time zone or the time style. Ids of switched-off kinds are kept so a toggle does not mark them unread again.
 - The browser polls the set every minute, shows a mark at once and sends it. If the send fails, it loads the server's set again. A mark is kept for 90 days and removed on a later write, because a notice id changes with each period. A browser that still holds read ids in local storage sends them to the server on its first load and then clears them. Demo Mode keeps its read state in memory and never calls these routes.
@@ -407,7 +407,7 @@ After every scheduler tick the dispatcher reads the overview, derives the events
 
 ### Retries and the delivery record
 
-`notification_deliveries` holds one row per channel and event id: status, attempt count, failure class, and the next attempt time. A `delivered` or `failed` event is skipped. A `retrying` event is resent once its next attempt time has passed.
+`notification_deliveries` holds one row per channel and event id: status, attempt count, failure class, and the next attempt time. A `delivered` or `failed` event is skipped. A `retrying` event is resent once its next attempt time has passed. A settings change (URL, secret, token or chat), a switch from off to on, or a test send that works deletes the channel's `failed` rows. A notice that is still current then sends again.
 
 | Failed attempt | Wait before the next |
 | --- | --- |
@@ -416,6 +416,8 @@ After every scheduler tick the dispatcher reads the overview, derives the events
 | 3 | 15 minutes |
 | 4 | 60 minutes |
 | 5 | Stop: status `failed` |
+
+When Telegram says a group became a supergroup (`migrate_to_chat_id`), Headroom saves the new chat id to the channel, deletes its `failed` rows and sends once more, in the same attempt.
 
 A Telegram 429 uses `retry_after` when it is longer than the wait above. A Telegram timeout is retried once, after 60 minutes, and a second timeout ends it with status `failed`. Telegram can post the message after Headroom stopped waiting, and the chat cannot drop a repeat, so a retry risks a rare duplicate. The timeout can also come from a connection that hung before anything was sent, and then no retry would lose the notice. A webhook timeout follows the table above, because the receiver can drop a repeat by its `webhook-id`.
 
@@ -432,7 +434,7 @@ Failure classes (`notification.delivery.failure`): `timeout` (10 seconds), `netw
 <a href="{dashboard}">Open Headroom</a>   (only when HEADROOM_PUBLIC_URL is set)
 ```
 
-The server reads only `ok`, `error_code`, `parameters.retry_after` and, for `getMe` and `getUpdates`, the result. The `description` field can echo request data, so it only picks a failure class. It is never stored or logged. `getMe` checks a token when a channel is created or its token changes. `getUpdates` finds the chats that wrote to the bot in the last 24 hours, so the owner can pick a chat id.
+The server reads only `ok`, `error_code`, `parameters.retry_after`, `parameters.migrate_to_chat_id` and, for `getMe` and `getUpdates`, the result. The `description` field can echo request data, so it only picks a failure class. It is never stored or logged. `getMe` checks a token when a channel is created or its token changes. `getUpdates` finds the chats that wrote to the bot in the last 24 hours, so the owner can pick a chat id.
 
 ### Webhook
 

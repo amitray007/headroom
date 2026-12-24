@@ -9,7 +9,7 @@ import {
 
 import type { Metric, OverviewConnection } from "./overview.ts";
 import { meterWindows, type MeterWindow } from "./accounts.ts";
-import { spendLabel, spendPairs } from "./automation.ts";
+import { isForeignMoney, spendLabel, spendPairs } from "./automation.ts";
 import { accountName, providerName, refreshFailed } from "./labels.ts";
 import { formatNumber, formatUsd } from "./present.ts";
 import { resolveWhen, shortDate } from "./time.ts";
@@ -101,7 +101,7 @@ export function projectedRunOut(
   const snapshot = connection.snapshot;
   const used = window.used;
   if (snapshot === null || used === null || window.resetsAt === null) return null;
-  if (window.kind !== "weekly" || window.unlimited || used >= 100) return null;
+  if (window.kind !== "weekly" || window.unlimited || window.share || used >= 100) return null;
   if (now - snapshot.observedAt > paceFreshness) return null;
   const pace = connection.pace.find((item) => item.metricKey === window.key);
   if (pace === undefined || Math.abs(pace.to - snapshot.observedAt) > paceReadingGap) return null;
@@ -191,9 +191,9 @@ function limitNotifications(
   if (snapshot === null) return [];
   const name = providerName(connection.provider);
   const found: Candidate[] = [];
-  for (const window of meterWindows(connection)) {
+  for (const window of meterWindows(connection, now)) {
     const used = window.used;
-    if (used === null || window.unlimited) continue;
+    if (used === null || window.unlimited || window.share) continue;
     if (!settings.notifications.includeSessions && window.kind === "session") continue;
     const tone = toneOf(used, settings.lowThresholdPercent);
     if (tone === null || tone === "good") continue;
@@ -243,7 +243,7 @@ function pacingNotifications(
   if (snapshot === null) return [];
   const name = providerName(connection.provider);
   const found: (RunOut & { readonly window: MeterWindow; readonly event: AppNotification })[] = [];
-  for (const window of meterWindows(connection)) {
+  for (const window of meterWindows(connection, now)) {
     const used = window.used;
     const resetsAt = window.resetsAt;
     if (used === null || resetsAt === null) continue;
@@ -504,6 +504,9 @@ function spendNotifications(
   const used = numberOf(spendMetric);
   const cap = numberOf(capMetric);
   if (spendMetric === null || capMetric === null || used === null || cap === null) return [];
+  if (spendMetric.unit !== capMetric.unit) return [];
+  // Notices have no figure style for another currency, so that one states only the share.
+  const foreign = isForeignMoney(spendMetric.unit);
   // A cap of zero means off, not a limit already reached.
   if (cap <= 0 || (pair.sameScope && spendMetric.scope !== capMetric.scope)) return [];
   const share = (used / cap) * 100;
@@ -516,7 +519,7 @@ function spendNotifications(
   return [
     {
       ...base(connection, snapshot.observedAt),
-      id: `${connection.id}:${kind}:${pair.used}:${period.key}`,
+      id: `${connection.id}:${kind}:${pair.used}:${period.key}:${cap}`,
       kind,
       tone: reached ? "bad" : "warn",
       occurredAt: snapshot.observedAt,
@@ -524,14 +527,17 @@ function spendNotifications(
       figures: {
         percentUsed: share,
         percentLeft: Math.max(0, 100 - share),
-        amount: { value: used, unit: pair.unit },
-        cap: { value: cap, unit: pair.unit },
+        ...(foreign
+          ? {}
+          : { amount: { value: used, unit: pair.unit }, cap: { value: cap, unit: pair.unit } }),
         ...(period.resetsAt === null ? {} : { resetsAt: period.resetsAt }),
       },
       title: reached
         ? `${name} ${pair.label} Has Reached Its Cap`
         : `${name} ${pair.label} Is Near Its Cap`,
-      message: `${amountText(used, pair.unit)} of ${amountText(cap, pair.unit)} ${words}.`,
+      message: foreign
+        ? `${formatNumber(share, 0)}% of the cap is ${words}.`
+        : `${amountText(used, pair.unit)} of ${amountText(cap, pair.unit)} ${words}.`,
     },
   ];
 }
@@ -578,7 +584,7 @@ function extraUsageNotifications(connection: OverviewConnection): AppNotificatio
   if (source === undefined || snapshot === null) return [];
   const metric = metricOf(connection, source.key);
   const value = numberOf(metric);
-  if (metric === null || value === null || value <= 0) return [];
+  if (metric === null || value === null || value <= 0 || isForeignMoney(metric.unit)) return [];
   const period = periodOf(connection, metric);
   const copilot = connection.provider === "copilot";
   return [
@@ -618,6 +624,7 @@ function budgetNotifications(
     const metric = metricOf(connection, budget.metricKey);
     const used = numberOf(metric);
     if (metric === null || metric.kind !== "spend" || used === null || budget.amount <= 0) continue;
+    if (isForeignMoney(metric.unit)) continue;
     const share = (used / budget.amount) * 100;
     if (share < 100 - settings.lowThresholdPercent) continue;
     const exceeded = share >= 100;
@@ -859,7 +866,7 @@ function eventNotifications(
         message: `${banked}${expires}`,
       });
     } else if (detail.kind === "early_reset") {
-      const window = meterWindows(connection).find((item) => item.key === event.metricKey);
+      const window = meterWindows(connection, now).find((item) => item.key === event.metricKey);
       if (!on.includeSessions && window?.kind === "session") continue;
       const left = Math.max(0, 100 - detail.percent);
       const spent = detail.bankedUsed === true ? " A banked reset was used outside Headroom." : "";

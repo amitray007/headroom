@@ -4,6 +4,8 @@ import { describe, expect, test } from "bun:test";
 import {
   caretAfter,
   draftToMinor,
+  editAmount,
+  entryMinor,
   formatDraft,
   groupingLocale,
   minorToDraft,
@@ -69,6 +71,67 @@ describe("parseDraft", () => {
     expect(parseDraft("1,500", 0)).toBe("1500");
     expect(parseDraft("1500.75", 0)).toBe("1500");
     expect(parseDraft(".", 0)).toBe("");
+  });
+});
+
+const empty = { text: "", typed: false };
+
+/** Type one character at a time at the end of what the field shows. */
+function typeAmount(keys: string, digits = 2): number | null {
+  let entry = empty;
+  for (const key of keys) {
+    const shown = entry.typed ? entry.text : formatDraft(entry.text, "en-US");
+    entry = editAmount(entry, { raw: shown + key, data: key, inputType: "insertText" }, digits);
+  }
+  return entryMinor(entry, digits);
+}
+
+function pasteAmount(text: string, digits = 2): number | null {
+  const edit = { raw: text, data: null, inputType: "insertFromPaste" };
+  return entryMinor(editAmount(empty, edit, digits), digits);
+}
+
+describe("decimal commas and thousands separators", () => {
+  test.each([
+    ["1234,50", 123_450],
+    ["1250,5", 125_050],
+    ["123456,50", 12_345_650],
+    ["1250.50", 125_050],
+    ["1,234,567", 123_456_700],
+  ])("typed %p reads past the commas the field adds itself", (keys, minor) => {
+    expect(typeAmount(keys)).toBe(minor);
+  });
+
+  test.each([
+    ["12,50", 1250],
+    ["19,99", 1999],
+    ["12,5", 1250],
+    ["1,250", 125_000],
+    ["1,250.50", 125_050],
+    ["1.250,50", 125_050],
+    ["1,234,567", 123_456_700],
+    ["12,34,567.8", 123_456_780],
+    ["1250.5", 125_050],
+    ["$20", 2000],
+  ])("reads %s, typed or pasted", (text, minor) => {
+    expect(pasteAmount(text)).toBe(minor);
+    expect(typeAmount(text.replace("$", ""))).toBe(minor);
+  });
+
+  test.each(["1.250", "1.999", "12,5000", "1,25.50", "1.2.3", "12,34,5"])("refuses %s", (text) => {
+    expect(pasteAmount(text)).toBeNull();
+    expect(typeAmount(text)).toBeNull();
+  });
+
+  test("deleting a digit keeps reading the field's own commas as grouping", () => {
+    const entry = { text: "1250", typed: false };
+    const edit = { raw: "1,25", data: null, inputType: "deleteContentBackward" };
+    expect(entryMinor(editAmount(entry, edit, 2), 2)).toBe(12_500);
+  });
+
+  test("a currency without decimals reads marks as grouping only", () => {
+    expect(pasteAmount("1,500", 0)).toBe(1500);
+    expect(pasteAmount("1500.75", 0)).toBeNull();
   });
 });
 

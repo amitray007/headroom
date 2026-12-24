@@ -50,6 +50,7 @@ function setup() {
     refreshLeadMs: 5 * 60_000,
   });
   return {
+    db,
     service,
     connector,
     connections,
@@ -73,6 +74,45 @@ describe("CollectionService", () => {
     expect(connections.get(connection.id)?.lastSuccessAt?.getTime()).toBe(okCollect().observedAt);
     expect(snapshots.latest(connection.id)?.metrics[0]?.valueText).toBe("42.5");
     expect(snapshots.latestRun(connection.id)?.outcome).toBe("succeeded");
+  });
+
+  test("a pause during a collection stays, whether the collection succeeds or is refused", async () => {
+    const { service, connector, connections, connection } = setup();
+    const observedAt = okCollect().observedAt;
+    connector.collect = () => {
+      connections.setPaused(connection.id, true);
+      return Promise.resolve(okCollect());
+    };
+    expect((await service.run(connection.id)).status).toBe("collected");
+    const paused = connections.get(connection.id)!;
+    expect([paused.state, paused.lastSuccessAt?.getTime()]).toEqual(["paused", observedAt]);
+
+    connections.setPaused(connection.id, false);
+    connector.collect = () => {
+      connections.setPaused(connection.id, true);
+      return Promise.reject(authError());
+    };
+    // The refresh is refused too, which is definitive at once.
+    connector.refreshQueue.push({
+      status: "rejected",
+      error: { category: "authentication_required", class: "definitive", message: "no" },
+    });
+    expect((await service.run(connection.id)).status).toBe("failed");
+    expect(connections.get(connection.id)?.state).toBe("paused");
+  });
+
+  test("a credential the key cannot open ends as a failed run and asks to reconnect", async () => {
+    const { db, service, connector, connections, snapshots, connection } = setup();
+    const otherKey = createKeyring({ 1: parseKeyHex(generateKeyHex()) });
+    new CredentialStore(db, otherKey).put(connection.id, credentialFixture());
+    expect(await service.run(connection.id)).toMatchObject({
+      status: "failed",
+      outcome: "authentication_failed",
+    });
+    expect(snapshots.latestRun(connection.id)?.outcome).toBe("authentication_failed");
+    expect(connections.get(connection.id)?.state).toBe("reconnect_required");
+    expect(connections.get(connection.id)?.reconnectReason).toBe("token_rejected");
+    expect(connector.calls).toEqual([]);
   });
 
   test("a collection that reports a new label replaces the stored one; no label keeps it", async () => {

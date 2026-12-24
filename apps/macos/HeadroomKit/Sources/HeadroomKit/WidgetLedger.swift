@@ -26,12 +26,6 @@ public enum WidgetLedger {
     return first + rest
   }
 
-  /// The limit the row is judged by: the longer window when there is one.
-  public static func binding(_ row: WidgetAccountRow) -> WidgetLimitRow? {
-    let all = limits(row)
-    return all.first { $0.session != true } ?? all.first
-  }
-
   public static func meter(
     _ limit: WidgetLimitRow, at date: Date, timeZone: TimeZone = .current, used: Bool = false
   ) -> LedgerRow.Meter {
@@ -42,7 +36,7 @@ public enum WidgetLedger {
       let passed = limit.resetsAt.map { $0 <= date } ?? false
       return LedgerRow.Meter(
         fill: nil, value: "Unknown", label: label, tone: .unknown,
-        note: passed ? "read needed" : "", alarm: false, runsOut: false, session: session)
+        note: passed ? "reset passed" : "", alarm: false, runsOut: false, session: session)
     }
     let shown = used ? 100 - left : left
     let value = Formatting.barePercent(shown)
@@ -119,12 +113,48 @@ public enum WidgetLedger {
       banked: unknownBanked ? nil : Int(rows.compactMap(\.bankedCount).reduce(0, +)), low: low)
   }
 
-  /// Rows by how soon they need attention: out, then forecast run-out, then least room left.
+  /// A row reads as current: connected, signed in, and not stale, failing or paused.
+  public static func isCurrent(_ row: WidgetAccountRow, at date: Date) -> Bool {
+    row.state == .connected && !row.signIn && row.outOfDate != true
+      && row.staleAt.map { $0 > date } ?? false
+  }
+
+  /// The rows for two columns of `capacity` meters each, filled left then right, and how many
+  /// did not fit. The owner's order holds while every row fits; otherwise the rows that need
+  /// attention come first.
+  public static func detailColumns(_ rows: [WidgetAccountRow], at date: Date, capacity: Int)
+    -> (columns: [[WidgetAccountRow]], hidden: Int)
+  {
+    func fill(_ rows: [WidgetAccountRow]) -> [[WidgetAccountRow]] {
+      var columns: [[WidgetAccountRow]] = [[], []]
+      var counts = [0, 0]
+      var column = 0
+      for row in rows {
+        let count = max(1, everyLimit(row).count)
+        if counts[column] + count > capacity && column == 0 { column = 1 }
+        guard counts[column] + count <= capacity else { continue }
+        columns[column].append(row)
+        counts[column] += count
+      }
+      return columns
+    }
+    func hidden(_ columns: [[WidgetAccountRow]]) -> Int {
+      rows.count - columns[0].count - columns[1].count
+    }
+    let ordered = fill(rows)
+    if hidden(ordered) == 0 { return (ordered, 0) }
+    let urgent = fill(tightest(rows, at: date))
+    return (urgent, hidden(urgent))
+  }
+
+  /// Rows by how soon they need attention: out, then forecast run-out, then least room left in
+  /// any limit the row shows. Rows that are not current come last.
   public static func tightest(_ rows: [WidgetAccountRow], at date: Date) -> [WidgetAccountRow] {
     func rank(_ row: WidgetAccountRow) -> (Int, Double) {
+      guard isCurrent(row, at: date) else { return (3, 0) }
       let all = meters(row, at: date)
       if all.contains(where: { $0.tone == .out }) { return (0, 0) }
-      let left = binding(row).flatMap { WidgetTimeline.percent($0, at: date) } ?? 101
+      let left = limits(row).compactMap { WidgetTimeline.percent($0, at: date) }.min() ?? 101
       if all.contains(where: \.runsOut) { return (1, left) }
       return (2, left)
     }

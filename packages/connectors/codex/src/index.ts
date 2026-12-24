@@ -25,6 +25,7 @@ import {
   decodeJwt,
   expiryOf,
   finishCliLogin,
+  hasAnyKey,
   retryAfterMs,
   throwForStatus,
   timeoutFetch,
@@ -51,10 +52,11 @@ import {
   resetCreditsResponseSchema,
   usageResponseSchema,
   type CodexCredential,
+  type ConsumeResetCreditResponse,
   type UsageResponse,
 } from "./schemas.ts";
 
-export const codexConnectorVersion = "0.1.0";
+export const codexConnectorVersion = "0.1.1";
 
 /** Minimal fetch shape so tests can substitute a stub without casts. */
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -66,6 +68,9 @@ export interface CodexConnectorOptions {
   readonly codexBinary?: string;
   readonly now?: () => number;
 }
+
+/** A usage reply that names none of these is not a reading. */
+const mainUsageParts = ["rate_limit", "additional_rate_limits", "credits"];
 
 const privateStateSchema = z.object({ attemptId: z.string() });
 
@@ -240,8 +245,9 @@ export function createCodexConnector(options: CodexConnectorOptions): Connector 
         headers: usageHeaders(secret.accessToken, secret.accountId),
       });
       throwForStatus(response, "usage");
-      const usage = usageResponseSchema.safeParse(await response.json().catch(() => null));
-      if (!usage.success)
+      const body: unknown = await response.json().catch(() => null);
+      const usage = usageResponseSchema.safeParse(body);
+      if (!usage.success || !hasAnyKey(body, mainUsageParts))
         throw new ConnectorError("invalid_response", "usage response shape changed");
       const observedAt = now();
       const metrics = metricsFrom(usage.data, observedAt);
@@ -381,6 +387,8 @@ export function createCodexConnector(options: CodexConnectorOptions): Connector 
             "content-type": "application/json",
           },
           body: consumeResetCreditBody(request.creditId, request.idempotencyKey),
+          // A redirect target's 200 would say nothing about this request.
+          redirect: "manual",
         });
       } catch {
         return {
@@ -392,12 +400,18 @@ export function createCodexConnector(options: CodexConnectorOptions): Connector 
         const body = consumeResetCreditResponseSchema.safeParse(
           await response.json().catch(() => null),
         );
-        return {
-          status: "succeeded",
-          providerReference: request.creditId,
-          detail: body.success && body.data.windows_reset !== undefined ? "windows reset" : null,
-        };
+        return body.success
+          ? consumeOutcome(body.data, request.creditId)
+          : {
+              status: "uncertain",
+              error: classified("invalid_response", "consume reply did not say what happened"),
+            };
       }
+      if (response.status >= 300 && response.status < 400)
+        return {
+          status: "uncertain",
+          error: classified("invalid_response", `consume was redirected (${response.status})`),
+        };
       if (response.status === 401)
         return {
           status: "failed",
@@ -427,6 +441,23 @@ export function createCodexConnector(options: CodexConnectorOptions): Connector 
     },
 
     classify: classifyUnknown,
+  };
+}
+
+/** What a readable consume reply means for the credit. */
+function consumeOutcome(reply: ConsumeResetCreditResponse, creditId: string): ActionResult {
+  if (reply.code === "reset" || reply.code === "already_redeemed")
+    return {
+      status: "succeeded",
+      providerReference: creditId,
+      detail: reply.windows_reset === undefined ? null : "windows reset",
+    };
+  return {
+    status: "failed",
+    error: classified(
+      "invalid_response",
+      reply.code === "no_credit" ? "no reset credit is left to use" : "there was nothing to reset",
+    ),
   };
 }
 

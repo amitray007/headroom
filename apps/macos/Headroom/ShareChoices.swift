@@ -166,8 +166,7 @@ private struct ShareTree: View {
     // Each account's tightest limit, worked out the way the picture works it out.
     let tightest = Dictionary(
       ShareSnapshot(
-        rows: rows, selected: Set(rows.map(\.id)), options: ShareOptions(),
-        now: rows.first?.now ?? .now
+        rows: rows, selected: Set(rows.map(\.id)), options: ShareOptions()
       ).entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let count = rows.filter { picked.contains($0.id) }.count
     VStack(spacing: 1) {

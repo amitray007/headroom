@@ -99,6 +99,9 @@
                   },
                   "type": "array"
                 },
+                "failing": {
+                  "type": "boolean"
+                },
                 "id": {
                   "type": "string"
                 },

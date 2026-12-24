@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   autoResetExpiryMinutes,
@@ -21,6 +21,7 @@ import { MoneyInput } from "../ui/money-input.tsx";
 import { Select, type SelectOption } from "../ui/select.tsx";
 import { Sk } from "../ui/skeleton.tsx";
 import { Switch } from "../ui/switch.tsx";
+import { createAutoResetDraft, minHoursChoices } from "./auto-reset-draft.ts";
 import { TextField } from "./delivery/form-parts.tsx";
 import { Section, WaitingContext } from "./settings-rows.tsx";
 import "./automations.css";
@@ -77,8 +78,10 @@ const windowOptions: readonly SelectOption<Window>[] = [
 ];
 const thresholdOptions: readonly SelectOption<`${AutoResetRule["thresholdPercent"]}`>[] =
   autoResetThresholds.map((value) => ({ value: `${value}`, label: `${value}% Used` }));
-const hoursOptions: readonly SelectOption<`${AutoResetRule["minHoursLeft"]}`>[] =
-  autoResetMinHoursLeft.map((value) => ({
+const hoursOptions = (
+  window: Window,
+): readonly SelectOption<`${AutoResetRule["minHoursLeft"]}`>[] =>
+  minHoursChoices(window).map((value) => ({
     value: `${value}`,
     label: value === 1 ? "1 hour" : `${value} hours`,
   }));
@@ -88,8 +91,7 @@ const expiryOptions: readonly SelectOption<`${AutoResetRule["beforeExpiryMinutes
 
 /**
  * One account's rule: a switch, and the three choices that say when it fires. The choices can be set before the
- * rule is switched on, so it never fires with settings the owner has not seen. A change shows at once and is saved
- * in order; a refused change goes back to what the server holds.
+ * rule is switched on, so it never fires with settings the owner has not seen.
  */
 function AutoResetRow(props: {
   readonly connection: OverviewConnection;
@@ -97,27 +99,12 @@ function AutoResetRow(props: {
 }) {
   const { connection, onChanged } = props;
   const saved = connection.automation.autoReset ?? defaultAutoResetRule;
-  const [draft, setDraft] = useState<AutoResetRule | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const chain = useRef<Promise<void>>(Promise.resolve());
-  const latest = useRef(0);
-  const rule = draft ?? saved;
-  const save = (patch: Partial<AutoResetRule>): void => {
-    const next = { ...rule, ...patch };
-    const mine = ++latest.current;
-    setDraft(next);
-    setError(null);
-    const send = async (): Promise<void> => {
-      try {
-        await api.setAutoReset(connection.id, next);
-        await onChanged();
-      } catch (cause) {
-        setError(failureText(cause));
-      }
-      if (latest.current === mine) setDraft(null);
-    };
-    chain.current = chain.current.then(send);
-  };
+  const [draft] = useState(() =>
+    createAutoResetDraft(saved, (next) => api.setAutoReset(connection.id, next)),
+  );
+  const { rule, failure } = useSyncExternalStore(draft.subscribe, draft.getState, draft.getState);
+  useEffect(() => draft.receive(saved), [draft, saved]);
+  const save = (patch: Partial<AutoResetRule>): void => void draft.change(patch, onChanged);
   const name = accountName(connection);
   return (
     <div className="auto-row" data-on={rule.enabled ? "" : undefined}>
@@ -152,7 +139,7 @@ function AutoResetRow(props: {
           label="Skip If Resets Within"
           size="sm"
           value={`${rule.minHoursLeft}` as const}
-          options={hoursOptions}
+          options={hoursOptions(rule.window)}
           onChange={(value) => {
             const minHoursLeft = autoResetMinHoursLeft.find((item) => `${item}` === value);
             if (minHoursLeft !== undefined) save({ minHoursLeft });
@@ -181,9 +168,9 @@ function AutoResetRow(props: {
           onChange={(beforeExpiry) => save({ beforeExpiry })}
         />
       </div>
-      {error === null ? null : (
+      {failure === null ? null : (
         <p className="form-error" role="alert">
-          {error}
+          {failureText(failure)}
         </p>
       )}
     </div>

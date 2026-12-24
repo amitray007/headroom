@@ -1,4 +1,10 @@
-import { providers, settingsSchema, type Currency, type Settings } from "@headroom/core/contracts";
+import {
+  applySettingsPatch,
+  providers,
+  settingsPatchSchema,
+  type Currency,
+  type Settings,
+} from "@headroom/core/contracts";
 
 import { defaultSettings } from "../lib/settings-store.ts";
 
@@ -90,6 +96,7 @@ function getRoute(path: string): Response {
     case "/api/setup":
       return Response.json({
         ownerExists: true,
+        expectedAddress: null,
         minimumPasswordLength: 12,
         minimumUsernameLength: 3,
       });
@@ -138,10 +145,10 @@ export function handleDemoRequest(method: string, url: string, body: unknown): R
   const verb = method.toUpperCase();
   if (path.startsWith("/api/auth/")) return auth(verb, path);
   if (verb === "GET" || verb === "HEAD") return getRoute(path);
-  if (verb === "PUT" && path === "/api/settings") {
-    const parsed = settingsSchema.safeParse(body);
+  if (verb === "PATCH" && path === "/api/settings") {
+    const parsed = settingsPatchSchema.safeParse(body);
     if (!parsed.success) return Response.json({ error: "invalid_settings" }, { status: 400 });
-    settings = parsed.data;
+    settings = applySettingsPatch(settings, parsed.data);
     return Response.json({ settings });
   }
   if (verb === "POST" && path === "/api/exchange-rates/refresh") return rates();
