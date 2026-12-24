@@ -124,7 +124,14 @@ export const resetCreditsResponseSchema = z
   })
   .loose();
 
-/** `POST /wham/rate-limit-reset-credits/consume`. Loose; the binary names `windows_reset` on the response. */
+/**
+ * `POST /wham/rate-limit-reset-credits/consume`. `code` is the outcome; its values are those of the official client's
+ * codex-rs/backend-client types.rs.
+ */
 export const consumeResetCreditResponseSchema = z
-  .object({ windows_reset: z.unknown().optional() })
+  .object({
+    code: z.enum(["reset", "already_redeemed", "nothing_to_reset", "no_credit"]),
+    windows_reset: z.unknown().optional(),
+  })
   .loose();
+export type ConsumeResetCreditResponse = z.infer<typeof consumeResetCreditResponseSchema>;
