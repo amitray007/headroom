@@ -25,8 +25,8 @@ const timers: HoldTimers = {
  * A button that acts only after the pointer, Space or Enter is held for 1.2 seconds, so a stray click cannot
  * run a mutating account action. Releasing early rewinds the fill. `onConfirm` runs once the hold completes
  * and reports whether the provider accepted it. `off` shows the dashed, disabled look with an explanation.
- * After an `unknown` outcome the button stays disabled, because a retry could repeat an action the provider
- * already took; it re-arms only when `settleKey` changes, meaning fresh account data has arrived.
+ * After an `ok` or `unknown` outcome the button stays disabled, because a retry could repeat an action the
+ * provider already took; it re-arms only when `settleKey` changes, meaning fresh account data has arrived.
  */
 export function HoldButton(props: {
   /** Idle label, for example "Hold to Reset Limits". */
@@ -36,7 +36,7 @@ export function HoldButton(props: {
   readonly okLabel?: string;
   readonly failedLabel?: string;
   readonly unknownLabel?: string;
-  /** Changes when the account has been re-read; ends the `unknown` phase. */
+  /** Changes when the account has been re-read; ends the `ok` and `unknown` phases. */
   readonly settleKey?: unknown;
   readonly icon?: ReactNode;
   readonly size?: "md" | "sm";
