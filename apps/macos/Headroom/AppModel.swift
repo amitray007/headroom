@@ -224,7 +224,9 @@ final class AppModel {
         await self.loadNotices()
         // Demo notices are made up; only real ones become banners.
         if let noticeStore = self.noticeStore, !self.synthetic, !self.preferences.demo {
-          await self.banners.deliver(self.notices, store: noticeStore)
+          // Delivery can wait on the permission prompt; new readings must not wait with it.
+          let notices = self.notices
+          Task { await self.banners.deliver(notices, store: noticeStore) }
         }
         if await poller.storageFailed {
           self.error = "Could not save the latest readings on this Mac."
