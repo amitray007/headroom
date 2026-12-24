@@ -68,11 +68,11 @@ Tests prove that a token gets 401 on every session route and every mutating rout
 | `serverVersion`, `generatedAt` | For the Settings source list and the age line |
 | `refreshIntervalMs`, `staleAfterMs` | The server's collection cadence; the app derives stale from `lastSuccessAt` |
 | `dashboardUrl` | `HEADROOM_PUBLIC_URL` when set, else null. The app then uses the source URL |
-| `providerOrder`, `accounts` | Accounts in the owner's order. Each: id, provider, name, plan, identity, state, reconnect reason, `lastSuccessAt`, `observedAt`, limits (percent left, reset time, run-out time when a pace exists), charges in their own units with caps, banked resets (count, unit, expiries) |
+| `providerOrder`, `accounts` | Accounts in the owner's order. Each: id, provider, name, plan, identity, state, reconnect reason, `lastSuccessAt`, `observedAt`, limits (percent left, null once the reset has passed with no newer reading; reset time; run-out time when a pace exists), `failing`, charges in their own units with caps, banked resets (count, unit, expiries) |
 | `summary` | `monthlyPlanTotal` from the Wallet in the selected currency (USD when unset), or null when no cost is entered or rates are missing; `extraSpend` totals by unit; `nextLimitBack` for an exhausted limit, or null |
 | `notices` | `notificationEventSchema` events, derived with the app's `tz` and the exact time style |
 
-`generatedAt` stays fixed while the cached representation is unchanged. Limits carry `windowKind`, reset wording, Cursor `part` flags and an interface label. Charges carry availability and preserve each metric’s unit. Run-out times use the shared weekly pacing gates at the reading time. The built fields are listed in [App feed](api.md#app-feed).
+`generatedAt` stays fixed while the cached representation is unchanged. Limits carry `windowKind`, reset wording, `part` flags and an interface label. Charges carry availability and preserve each metric’s unit. Run-out times use the shared weekly pacing gates at the reading time. The built fields are listed in [App feed](api.md#app-feed).
 
 Rules carried from the dashboard: unknown is null, never 0; units stay separate; no provider account id or workspace id; no credential, raw response or run error text. The route sets an `ETag` from the body hash and answers `If-None-Match` with 304.
 
