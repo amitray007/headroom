@@ -141,7 +141,8 @@ test("Linux install enables the user unit and hints about linger", () => {
   expect(written.get(unitPath("/home/amy"))).toContain("ExecStart=");
   expect(commands).toEqual([
     ["systemctl", "--user", "daemon-reload"],
-    ["systemctl", "--user", "enable", "--now", "headroom"],
+    ["systemctl", "--user", "enable", "headroom"],
+    ["systemctl", "--user", "restart", "headroom"],
   ]);
   expect(outcome.lines.join("\n")).toContain("enable-linger");
 });

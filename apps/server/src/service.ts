@@ -266,9 +266,12 @@ function linuxService(action: ServiceAction, deps: ServiceDeps): ServiceOutcome 
   }
   deps.writeFile(unit, systemdUnit(stableExecPath(deps), serviceEnvironment(deps)));
   deps.run(["systemctl", "--user", "daemon-reload"]);
-  const result = deps.run(["systemctl", "--user", "enable", "--now", "headroom"]);
-  if (result.code !== 0) {
-    return { code: 1, lines: [`systemctl enable failed: ${result.output.trim()}`] };
+  // `enable --now` leaves a running service on its old settings, so a reinstall needs the restart.
+  for (const verb of ["enable", "restart"]) {
+    const result = deps.run(["systemctl", "--user", verb, "headroom"]);
+    if (result.code !== 0) {
+      return { code: 1, lines: [`systemctl ${verb} failed: ${result.output.trim()}`] };
+    }
   }
   return {
     code: 0,

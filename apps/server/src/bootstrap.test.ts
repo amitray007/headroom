@@ -197,7 +197,7 @@ describe("bootstrap", () => {
     }
   });
 
-  test("closes sync runs left open by a previous process as interrupted", () => {
+  test("closes sync runs and leases left open by a previous process", () => {
     const dir = mkdtempSync(join(tmpdir(), "headroom-"));
     try {
       const config = loadConfig({
@@ -215,12 +215,14 @@ describe("bootstrap", () => {
         connectorVersion: "fake-1",
       });
       const run = first.snapshots.startRun(connection.id);
+      first.leases.acquire(connection.id, "collect:1", 60_000);
       first.sqlite.close();
       const second = bootstrap({ config });
       const closed = second.snapshots.latestRun(connection.id);
       expect(closed?.id).toBe(run.id);
       expect(closed?.outcome).toBe("interrupted");
       expect(closed?.finishedAt).not.toBeNull();
+      expect(second.leases.holderOf(connection.id)).toBeNull();
       second.sqlite.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

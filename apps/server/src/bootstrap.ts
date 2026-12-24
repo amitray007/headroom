@@ -179,6 +179,7 @@ export function bootstrap(options: BootstrapOptions): AppContext {
   const snapshots = new SnapshotStore(db, now);
   // Whatever process opened these runs is gone; an open run would block its connection's schedule.
   const interrupted = snapshots.interruptUnfinished();
+  leases.clear();
   if (interrupted > 0) log("warn", `closed ${interrupted} unfinished sync run(s) as interrupted`);
   const unchecked = attempts.failUnfinishedChecks();
   if (unchecked > 0) log("warn", `failed ${unchecked} sign-in(s) left unchecked by a restart`);

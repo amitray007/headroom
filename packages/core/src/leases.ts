@@ -37,6 +37,11 @@ export class LeaseStore {
     return taken.length > 0;
   }
 
+  /** Drop every lease. Called once at startup: the process that held them is gone, and the data folder is locked. */
+  clear(): void {
+    this.db.delete(schema.leases).run();
+  }
+
   /** Extend a lease the caller still holds. Returns false if it was lost. */
   renew(connectionId: string, holder: string, ttlMs: number): boolean {
     const now = this.now();
