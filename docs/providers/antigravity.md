@@ -46,7 +46,7 @@ Earlier research observed model-group usage output and tried a credits command. 
 | Dashboard field | Availability | Source and interpretation | Notes and limit |
 | --- | --- | --- | --- |
 | Plan name | `available` when returned | `userTier` | `private`. Provider label; do not map it to an allowance. |
-| Per-model five-hour window | `available` when returned | `fetchAvailableModels`, merged across `gemini-*` models by worst remaining fraction into `quota.gemini-5h` | `private`. Fallback only, when the summary reports `3p-5h` but no usable `gemini-5h`; no weekly window. |
+| Per-model five-hour window | `available` when returned | `fetchAvailableModels`, merged across `gemini-*` models by worst remaining fraction into `quota.gemini-5h` | `private`. Fallback only, when the summary reports `3p-5h` but no usable `gemini-5h`; no weekly window. A `gemini-*` model with `quotaInfo` but no `remainingFraction` makes the window `unknown`, since it may be the exhausted one (source-inspected). |
 | Connection state | Yes | Direct sign-in | `private`. Login does not prove quota read. |
 | Gemini pool quota | `available` when returned | `retrieveUserQuotaSummary`, five-hour and weekly windows | `private`. Preserve each window. A bucket the tier does not report is omitted, not `unknown`; the free tier validated on 2026-10-01 reported only `gemini-weekly`. A Google AI Pro account on 2026-11-01 reported no Gemini buckets; the per-model fallback supplies the five-hour window. A fraction outside 0..1 is `unknown`. |
 | Claude/GPT pool quota | `available` when returned | `retrieveUserQuotaSummary`, five-hour and weekly windows | `private`. Separate pool; do not add to Gemini. Same tier rule; only `3p-weekly` on the validated account. |

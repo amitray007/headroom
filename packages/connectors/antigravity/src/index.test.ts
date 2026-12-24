@@ -416,6 +416,27 @@ describe("Antigravity connector", () => {
     expect(gemini[0]).toMatchObject({ valueText: "85.00", availability: "available" });
   });
 
+  test("a Gemini model without a fraction makes the Gemini window unknown", async () => {
+    const result = await createAntigravityConnector({
+      fetch: fakeFetch({
+        [`${daily}${loadCodeAssistPath}`]: () => json({ cloudaicompanionProject: "proj" }),
+        [`${daily}${quotaSummaryPath}`]: () =>
+          json({ groups: [{ buckets: [{ bucketId: "3p-5h", remainingFraction: 1 }] }] }),
+        [`${daily}${fetchAvailableModelsPath}`]: () =>
+          json({
+            models: {
+              "gemini-spent": { quotaInfo: { resetTime: "2026-11-01T10:00:00Z" } },
+              "gemini-healthy": { quotaInfo: { remainingFraction: 0.85 } },
+            },
+          }),
+      }).fetch,
+    }).collect(credential, identity);
+    expect(result.metrics.find((m) => m.providerMetricKey === "quota.gemini-5h")).toMatchObject({
+      valueText: null,
+      availability: "unknown",
+    });
+  });
+
   test("an out-of-range fraction on a non-Gemini model does not block the Gemini window", async () => {
     const result = await createAntigravityConnector({
       fetch: fakeFetch({
