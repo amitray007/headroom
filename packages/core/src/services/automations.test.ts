@@ -101,6 +101,7 @@ function setup(options: { enabled?: boolean; observerThrows?: boolean } = {}) {
     wallet,
     snapshots,
     connection,
+    credentials,
     setEnabled: (value: boolean) => {
       enabled = value;
     },
@@ -227,6 +228,33 @@ describe("account events from collection", () => {
       topUpId: topUp?.id,
     });
     expect(event?.metricKey).toBe("credits.balance");
+  });
+
+  test("a second account of the same team adds no second Wallet row", async () => {
+    const h = setup();
+    const other = h.connections.create({
+      ...h.connection,
+      identity: {
+        providerAccountId: "acct-2",
+        workspaceId: null,
+        label: "Other",
+        assurance: "strong",
+      },
+      connectorVersion: "fake-1",
+    });
+    h.credentials.put(other.id, credentialFixture());
+    for (const [index, balance] of ["12", "62"].entries()) {
+      for (const id of [h.connection.id, other.id]) {
+        h.connector.collectQueue.push(
+          reading(base + index * 1000, [], [], [balanceMetric(balance)]),
+        );
+        // eslint-disable-next-line no-await-in-loop -- the readings run in order
+        await h.collection.run(id);
+      }
+    }
+    expect(h.wallet.book().topUps).toHaveLength(1);
+    const events = h.events.recent(new Date(0));
+    expect(events.map((e) => e.detail.kind)).toEqual(["top_up_detected", "top_up_detected"]);
   });
 
   test("a reset granted between two readings is recorded", async () => {

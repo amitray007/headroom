@@ -7,6 +7,7 @@ import {
   type AccountEventDetail,
 } from "./automation-schemas.ts";
 import { type Db, schema } from "./db/index.ts";
+import type { Provider } from "./enums.ts";
 
 /**
  * Rows in `account_events`: what Headroom noticed between two readings, or an automation it ran
@@ -65,6 +66,26 @@ export class AccountEventStore {
       })
       .run();
     return { id, connectionId, occurredAt, metricKey, detail: valid };
+  }
+
+  /**
+   * True when another account of the provider recorded this balance rise, from the same total to
+   * the same total, at or after `since`. Totals are compared to the cent.
+   */
+  topUpSeenElsewhere(
+    provider: Provider,
+    connectionId: string,
+    rise: { readonly previous: number; readonly current: number },
+    since: number,
+  ): boolean {
+    const rows = this.db.all(sql`
+      SELECT 1 FROM account_events AS e JOIN connections AS c ON c.id = e.connection_id
+      WHERE c.provider = ${provider} AND e.connection_id != ${connectionId}
+        AND e.kind = 'top_up_detected' AND e.occurred_at >= ${since}
+        AND abs(json_extract(e.detail_json, '$.previous') - ${rise.previous}) < 0.005
+        AND abs(json_extract(e.detail_json, '$.current') - ${rise.current}) < 0.005
+      LIMIT 1`);
+    return rows.length > 0;
   }
 
   /**
