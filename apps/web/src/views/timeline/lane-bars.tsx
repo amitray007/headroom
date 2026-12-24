@@ -137,11 +137,7 @@ export function LaneBars(props: {
           tips={tips}
           variant="next"
           box={box}
-          text={
-            kind === "session"
-              ? "Starts On Next Use"
-              : `Next · ${shortDay(lane.nextEnd)}`
-          }
+          text={kind === "session" ? "Starts On Next Use" : `Next · ${shortDay(lane.nextEnd)}`}
         />,
       );
     }

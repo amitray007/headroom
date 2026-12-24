@@ -84,9 +84,7 @@ export function windowTip(lane: Lane, role: Role, context: TipContext): PopoverC
         ? "Next window · starts on next use"
         : `Next window · opens ${exactFull(lane.end, now, clock)}`,
       lines: [
-        ...(idleNext
-          ? []
-          : [{ text: `Resets ${exactFull(lane.nextEnd, now, clock)}` }]),
+        ...(idleNext ? [] : [{ text: `Resets ${exactFull(lane.nextEnd, now, clock)}` }]),
         { text: "Opens when this one resets" },
       ],
     };

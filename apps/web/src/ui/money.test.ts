@@ -108,13 +108,10 @@ describe("decimal commas and thousands separators", () => {
     expect(typeAmount(text.replace("$", ""))).toBe(minor);
   });
 
-  test.each(["1.250", "1.999", "12,5000", "1,25.50", "1.2.3", "12,34,5"])(
-    "refuses %s",
-    (text) => {
-      expect(pasteAmount(text)).toBeNull();
-      expect(typeAmount(text)).toBeNull();
-    },
-  );
+  test.each(["1.250", "1.999", "12,5000", "1,25.50", "1.2.3", "12,34,5"])("refuses %s", (text) => {
+    expect(pasteAmount(text)).toBeNull();
+    expect(typeAmount(text)).toBeNull();
+  });
 
   test("deleting a digit keeps reading the field's own commas as grouping", () => {
     const entry = { text: "1250", typed: false };
