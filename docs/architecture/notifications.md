@@ -29,8 +29,8 @@ Tone is `bad`, `warn` or `info`. "Left" is the percent of the limit still free. 
 | `pacing` | A weekly limit at or above the threshold left runs out at least one day before it resets at its recent burn rate. See [Pacing](#pacing) | `warn` | `pacing` | `pacing:<metricKey>:<resetsAt>:<level>` |
 | `reset_expiring` | A usable banked reset expires within `resetLeadDays`. One notice, for the soonest | `info` | `reset_expiring` | `reset_expiring:<creditId>:<expiresAt>` |
 | `balance_low` | Vercel balance is under the threshold of balance plus total used. Under 10% is `bad`. Only when both are reported and the total is above 0. Claude: `prepaid.balance` is 0 while extra usage is on, `bad`, at most once a calendar month; or `cloud_credits.remaining` is 0 with an allowance above 0 and the expiry not passed, `bad`, once per grant | `warn`, `bad` | `balance_low` | `balance_low:credits.balance:<total>:<tone>` (a top-up changes the total); Claude `balance_low:prepaid.balance:<YYYY-MM>` and `balance_low:cloud_credits.remaining:<expiresAt>` |
-| `spend_near_cap` | Spend is at least (100 - threshold)% of its cap | `warn` | `spend_near_cap` | `spend_near_cap:<spendKey>:<periodEnd>` |
-| `spend_cap_reached` | Spend is at least 100% of its cap | `bad` | `spend_cap_reached` | `spend_cap_reached:<spendKey>:<periodEnd>` |
+| `spend_near_cap` | Spend is at least (100 - threshold)% of its cap | `warn` | `spend_near_cap` | `spend_near_cap:<spendKey>:<periodEnd>:<cap>` |
+| `spend_cap_reached` | Spend is at least 100% of its cap | `bad` | `spend_cap_reached` | `spend_cap_reached:<spendKey>:<periodEnd>:<cap>` |
 | `extra_usage_started` | Copilot `extra_usage.count`, Cursor or Grok `on_demand.used`, or Claude `extra_usage.used` is above 0 | `info` | `extra_usage_started` | `extra_usage_started:<metricKey>:<periodEnd>` |
 | `budget_near` | Spend on a metric the owner set a budget for is at least (100 - threshold)% of the budget | `warn` | `budget_near` | `budget_near:<metricKey>:<periodEnd>:<amount>` |
 | `budget_exceeded` | Spend is at least the budget | `bad` | `budget_exceeded` | `budget_exceeded:<metricKey>:<periodEnd>:<amount>` |

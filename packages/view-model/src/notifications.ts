@@ -516,7 +516,7 @@ function spendNotifications(
   return [
     {
       ...base(connection, snapshot.observedAt),
-      id: `${connection.id}:${kind}:${pair.used}:${period.key}`,
+      id: `${connection.id}:${kind}:${pair.used}:${period.key}:${cap}`,
       kind,
       tone: reached ? "bad" : "warn",
       occurredAt: snapshot.observedAt,

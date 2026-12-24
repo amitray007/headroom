@@ -679,6 +679,11 @@ describe("spend notices", () => {
     });
     expect(capNotices([later], defaultSettings, now)[0]?.id).not.toBe(first?.id);
   });
+  test("a raised cap gets a new id", () => {
+    const [first] = capNotices([claudeSpend(50, 50)], defaultSettings, now);
+    const [raised] = capNotices([claudeSpend(100, 100)], defaultSettings, now);
+    expect(raised?.id).not.toBe(first?.id);
+  });
   test("Cursor pairs spend and limit of the same scope only", () => {
     const [item] = capNotices([cursorPair("on_demand:user")], defaultSettings, now);
     expect(item?.title).toBe("Cursor On-Demand Spend Is Near Its Cap");
@@ -1200,7 +1205,24 @@ describe("top_up_detected", () => {
   });
 });
 
+const rolling = (observedAt: number) =>
+  connection("vercel_ai_gateway", {
+    observedAt,
+    metrics: [usd("spend.30d", 60, { scope: "window:30d" })],
+    automation: {
+      autoReset: null,
+      budgets: [{ metricKey: "spend.30d", amount: 50, unit: "USD" }],
+    },
+  });
+
 describe("budget notices", () => {
+  test("rolling spend without a window is one notice across refreshes", () => {
+    const ids = [now - 300_000, now].flatMap((at) =>
+      budgetOnly(derive([rolling(at)])).map((n) => n.id),
+    );
+    expect(new Set(ids).size).toBe(1);
+  });
+
   test("warns at 70% of the budget with the default threshold, in dollars", () => {
     expect(budgetOnly(derive([budgetCursor(34.99, 50)]))).toEqual([]);
     const [item] = budgetOnly(derive([budgetCursor(35, 50)]));
