@@ -136,6 +136,10 @@ The response carries no provider account id or workspace id. The detail route is
 
 `POST /api/attempts` and the reconnect route answer `409 { error: "method_unavailable", method, reason, cli }` when the method cannot start on this host, for example `The codex CLI is not installed on the server`. No attempt is created.
 
+## Setup
+
+`GET /api/setup` returns `{ ownerExists, minimumPasswordLength, minimumUsernameLength, expectedAddress }`. The sign-in page adds `?origin=` with its own origin. When that origin is not trusted, `expectedAddress` is Headroom's public address; otherwise it is null.
+
 ## Display name
 
 `PATCH /api/connections/:id` takes `{ "name": string | null }`. The server trims the text. An empty string or null clears the name. More than 40 characters after trimming is `400 invalid_body`. An unknown id is `404`. The response is `{ "name": string | null }`.

@@ -96,6 +96,7 @@ function getRoute(path: string): Response {
     case "/api/setup":
       return Response.json({
         ownerExists: true,
+        expectedAddress: null,
         minimumPasswordLength: 12,
         minimumUsernameLength: 3,
       });

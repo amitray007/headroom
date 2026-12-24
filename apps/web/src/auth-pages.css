@@ -35,6 +35,9 @@
   color: var(--danger);
   font-size: var(--text-sm);
 }
+.auth-error a {
+  text-decoration: underline;
+}
 .auth-or {
   display: flex;
   align-items: center;

@@ -96,6 +96,8 @@ const setupSchema = z.object({
   ownerExists: z.boolean(),
   minimumPasswordLength: z.number(),
   minimumUsernameLength: z.number(),
+  /** Headroom's public address, when the page asked from an address the server does not trust. */
+  expectedAddress: z.string().nullable(),
 });
 const tokenSchema = z.object({
   id: z.string(),
@@ -450,7 +452,12 @@ export const api = {
     request("POST", "/api/delivery/telegram/bot", botSchema, { botToken }),
   verifyDelivery: (body: VerifyRequest) =>
     request("POST", "/api/delivery/verify", testResultSchema, body),
-  setup: () => request("GET", "/api/setup", setupSchema),
+  setup: (origin?: string) =>
+    request(
+      "GET",
+      origin === undefined ? "/api/setup" : `/api/setup?origin=${encodeURIComponent(origin)}`,
+      setupSchema,
+    ),
   me: () => request("GET", "/api/me", meSchema),
   providers: () => request("GET", "/api/providers", providersSchema),
   beginAttempt: changesAccount(

@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 
 import {
   appliedMigrations,
+  baseUrl,
   clientIpHeader,
   minimumPasswordLength,
   minimumUsernameLength,
@@ -120,10 +121,18 @@ export function createApp(ctx: AppContext): Hono {
     return ownerRaceLost(c.req.path, response, ctx) ? ownerClosed() : response;
   });
 
-  /** The only unauthenticated read besides /healthz: whether the owner has signed up yet. */
-  api.get("/setup", (c) =>
-    c.json({ ownerExists: ownerExists(ctx.db), minimumPasswordLength, minimumUsernameLength }),
-  );
+  /** The only unauthenticated read besides /healthz: whether the owner has signed up yet, and the right address for a page opened at a wrong one. */
+  api.get("/setup", (c) => {
+    // The page sends its own origin: a proxy can rewrite Host, and a same-origin GET carries no Origin header.
+    const origin = c.req.query("origin");
+    const wrong = origin !== undefined && !ctx.trustedOrigins.includes(origin);
+    return c.json({
+      ownerExists: ownerExists(ctx.db),
+      minimumPasswordLength,
+      minimumUsernameLength,
+      expectedAddress: wrong ? baseUrl(ctx.config) : null,
+    });
+  });
 
   api.get("/me", requireSession(ctx), (c) => {
     const { user } = c.get("session");
