@@ -162,7 +162,11 @@ export const snapshots = sqliteTable(
     connectorVersion: text("connector_version").notNull(),
     schemaVersion: integer("schema_version").notNull(),
   },
-  (t) => [index("snapshots_connection").on(t.connectionId, t.observedAt)],
+  (t) => [
+    index("snapshots_connection").on(t.connectionId, t.observedAt),
+    // Deleting a run looks its snapshots up by this column; without the index each delete scans the table.
+    index("snapshots_sync_run").on(t.syncRunId),
+  ],
 );
 
 export const metrics = sqliteTable(

@@ -1,0 +1,1 @@
+CREATE INDEX `snapshots_sync_run` ON `snapshots` (`sync_run_id`);
