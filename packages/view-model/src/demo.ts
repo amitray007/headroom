@@ -744,8 +744,6 @@ function vercelParts(draw: Draw, shape: "pro" | "free"): Parts {
       text: money(value),
       interface: "official",
     });
-  const windowEnd = draw.observedAt;
-  const span = { windowStart: windowEnd - 30 * day, windowEnd };
   const spend =
     shape === "pro"
       ? metricOf({
@@ -755,7 +753,6 @@ function vercelParts(draw: Draw, shape: "pro" | "free"): Parts {
           unit: "USD",
           text: (spent * streamFor(draw, "spend.30d").between(0.2, 0.55)).toFixed(6),
           interface: "official",
-          ...span,
         })
       : // The spend report needs a Pro or Enterprise plan: the row stays, with no value.
         metricOf({
@@ -766,7 +763,6 @@ function vercelParts(draw: Draw, shape: "pro" | "free"): Parts {
           text: null,
           availability: "not_authorized",
           interface: "official",
-          ...span,
         });
   return {
     // The label is the constant "Vercel AI Gateway": no identity and no plan.
