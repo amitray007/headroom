@@ -129,7 +129,7 @@ headroom service status
 headroom service uninstall
 ```
 
-The service keeps the `HEADROOM_` and `XDG_` variables that are set when you install it, such as `HEADROOM_DATA_DIR` or `HEADROOM_TELEMETRY`, and makes relative folder paths absolute. The command prints the names it saved. To change one, set it and run `headroom service install` again. Values are stored as plain text in the service file.
+The service keeps the `HEADROOM_` variables and the XDG base folders that are set when you install it, such as `HEADROOM_DATA_DIR` or `HEADROOM_TELEMETRY`, and makes relative folder paths absolute. The command prints the names it saved. To change one, set it and run `headroom service install` again. Values are stored as plain text in the service file.
 
 Run it from the installed binary, not from `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. With Homebrew, use `brew services` instead.
 

@@ -80,6 +80,7 @@ const ownerEnv = {
   HEADROOM_LOG_LEVEL: 'a&b <c> "50%" d\\e',
   HEADROOM_APP_BUNDLE_ID: "club.theblank.headroom.mac",
   XDG_CONFIG_HOME: "conf",
+  XDG_SESSION_ID: "7",
 };
 
 test("macOS install keeps the owner's settings with absolute paths", () => {

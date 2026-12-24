@@ -45,11 +45,14 @@ function absoluteSetting(name: string, value: string, cwd: string): string {
   return isPath ? resolve(cwd, value) : value;
 }
 
-/** The HEADROOM_ and XDG_ variables set at install time, without the bundle id, which only names the login item. */
+/** Other XDG_ variables, such as XDG_SESSION_ID, describe the shell session that ends at logout. */
+const ownerSetting = /^(HEADROOM_|XDG_(CONFIG|DATA|STATE|CACHE)_HOME$)/;
+
+/** The settings set at install time, without the bundle id, which only names the login item. */
 function ownerSettings({ env, cwd }: Pick<ServiceDeps, "env" | "cwd">): Record<string, string> {
   const settings: Record<string, string> = {};
   for (const [name, value] of Object.entries(env)) {
-    if (!value || !/^(HEADROOM|XDG)_/.test(name) || name === "HEADROOM_APP_BUNDLE_ID") continue;
+    if (!value || !ownerSetting.test(name) || name === "HEADROOM_APP_BUNDLE_ID") continue;
     settings[name] = absoluteSetting(name, value, cwd);
   }
   return settings;
