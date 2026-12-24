@@ -4,7 +4,7 @@ import Testing
 @testable import HeadroomKit
 
 // All data here is synthetic. Room left: Alpha 50, Bravo 15 (tight), Charlie 80, Delta 0 (out),
-// Echo 60 with a projected run-out. Tightest order: Echo, Bravo, Alpha, Charlie.
+// Echo 60 with a projected run-out. Tightest order: Bravo, Alpha, Echo, Charlie.
 
 private let now = Date(timeIntervalSince1970: 1_793_286_000)
 private let nowMs = 1_793_286_000_000
@@ -125,7 +125,7 @@ private let threeTightest = [Slot(), Slot(), Slot()]
   let world = try World()
   let result = status(.logoAndRoom, preferences(slots: threeTightest), visible: world.healthy)
   #expect(result.readings.isEmpty)
-  #expect(result.text == "60% left")
+  #expect(result.text == "15% left")
   #expect(result.textTone == .low)
 }
 
@@ -143,14 +143,14 @@ private let threeTightest = [Slot(), Slot(), Slot()]
 func slotStylesShowEverySlot(style: DisplayPreferences.ItemStyle) throws {
   let world = try World()
   let result = status(style, preferences(slots: threeTightest), visible: world.healthy)
-  #expect(names(result) == ["Copilot Echo", "Codex Bravo", "Claude Alpha"])
+  #expect(names(result) == ["Codex Bravo", "Claude Alpha", "Copilot Echo"])
   #expect(result.text == nil)
 }
 
 @Test func slotsBeyondTheSlotCountAreNotShown() throws {
   let world = try World()
   let result = status(.accounts, preferences(slots: [Slot(), Slot()]), visible: world.healthy)
-  #expect(names(result) == ["Copilot Echo", "Codex Bravo"])
+  #expect(names(result) == ["Codex Bravo", "Claude Alpha"])
 }
 
 // MARK: Tightest
@@ -158,15 +158,15 @@ func slotStylesShowEverySlot(style: DisplayPreferences.ItemStyle) throws {
 @Test func tightestSlotsPickDistinctAccountsInRankOrder() throws {
   let world = try World()
   let result = status(.accounts, preferences(slots: threeTightest), visible: world.healthy)
-  // Echo has a projected run-out, so it ranks before Bravo with less room.
-  #expect(result.readings.map(\.left) == [60, 15, 50])
+  // Echo has a projected run-out, but more room than Bravo and Alpha.
+  #expect(result.readings.map(\.left) == [15, 50, 60])
   #expect(Set(names(result)).count == 3)
 }
 
-@Test func projectedRunOutOutranksLowerRoom() throws {
+@Test func lowerRoomOutranksAProjectedRunOut() throws {
   let world = try World()
   let result = status(.accounts, preferences(slots: [Slot()]), visible: [world.bravo, world.echo])
-  #expect(names(result) == ["Copilot Echo"])
+  #expect(names(result) == ["Codex Bravo"])
 }
 
 @Test func lessRoomRanksFirstWithoutAProjection() throws {
@@ -179,17 +179,17 @@ func slotStylesShowEverySlot(style: DisplayPreferences.ItemStyle) throws {
 
 @Test func aPinnedAccountIsNeverRepeatedByATightestSlot() throws {
   let world = try World()
-  // Echo is the tightest, but the second slot pins it, so the first slot takes Bravo.
-  let pinned = preferences(slots: [Slot(), Slot(account: world.echo.id), Slot()])
+  // Bravo is the tightest, but the second slot pins it, so the first slot takes Alpha.
+  let pinned = preferences(slots: [Slot(), Slot(account: world.bravo.id), Slot()])
   let result = status(.accounts, pinned, visible: world.healthy)
-  #expect(names(result) == ["Codex Bravo", "Copilot Echo", "Claude Alpha"])
+  #expect(names(result) == ["Claude Alpha", "Codex Bravo", "Copilot Echo"])
 }
 
 @Test func pinnedFirstThenTightestSkipsThePinned() throws {
   let world = try World()
   let pinned = preferences(slots: [Slot(account: world.bravo.id), Slot(), Slot()])
   let result = status(.accounts, pinned, visible: world.healthy)
-  #expect(names(result) == ["Codex Bravo", "Copilot Echo", "Claude Alpha"])
+  #expect(names(result) == ["Codex Bravo", "Claude Alpha", "Copilot Echo"])
 }
 
 @Test func twoSlotsPinningTheSameAccountBothShowIt() throws {
@@ -204,7 +204,7 @@ func slotStylesShowEverySlot(style: DisplayPreferences.ItemStyle) throws {
   let pinned = preferences(slots: [Slot(account: world.delta.id), Slot()])
   let visible = world.healthy
   let result = status(.accounts, pinned, visible: visible, all: world.all)
-  #expect(names(result) == ["Grok Delta", "Copilot Echo"])
+  #expect(names(result) == ["Grok Delta", "Codex Bravo"])
   #expect(result.readings.first?.text == "Out")
 }
 
@@ -212,7 +212,7 @@ func slotStylesShowEverySlot(style: DisplayPreferences.ItemStyle) throws {
   let world = try World()
   let pinned = preferences(slots: [Slot(account: "removed/account"), Slot()])
   let result = status(.accounts, pinned, visible: world.healthy, all: world.healthy)
-  #expect(names(result) == ["Copilot Echo"])
+  #expect(names(result) == ["Codex Bravo"])
 }
 
 @Test func theAccountListIsReadOnlyWhenASlotPinsOne() throws {
@@ -349,7 +349,7 @@ func slotStylesShowEverySlot(style: DisplayPreferences.ItemStyle) throws {
   #expect(
     status(.logoAndRoom, preferences(view: .used), visible: [], sources: [], sample: true).text
       == "36% used")
-  #expect(status(.logoAndRoom, visible: world.healthy, sample: true).text == "60% left")
+  #expect(status(.logoAndRoom, visible: world.healthy, sample: true).text == "15% left")
   #expect(status(.logoAndRoom, visible: [], sources: []).text == nil)
   #expect(status(.logo, visible: [], sources: [], sample: true).text == nil)
 }
@@ -573,8 +573,6 @@ private let plain = preferences(colors: false)
   let world = try World()
   let result = status(
     .liveLogo, preferences(slots: threeTightest, liveRoom: true), visible: world.healthy)
-  // Echo ranks first for its projection, but Bravo has the least room.
-  #expect(names(result).first == "Copilot Echo")
   #expect(result.liveRoom?.name == "Codex Bravo")
   #expect(result.liveRoom?.text == "15%")
 }
@@ -608,10 +606,10 @@ private let plain = preferences(colors: false)
   let result = status(.accounts, preferences(slots: threeTightest), visible: world.healthy)
   #expect(
     result.tooltip
-      == "Headroom\nCopilot Echo: 60% left\nCodex Bravo: 15% left\nClaude Alpha: 50% left")
+      == "Headroom\nCodex Bravo: 15% left\nClaude Alpha: 50% left\nCopilot Echo: 60% left")
   #expect(
     result.summary
-      == "Headroom, Copilot Echo, 60% left, Codex Bravo, 15% left, Claude Alpha, 50% left")
+      == "Headroom, Codex Bravo, 15% left, Claude Alpha, 50% left, Copilot Echo, 60% left")
 }
 
 @Test func anOutSlotSaysOutInTheTooltip() throws {
@@ -624,8 +622,8 @@ private let plain = preferences(colors: false)
 @Test func logoAndRoomNamesTheFollowedAccount() throws {
   let world = try World()
   let result = status(.logoAndRoom, visible: world.healthy, unread: 1)
-  #expect(result.tooltip == "Headroom\nCopilot Echo: 60% left")
-  #expect(result.summary == "Headroom, Copilot Echo, 60% left, 1 unread notifications")
+  #expect(result.tooltip == "Headroom\nCodex Bravo: 15% left")
+  #expect(result.summary == "Headroom, Codex Bravo, 15% left, 1 unread notifications")
 }
 
 @Test func aSlotStyleWithNoReadingsHasOnlyTheTitle() throws {
@@ -957,4 +955,56 @@ func markSamplesMarkTheLastAccount(
   } else if itemStyle == .logoAndRoom {
     #expect(used.text == "85% used")
   }
+}
+
+// MARK: Readings that are not current
+
+private func stale(_ account: FeedAccount) -> FeedAccount {
+  var account = account
+  account.failing = true
+  return account
+}
+
+@Test func tightestSkipsAnAccountWhoseRefreshesFail() throws {
+  let list = try items([
+    stale(account("alpha", .claude, left: 5)), account("bravo", .codex, left: 70),
+  ])
+  #expect(names(status(.accounts, visible: list)) == ["Codex Bravo"])
+  #expect(names(status(.accounts, visible: [list[0]])).isEmpty)
+}
+
+@Test func tightestTakesTheLeastRoomBeforeACalmerRunOut() throws {
+  let list = try items([
+    account("alpha", .claude, left: 80, runsOutInHours: 6),
+    account("bravo", .codex, left: 5, runsOutInHours: 0.2),
+    account("charlie", .cursor, left: 90, session: 2),
+  ])
+  let order = names(status(.accounts, preferences(slots: threeTightest), visible: list))
+  #expect(order == ["Cursor Charlie", "Codex Bravo", "Claude Alpha"])
+}
+
+@Test func aPinnedSlotSaysItsServerIsOffline() throws {
+  let list = try items([account("alpha", .claude, left: 12)], state: .offline)
+  let pinned = preferences(slots: [Slot(account: list[0].id, look: .bars)])
+  let slot = status(.accounts, pinned, visible: list, sources: [.offline])
+  #expect(slot.readings.first?.quietNote == "offline")
+  #expect(slot.readings.first?.bars.map(\.tone) == [.plain])
+  #expect(slot.tooltip == "Headroom\nClaude Alpha: 12% left, offline")
+  let beside = status(.logoAndRoom, pinned, visible: list, sources: [.offline])
+  #expect(beside.textQuiet)
+  #expect(beside.summary.hasSuffix("12% left, offline"))
+}
+
+@Test func aPinnedSlotSaysItsReadingIsOutOfDate() throws {
+  let list = try items([stale(account("alpha", .claude, left: 12))])
+  let slot = status(.accounts, preferences(slots: [Slot(account: list[0].id)]), visible: list)
+  #expect(slot.readings.first?.text == "12%")
+  #expect(slot.readings.first?.tone == .plain)
+  #expect(slot.readings.first?.quietNote == "out of date")
+}
+
+@Test func anOutLimitWhoseResetPassedRaisesNoDot() throws {
+  var spent = try account("alpha", .claude, left: 0)
+  spent.limits[0].resetsAt = nowMs - 1
+  #expect(status(.logo, visible: try items([spent])).dot == nil)
 }

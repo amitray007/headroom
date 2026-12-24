@@ -63,6 +63,8 @@ public struct MenuReading: Equatable, Sendable {
   /// Session, then the longer window. Only the bars look reads them.
   public var bars: [Bar]
   public var look: DisplayPreferences.MenuSlot.Look
+  /// Why the figure is not current ("offline"); the menu bar dims the slot. Nil when it is.
+  public var quietNote: String?
 
   public init(
     column: RoomColumn, look: DisplayPreferences.MenuSlot.Look, now: Date,
@@ -75,10 +77,12 @@ public struct MenuReading: Equatable, Sendable {
     tone = Self.tone(column.state)
     text = Self.text(column, long: false, view: view)
     self.look = look
+    quietNote = column.quietNote
+    let quiet = column.quietNote != nil
     bars =
       look == .bars
       ? LedgerRow(column: column, now: now, view: view).meters.prefix(2).map {
-        Bar(fill: $0.fill, tone: $0.tone == .out ? .out : $0.tone == .tight ? .low : .plain)
+        Bar(fill: $0.fill, tone: quiet ? .plain : $0.tone == .out ? .out : $0.tone == .tight ? .low : .plain)
       } : []
   }
 
@@ -116,7 +120,7 @@ public struct MenuReading: Equatable, Sendable {
     switch state {
     case .out, .signIn: .out
     case .tight: .low
-    case .room, .unknown, .kept: .plain
+    case .room, .unknown, .kept, .outOfDate: .plain
     }
   }
 
@@ -145,6 +149,8 @@ public struct MenuStatus: Equatable, Sendable {
   /// Logo and room: the followed account's room, or what stops it showing.
   public let text: String?
   public let textTone: MenuTone
+  /// Logo and room: the followed account's figure is not current, so the menu bar dims it.
+  public let textQuiet: Bool
   /// Out when an account outside the slots is out or signed out; with color on, the most
   /// urgent tone the label shows; otherwise plain for unread notifications.
   public let dot: MenuTone?
@@ -193,6 +199,7 @@ public struct MenuStatus: Equatable, Sendable {
     }
     // Logo and room shows only the first slot's account.
     let followed = columns.first ?? nil
+    textQuiet = style == .logoAndRoom && followed?.quietNote != nil
     var readings: [MenuReading] = []
     if style.showsSlots {
       for (slot, column) in zip(slots, columns) {
@@ -218,13 +225,16 @@ public struct MenuStatus: Equatable, Sendable {
     self.readings = readings
 
     let shown = Set(columns.compactMap { $0?.id })
-    let anyOut = visible.contains { $0.binding?.percentLeft == 0 }
+    func isOut(_ item: AccountItem) -> Bool {
+      RoomNow.binding(item.account, now: now)?.percentLeft == 0
+    }
+    let anyOut = visible.contains(where: isOut)
     let needsSignIn = visible.contains {
       $0.snapshot.state == .signedOut || $0.account.state == .reconnect_required
     }
     let problem = visible.contains {
       !shown.contains($0.id)
-        && ($0.binding?.percentLeft == 0 || $0.snapshot.state == .signedOut
+        && (isOut($0) || $0.snapshot.state == .signedOut
           || $0.account.state == .reconnect_required)
     }
     let unreadDot: MenuTone? = unread > 0 ? .plain : nil
@@ -288,7 +298,7 @@ public struct MenuStatus: Equatable, Sendable {
     let lines: [String]
     if style == .logoAndRoom {
       lines = [
-        "\(followed?.item.name ?? "Tightest account"): \(text ?? "no readings yet")"
+        "\(followed?.item.name ?? "Tightest account"): \(text ?? "no readings yet")\(Self.suffix(followed?.quietNote))"
       ]
     } else {
       lines = readings.map { "\($0.name): \(Self.figure($0, view: preferences.limitsView))" }
@@ -298,7 +308,7 @@ public struct MenuStatus: Equatable, Sendable {
     var parts = ["Headroom"]
     if style == .logoAndRoom {
       parts.append(followed?.item.name ?? "all accounts")
-      parts.append(text ?? "no readings yet")
+      parts.append((text ?? "no readings yet") + Self.suffix(followed?.quietNote))
     } else {
       parts += readings.map { "\($0.name), \(Self.figure($0, view: preferences.limitsView))" }
     }
@@ -316,33 +326,34 @@ public struct MenuStatus: Equatable, Sendable {
   /// "37% left", or the slot's word when it has no figure to give.
   private static func figure(_ reading: MenuReading, view: DisplayPreferences.LimitsView) -> String
   {
-    reading.left != nil && reading.tone != .out
+    let figure =
+      reading.left != nil && reading.tone != .out
       ? Formatting.share(reading.left, view: view) : reading.text
+    return figure + suffix(reading.quietNote)
+  }
+
+  private static func suffix(_ quietNote: String?) -> String {
+    quietNote.map { ", \($0)" } ?? ""
   }
 
   private static func urgency(_ reading: MenuReading) -> Double {
+    if reading.quietNote != nil { return -1 }
     if reading.tone == .out { return 200 }
     return reading.left.map { 100 - $0 } ?? -1
   }
 
-  /// The connected account with the least room that still has some, ranked by a projected
-  /// run-out first. When none has room, an out account, so the slot says so.
+  /// The account with the least room that still has some, among those with a current reading;
+  /// the earlier run-out breaks a tie. When none has room, an out account, so the slot says so.
   private static func tightest(_ items: [AccountItem], excluding taken: Set<String>, now: Date)
     -> RoomColumn?
   {
-    var best: (column: RoomColumn, rank: Double)?
-    var out: RoomColumn?
-    for item in items where !taken.contains(item.id) && item.snapshot.state == .connected {
-      let column = RoomColumn(item: item, now: now)
-      if column.state == .out {
-        out = out ?? column
-        continue
-      }
-      guard column.hasRoom, let left = column.percentLeft else { continue }
-      let rank = column.runsOutAt != nil ? 200 : 100 - left
-      if best.map({ rank > $0.rank }) ?? true { best = (column, rank) }
+    let current = items.filter { !taken.contains($0.id) }
+      .map { RoomColumn(item: $0, now: now) }.filter { $0.quietNote == nil }
+    func rank(_ column: RoomColumn) -> (Double, Date) {
+      (column.leastLeft ?? 100, column.runsOutAt ?? .distantFuture)
     }
-    return best?.column ?? out
+    return current.filter(\.hasRoom).min { rank($0) < rank($1) }
+      ?? current.first { $0.state == .out }
   }
 
   /// True for colored dots, chips, stripes, or a provider mark in its own color.

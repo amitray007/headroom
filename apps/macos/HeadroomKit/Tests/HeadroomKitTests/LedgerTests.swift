@@ -83,12 +83,38 @@ private func row(_ rows: [LedgerRow], _ id: String) throws -> LedgerRow {
 
 @Test func ledgerSummaryCountsOutAndLowOncePerAccount() throws {
   let (feed, rows, _) = try ledger()
-  let summary = LedgerSummary(rows: rows, feeds: [feed])
+  let summary = LedgerSummary(rows: rows, sources: [try answered(feed)])
   #expect(summary.out == 1)
   #expect(summary.low == 1)
   #expect(summary.banked == 3)
   #expect(summary.plans == nil)
   #expect(summary.extraSpend == nil)
+}
+
+private func answered(_ feed: AppFeed?, state: SourceState = .connected) throws -> SourceSnapshot {
+  SourceSnapshot(
+    source: try source(), state: state,
+    cached: feed.map { CachedFeed(feed: $0, etag: nil, readAt: Date()) })
+}
+
+@Test func planTotalIsPartialWhenAServerHasNoTotalOrDidNotAnswer() throws {
+  let unpriced = try fixture("popover")
+  var priced = unpriced
+  priced.summary.monthlyPlanTotal = .init(currency: .USD, minor: 4000)
+  func summary(_ sources: SourceSnapshot...) -> LedgerSummary {
+    LedgerSummary(rows: [], sources: sources)
+  }
+  let whole = summary(try answered(priced), try answered(priced))
+  #expect(whole.plans == "$80")
+  #expect(!whole.plansPartial)
+  #expect(summary(try answered(priced), try answered(unpriced)).plansPartial)
+  #expect(summary(try answered(priced), try answered(nil, state: .offline)).plansPartial)
+  #expect(summary(try answered(priced, state: .offline)).plansPartial)
+  // A server with no accounts has nothing to add, and no total says nothing.
+  var empty = unpriced
+  empty.accounts = []
+  #expect(!summary(try answered(priced), try answered(empty)).plansPartial)
+  #expect(!summary(try answered(unpriced)).plansPartial)
 }
 
 @Test func countdownAndAmountFormats() {

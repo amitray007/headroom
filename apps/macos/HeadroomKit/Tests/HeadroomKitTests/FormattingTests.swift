@@ -139,7 +139,7 @@ func durationsMatchTheMockup(_ seconds: Double, _ expected: String) {
   #expect(Presentation.limitLabel(model, in: account) == model.window)
   var single = account
   single.limits = [model]
-  #expect(Presentation.limitLabel(model, in: single) == "Weekly")
+  #expect(Presentation.limitLabel(model, in: single) == model.window)
 }
 
 @Test func lastCheckCountsSecondsThenMinutes() {

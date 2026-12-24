@@ -107,3 +107,59 @@ private func roomItems() throws -> (AppFeed, [AccountItem], Date) {
   account.limits[0].notStarted = true
   #expect(RoomNow.binding(account, now: now) == nil)
 }
+
+private func item(_ account: FeedAccount, _ feed: AppFeed) throws -> AccountItem {
+  AccountItem(
+    snapshot: SourceSnapshot(
+      source: try source(), state: .connected,
+      cached: CachedFeed(feed: feed, etag: nil, readAt: Date())), account: account)
+}
+
+@Test func anAccountIsOutOfDateWhenFailingPausedOrReadTooLongAgo() throws {
+  let (feed, _, now) = try roomItems()
+  let fresh = try #require(feed.accounts.first { $0.id == "codex-work" })
+  // An older server sends no flag, and a current reading stays current.
+  #expect(fresh.failing == nil)
+  #expect(!(try item(fresh, feed)).isOutOfDate(at: now))
+  #expect((try item(fresh, feed)).isOutOfDate(at: now.addingTimeInterval(3 * 86_400)))
+  var failing = fresh
+  failing.failing = true
+  let column = RoomColumn(item: try item(failing, feed), now: now)
+  #expect(column.state == .outOfDate)
+  #expect(column.quietNote == "out of date")
+  #expect(!column.hasRoom)
+  #expect(column.text(now: now).contains("Out of date. Last reading"))
+  var paused = fresh
+  paused.state = .paused
+  #expect((try item(paused, feed)).isOutOfDate(at: now))
+}
+
+@Test func aPassedResetLeavesTheLimitUnknown() throws {
+  let (feed, _, now) = try roomItems()
+  var account = try #require(feed.accounts.first { $0.id == "codex-work" })
+  for index in account.limits.indices {
+    account.limits[index].percentLeft = 3
+    account.limits[index].resetsAt = Int(now.timeIntervalSince1970 * 1000)
+  }
+  let column = RoomColumn(item: try item(account, feed), now: now)
+  #expect(column.state == .unknown)
+  #expect(column.text(now: now).contains("Reset passed"))
+  let meters = LedgerRow(column: column, now: now).meters
+  #expect(!meters.isEmpty)
+  #expect(meters.allSatisfy { $0.value == "Unknown" && $0.fill == nil && $0.note == "reset passed" })
+}
+
+@Test func aSingleModelLimitNamesItsModelAndNeverStandsForTheAccount() throws {
+  let (feed, _, now) = try roomItems()
+  var account = try #require(feed.accounts.first { $0.id == "codex-work" })
+  var extra = try #require(account.limits.first { $0.windowKind == .weekly })
+  extra.key = "additional.spark.primary_window"
+  extra.label = "Weekly"
+  extra.window = "Spark"
+  extra.part = true
+  extra.percentLeft = 0
+  account.limits.append(extra)
+  #expect(RoomColumn(item: try item(account, feed), now: now).state == .room)
+  #expect(Presentation.limitLabel(extra, in: account) == "Weekly, Spark")
+  #expect(LedgerRow.windowLabel(extra) == "Weekly, Spark")
+}
