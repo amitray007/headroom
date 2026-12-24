@@ -12,6 +12,7 @@ import type { AccountEventDetail } from "./automation-schemas.ts";
 export interface ReadingMetric {
   readonly providerMetricKey: string;
   readonly kind: MetricKind;
+  readonly scope: string;
   readonly unit: string;
   readonly valueNum: number | null;
   readonly availability: Availability;
@@ -76,6 +77,7 @@ export function readingFromCollect(result: CollectResult): Reading {
     metrics: result.metrics.map((metric) => ({
       providerMetricKey: metric.providerMetricKey,
       kind: metric.kind,
+      scope: metric.scope,
       unit: metric.unit,
       valueNum: numberOf(metric.valueText),
       availability: metric.availability,
@@ -95,6 +97,7 @@ export interface StoredReading {
   readonly metrics: readonly {
     providerMetricKey: string;
     kind: MetricKind;
+    scope: string;
     unit: string;
     valueText: string | null;
     valueNum: number | null;
@@ -114,6 +117,7 @@ export function readingFromStored(stored: StoredReading): Reading {
     metrics: stored.metrics.map((metric) => ({
       providerMetricKey: metric.providerMetricKey,
       kind: metric.kind,
+      scope: metric.scope,
       unit: metric.unit,
       valueNum: metric.valueNum ?? numberOf(metric.valueText),
       availability: metric.availability,
@@ -213,7 +217,8 @@ function detectEarlyReset(input: DetectInput, previous: Reading): EventDraft[] {
     if (metric.kind !== "quota_percentage") continue;
     const now = figure(input.current, metric.providerMetricKey);
     const before = figure(previous, metric.providerMetricKey);
-    if (!now || !before) continue;
+    // Another scope is another limit in the same slot, such as a window of a different length.
+    if (!now || !before || now.scope !== before.scope) continue;
     const expected = before.resetsAt;
     if (expected === null || expected - input.observedAt <= earlyResetMinAwayMs) continue;
     if (
