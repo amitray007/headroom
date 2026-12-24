@@ -149,6 +149,19 @@ const insertedSql = (count: number) =>
   WHERE s.rowid > ? AND s.rowid <= ? AND s.connection_id IN (${marks(count)})
     AND s.observed_at BETWEEN ? AND ? AND ${usable}`;
 
+/**
+ * An unused rolling window has not started: the provider reports its end a full length from now, so the end
+ * slides with each reading. Such a reading names no window; a started one is registered once its end stands still.
+ */
+function slides({ scope, value, at }: ReadingRow, end: number): boolean {
+  const seconds = /^window:(\d+)s$/.exec(scope)?.[1];
+  return (
+    value === 0 &&
+    seconds !== undefined &&
+    Math.abs(end - at - Number(seconds) * 1000) <= sameWindowMs
+  );
+}
+
 const seriesKey = (key: string, scope: string): string => `${key}\u0000${scope}`;
 
 /**
@@ -158,7 +171,8 @@ const seriesKey = (key: string, scope: string): string => `${key}\u0000${scope}`
  */
 function foldRows(fold: Fold, rows: Iterable<ReadingRow>): void {
   const { bucketMs, shift } = fold;
-  for (const { connection, key, scope, at, value, start, end } of rows) {
+  for (const row of rows) {
+    const { connection, key, scope, at, value, start, end } = row;
     let all = fold.byConnection.get(connection);
     if (!all) fold.byConnection.set(connection, (all = new Map()));
     const mapKey = seriesKey(key, scope);
@@ -170,7 +184,7 @@ function foldRows(fold: Fold, rows: Iterable<ReadingRow>): void {
     const bucket = Math.floor((at + shift) / bucketMs) * bucketMs - shift;
     const seen = acc.points.get(bucket);
     if (seen === undefined || value > seen) acc.points.set(bucket, value);
-    if (end !== null) {
+    if (end !== null && !slides(row, end)) {
       const slot = Math.floor(end / sameWindowMs);
       const held = acc.windows.get(slot);
       if (!held || at >= held.at) acc.windows.set(slot, { start, end, at });
