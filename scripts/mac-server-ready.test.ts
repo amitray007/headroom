@@ -44,6 +44,8 @@ test("a fix in the server after its last release stops the Mac release", () => {
 
 test("a breaking change of any type stops it too", () => {
   expect(check([["refactor(core)!: drop a field", "packages/core/a.ts"]]).code).toBe(1);
+  const footer = "chore: drop a field\n\nBREAKING CHANGE: the field is gone";
+  expect(check([[footer, "packages/core/a.ts"]]).code).toBe(1);
 });
 
 test("Mac commits and server commits that never get a release do not stop it", () => {
