@@ -22,6 +22,8 @@ export type Cell =
       readonly resetsAt: number | null;
       /** The reset time is behind us and nothing was read since, so `used` is unknown. */
       readonly resetPassed: boolean;
+      /** A share of another limit: always read as used, never as room left. */
+      readonly share: boolean;
       /** How the caption words the reset: "Resets in" or "Cycle ends in". */
       readonly resetWords: "resets" | "cycle_end" | "not_started";
       readonly decimals: number;
@@ -161,6 +163,13 @@ function decimalsFor(used: number | null, provider: OverviewConnection["provider
   return used !== null && used > 0 && used < 1 ? 1 : 0;
 }
 
+// ---------- shares ----------
+
+/** Grok reports each product's share of the one weekly pool, which is not a limit of its own. */
+export function isShare(provider: OverviewConnection["provider"], key: string): boolean {
+  return provider === "grok" && key.startsWith("product.");
+}
+
 // ---------- builders ----------
 
 /** The owner's display choices for this account's provider (Settings, Providers). */
@@ -217,6 +226,7 @@ function meterOf(context: Context, metric: Metric, options: MeterOptions): Meter
     unlimited,
     resetsAt: metric.resetsAt,
     resetPassed,
+    share: isShare(context.connection.provider, metric.providerMetricKey),
     resetWords: resetWordsOf(metric, options.resetWords ?? "resets"),
     decimals: decimalsFor(used, context.connection.provider),
   };
@@ -763,7 +773,7 @@ function tightestOf(
   provider: OverviewConnection["provider"],
   meters: readonly MeterCell[],
 ): PanelModel["tightest"] {
-  const candidates = meters.filter((cell) => cell.used !== null && !cell.unlimited);
+  const candidates = meters.filter((cell) => cell.used !== null && !cell.unlimited && !cell.share);
   const primary =
     candidates.find((cell) => cell.key === primaryKeys[provider]) ??
     candidates.find((cell) => cell.key === fallbackPrimaryKeys[provider]);

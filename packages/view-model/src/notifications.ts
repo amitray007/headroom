@@ -101,7 +101,7 @@ export function projectedRunOut(
   const snapshot = connection.snapshot;
   const used = window.used;
   if (snapshot === null || used === null || window.resetsAt === null) return null;
-  if (window.kind !== "weekly" || window.unlimited || used >= 100) return null;
+  if (window.kind !== "weekly" || window.unlimited || window.share || used >= 100) return null;
   if (now - snapshot.observedAt > paceFreshness) return null;
   const pace = connection.pace.find((item) => item.metricKey === window.key);
   if (pace === undefined || Math.abs(pace.to - snapshot.observedAt) > paceReadingGap) return null;
@@ -193,7 +193,7 @@ function limitNotifications(
   const found: Candidate[] = [];
   for (const window of meterWindows(connection, now)) {
     const used = window.used;
-    if (used === null || window.unlimited) continue;
+    if (used === null || window.unlimited || window.share) continue;
     if (!settings.notifications.includeSessions && window.kind === "session") continue;
     const tone = toneOf(used, settings.lowThresholdPercent);
     if (tone === null || tone === "good") continue;

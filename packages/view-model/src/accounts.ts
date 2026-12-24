@@ -34,6 +34,8 @@ export interface MeterRef {
   readonly resetsAt: number | null;
   /** The reset time is behind us and nothing was read since. */
   readonly resetPassed: boolean;
+  /** A share of another limit, such as one Grok product in the weekly pool. */
+  readonly share: boolean;
   /** How the reset is worded; see `ResetCaption`. */
   readonly resetWords: MeterCell["resetWords"];
   /** A session window whose clock has not started: nothing was used since the last reset. */
@@ -108,6 +110,7 @@ function refOf(cell: MeterCell): MeterRef {
     used: cell.used,
     resetsAt: cell.resetsAt,
     resetPassed: cell.resetPassed,
+    share: cell.share,
     resetWords: cell.resetWords,
     notStarted: cell.resetWords === "not_started",
   };

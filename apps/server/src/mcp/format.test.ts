@@ -157,6 +157,28 @@ describe("formatStatus", () => {
     );
   });
 
+  test("names each window and reads a Grok product share as used", () => {
+    const text = formatStatus(
+      feed([
+        account({
+          provider: "grok",
+          limits: [
+            limit({ key: "weekly_pool.used_percent", label: "Weekly Pool", window: "7 days" }),
+            limit({
+              key: "product.grok_code.used_percent",
+              label: "Grok Code",
+              window: "share of pool",
+              percentLeft: 55,
+              part: true,
+            }),
+          ],
+        }),
+      ]),
+    );
+    expect(text).toContain("  Weekly Pool (7 days): 30% left, resets in");
+    expect(text).toContain("  Grok Code (share of pool): 45% used, resets in");
+  });
+
   test("marks a private metric on an official account", () => {
     const text = formatStatus(
       feed([

@@ -273,7 +273,7 @@ export function runningLow(
   for (const connection of connections) {
     for (const meter of meterWindows(connection, now)) {
       const { used, end } = meter;
-      if (meter.unlimited || used === null || end === null || end <= now) continue;
+      if (meter.unlimited || meter.share || used === null || end === null || end <= now) continue;
       const tone = toneOf(used, lowThreshold);
       const caption = captionOf(used, lowThreshold);
       if (tone === null || tone === "good" || caption === null) continue;

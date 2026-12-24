@@ -243,6 +243,28 @@ describe("app feed", () => {
     expect(parts).toEqual({ seven_day: false, "limits.Fable": true, seven_day_sonnet: true });
   });
 
+  test("Codex extra limits and Grok product shares are parts, and a share raises no notice", () => {
+    const codex = connection("codex", {
+      metrics: [
+        percent("rate_limit.primary_window", 20, { resetsAt: now + hour }),
+        percent("additional.spark.primary_window", 100, { resetsAt: now + hour }),
+      ],
+    });
+    const grok = connection("grok", {
+      metrics: [
+        percent("weekly_pool.used_percent", 40, { scope: "window:weekly" }),
+        percent("product.grok_code.used_percent", 95, { scope: "window:weekly" }),
+      ],
+    });
+    const feed = build([codex, grok]);
+    expect(feed.accounts.map((item) => item.limits.map((limit) => limit.part))).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+    expect(feed.summary.nextLimitBack).toBeNull();
+    expect(feed.notices.filter((notice) => notice.provider === "grok")).toEqual([]);
+  });
+
   test("Cursor parts, provider caps, units, banked expiries and the next exhausted limit", () => {
     const cursor = connection("cursor", {
       metrics: [

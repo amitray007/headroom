@@ -27,7 +27,7 @@ import {
   type NotificationSettings,
 } from "./notifications.ts";
 import type { OverviewConnection } from "./overview.ts";
-import { presentPanel } from "./present.ts";
+import { isShare, presentPanel } from "./present.ts";
 import { summarize, type WalletBook } from "./wallet.ts";
 import type { Rates } from "./wallet-money.ts";
 
@@ -249,10 +249,15 @@ function bankedOf(
   };
 }
 
-/** A limit inside the account's total: Cursor's Auto and API pools, Claude's model weeklies. */
+/**
+ * A limit inside the account's total: Cursor's Auto and API pools, Claude's model weeklies, Codex's extra model
+ * limits and Grok's product shares.
+ */
 function isPartLimit(provider: Provider, key: string): boolean {
   return (
     isScopedWeekly(provider, key) ||
+    isShare(provider, key) ||
+    (provider === "codex" && key.startsWith("additional.")) ||
     (provider === "cursor" && ["included.auto_percent", "included.api_percent"].includes(key))
   );
 }

@@ -2,7 +2,7 @@ import type { Cell } from "@headroom/view-model/present";
 import { formatNumber } from "@headroom/view-model/present";
 import { useSettings } from "../lib/settings.tsx";
 import { exactFull } from "@headroom/view-model/time";
-import { displayMeter, toneOf } from "@headroom/view-model/tone";
+import { displayMeter, displayShare, toneOf } from "@headroom/view-model/tone";
 import { useNow } from "../lib/now.ts";
 import { ResetCaption } from "../lib/reset-caption.tsx";
 import { When } from "../lib/when.tsx";
@@ -37,12 +37,9 @@ function MeterCell(props: {
 }) {
   const { cell } = props;
   const { settings } = useSettings();
-  const shown = displayMeter(
-    cell.used,
-    settings.limitsView,
-    settings.lowThresholdPercent,
-    cell.decimals,
-  );
+  const shown = cell.share
+    ? displayShare(cell.used, cell.decimals)
+    : displayMeter(cell.used, settings.limitsView, settings.lowThresholdPercent, cell.decimals);
   const name = cell.window === null ? cell.label : `${cell.label} ${cell.window}`;
   if (cell.unlimited) {
     return (

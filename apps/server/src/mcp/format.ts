@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { Provider } from "@headroom/core";
 import type { AccountStory, PlanFit } from "@headroom/view-model/analytics";
 import { type appFeedSchema, nextLimitBackOf } from "@headroom/view-model/app-feed";
+import { isShare } from "@headroom/view-model/present";
 import { age, countdown } from "@headroom/view-model/time";
 import { formatMoney } from "@headroom/view-model/wallet-money";
 
@@ -56,7 +57,13 @@ function headerOf(account: FeedAccount, feed: Status): string {
   return parts.join(" · ");
 }
 
-function limitFacts(limit: FeedAccount["limits"][number], now: number): string {
+type FeedLimit = FeedAccount["limits"][number];
+
+/** "Weekly (all models)": the window tells apart limits that share a label. */
+const limitName = (limit: FeedLimit): string =>
+  limit.window === null ? limit.label : `${limit.label} (${limit.window})`;
+
+function limitFacts(limit: FeedLimit, share: boolean, now: number): string {
   if (limit.unlimited) return "unlimited";
   if (limit.notStarted) return "not started";
   const cycle = limit.resetWords === "cycle_end";
@@ -64,7 +71,8 @@ function limitFacts(limit: FeedAccount["limits"][number], now: number): string {
     const passed = limit.resetsAt !== null && limit.resetsAt <= now;
     return passed ? `unknown, ${cycle ? "cycle ended" : "reset due"}, not read since` : "unknown";
   }
-  const parts = [`${Math.round(limit.percentLeft)}% left`];
+  const left = Math.round(limit.percentLeft);
+  const parts = [share ? `${100 - left}% used` : `${left}% left`];
   const reset = limit.resetsAt === null ? null : within(limit.resetsAt, now);
   if (reset !== null) parts.push(`${cycle ? "cycle ends" : "resets"} ${reset}`);
   const runsOut = limit.runsOutAt === null ? null : within(limit.runsOutAt, now);
@@ -72,8 +80,9 @@ function limitFacts(limit: FeedAccount["limits"][number], now: number): string {
   return parts.join(", ");
 }
 
-function limitLine(limit: FeedAccount["limits"][number], account: FeedAccount, now: number) {
-  return `${limit.label}${privateMark(limit, account)}: ${limitFacts(limit, now)}`;
+function limitLine(limit: FeedLimit, account: FeedAccount, now: number) {
+  const facts = limitFacts(limit, isShare(account.provider, limit.key), now);
+  return `${limitName(limit)}${privateMark(limit, account)}: ${facts}`;
 }
 
 function chargeFacts(charge: FeedAccount["charges"][number]): string {
@@ -126,7 +135,8 @@ export function formatStatus(feed: Status, provider?: Provider): string {
   const backIn = back === null ? null : within(back.at, feed.generatedAt);
   if (back !== null && backAccount !== undefined && backIn !== null) {
     const limit = backAccount.limits.find((item) => item.key === back.metricKey);
-    lines.push(`next limit back: ${backAccount.name} ${limit?.label ?? back.metricKey} ${backIn}`);
+    const name = limit === undefined ? back.metricKey : limitName(limit);
+    lines.push(`next limit back: ${backAccount.name} ${name} ${backIn}`);
   }
   return lines.join("\n");
 }

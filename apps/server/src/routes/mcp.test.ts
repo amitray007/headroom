@@ -207,7 +207,7 @@ describe("POST /api/mcp", () => {
           text: [
             "codex · Personal (Pro) · private API",
             "claude · Personal (Max) · private API",
-            "  Weekly: 80% left, resets in 5 days",
+            "  Weekly (all models): 80% left, resets in 5 days",
             "  banked: 1 Reset Grant",
             "plans: $20/month",
           ].join("\n"),
