@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { LoadFailed, NoAccounts } from "../../dashboard/states.tsx";
 import { groupByProvider, providerName } from "@headroom/view-model/labels";
 import { useSettings } from "../../lib/settings.tsx";
+import { useNow } from "../../lib/now.ts";
 import { usePhone } from "../../lib/use-phone.ts";
 import { ProviderTabs } from "../../ui/provider-tabs.tsx";
 import { Segmented } from "../../ui/segmented.tsx";
@@ -54,10 +55,11 @@ export function ComparePage(props: ViewProps) {
   const [chosen, setChosen] = useState<Chosen>({ provider: null, sort: defaultSort });
   const [retrying, setRetrying] = useState(false);
   const phone = usePhone();
+  const now = useNow();
 
   const groups: Group[] = groupByProvider(connections ?? [], providerOrder).map((group) => ({
     provider: group.provider,
-    rows: group.connections.map(rowOf),
+    rows: group.connections.map((connection) => rowOf(connection, now)),
   }));
   const multi = groups.filter((group) => group.rows.length >= 2);
   const singles = groups.flatMap((group) =>

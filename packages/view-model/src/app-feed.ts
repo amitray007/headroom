@@ -274,7 +274,7 @@ export interface AppStatus {
 
 function feedAccounts(connections: readonly OverviewConnection[], generatedAt: number) {
   return connections.map((connection): FeedAccount => {
-    const panel = presentPanel(connection);
+    const panel = presentPanel(connection, generatedAt);
     return {
       id: connection.id,
       provider: connection.provider,
@@ -286,7 +286,7 @@ function feedAccounts(connections: readonly OverviewConnection[], generatedAt: n
       interface: connection.interface,
       lastSuccessAt: connection.lastSuccessAt,
       observedAt: connection.snapshot?.observedAt ?? null,
-      limits: meterWindows(connection).map((window) => {
+      limits: meterWindows(connection, generatedAt).map((window) => {
         const runsOutAt = projectedRunOut(
           connection,
           window,

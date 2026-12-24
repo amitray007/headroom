@@ -191,7 +191,7 @@ function limitNotifications(
   if (snapshot === null) return [];
   const name = providerName(connection.provider);
   const found: Candidate[] = [];
-  for (const window of meterWindows(connection)) {
+  for (const window of meterWindows(connection, now)) {
     const used = window.used;
     if (used === null || window.unlimited) continue;
     if (!settings.notifications.includeSessions && window.kind === "session") continue;
@@ -243,7 +243,7 @@ function pacingNotifications(
   if (snapshot === null) return [];
   const name = providerName(connection.provider);
   const found: (RunOut & { readonly window: MeterWindow; readonly event: AppNotification })[] = [];
-  for (const window of meterWindows(connection)) {
+  for (const window of meterWindows(connection, now)) {
     const used = window.used;
     const resetsAt = window.resetsAt;
     if (used === null || resetsAt === null) continue;
@@ -859,7 +859,7 @@ function eventNotifications(
         message: `${banked}${expires}`,
       });
     } else if (detail.kind === "early_reset") {
-      const window = meterWindows(connection).find((item) => item.key === event.metricKey);
+      const window = meterWindows(connection, now).find((item) => item.key === event.metricKey);
       if (!on.includeSessions && window?.kind === "session") continue;
       const left = Math.max(0, 100 - detail.percent);
       const spent = detail.bankedUsed === true ? " A banked reset was used outside Headroom." : "";

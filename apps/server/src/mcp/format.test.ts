@@ -136,8 +136,14 @@ describe("formatStatus", () => {
       feed([
         account({
           limits: [
-            limit({ resetsAt: now - hour, runsOutAt: now - 2 * hour }),
-            limit({ key: "cycle", label: "cycle", resetWords: "cycle_end", resetsAt: now - hour }),
+            limit({ percentLeft: null, resetsAt: now - hour, runsOutAt: now - 2 * hour }),
+            limit({
+              key: "cycle",
+              percentLeft: null,
+              label: "cycle",
+              resetWords: "cycle_end",
+              resetsAt: now - hour,
+            }),
           ],
         }),
       ]),
@@ -145,8 +151,8 @@ describe("formatStatus", () => {
     expect(text).toBe(
       [
         "claude · Work (Max) · private API",
-        "  weekly: 30% left, reset due, not read since",
-        "  cycle: 30% left, cycle ended, not read since",
+        "  weekly: unknown, reset due, not read since",
+        "  cycle: unknown, cycle ended, not read since",
       ].join("\n"),
     );
   });

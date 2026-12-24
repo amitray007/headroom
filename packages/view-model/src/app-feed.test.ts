@@ -395,6 +395,22 @@ describe("app feed", () => {
     expect(feed.notices.some((notice) => notice.kind === "credits_expiring")).toBe(true);
   });
 
+  test("a limit whose reset passed has no percent left and raises no notice", () => {
+    const account = connection("claude", {
+      observedAt: now - 2 * hour,
+      metrics: [percent("seven_day", 97, { resetsAt: now - hour })],
+    });
+    const feed = build([account]);
+    expect(feed.accounts[0]?.limits[0]).toMatchObject({
+      percentLeft: null,
+      resetsAt: now - hour,
+      resetWords: "resets",
+      notStarted: false,
+      runsOutAt: null,
+    });
+    expect(feed.notices).toEqual([]);
+  });
+
   test("a notice carries read when its id is in the read set, whatever the offset", () => {
     const account = connection("claude", { metrics: [percent("seven_day", 95)] });
     const [first] = build([account]).notices;

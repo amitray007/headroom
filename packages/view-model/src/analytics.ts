@@ -307,7 +307,9 @@ function primaryOf(
   rangeDays: RangeDays,
   entry: HistoryConnection | undefined,
 ): LimitStory | null {
-  const windows = meterWindows(connection).filter(
+  // As of the reading: a window that has ended since is history here, up to its end.
+  const readAt = connection.snapshot?.observedAt ?? now;
+  const windows = meterWindows(connection, readAt).filter(
     (window) =>
       !window.unlimited &&
       window.used !== null &&

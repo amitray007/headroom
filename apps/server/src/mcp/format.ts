@@ -59,17 +59,14 @@ function headerOf(account: FeedAccount, feed: Status): string {
 function limitFacts(limit: FeedAccount["limits"][number], now: number): string {
   if (limit.unlimited) return "unlimited";
   if (limit.notStarted) return "not started";
-  if (limit.percentLeft === null) return "unknown";
-  const parts = [`${Math.round(limit.percentLeft)}% left`];
-  if (limit.resetsAt !== null) {
-    const cycle = limit.resetWords === "cycle_end";
-    const reset = within(limit.resetsAt, now);
-    parts.push(
-      reset === null
-        ? `${cycle ? "cycle ended" : "reset due"}, not read since`
-        : `${cycle ? "cycle ends" : "resets"} ${reset}`,
-    );
+  const cycle = limit.resetWords === "cycle_end";
+  if (limit.percentLeft === null) {
+    const passed = limit.resetsAt !== null && limit.resetsAt <= now;
+    return passed ? `unknown, ${cycle ? "cycle ended" : "reset due"}, not read since` : "unknown";
   }
+  const parts = [`${Math.round(limit.percentLeft)}% left`];
+  const reset = limit.resetsAt === null ? null : within(limit.resetsAt, now);
+  if (reset !== null) parts.push(`${cycle ? "cycle ends" : "resets"} ${reset}`);
   const runsOut = limit.runsOutAt === null ? null : within(limit.runsOutAt, now);
   if (runsOut !== null) parts.push(`runs out ${runsOut} at current pace`);
   return parts.join(", ");

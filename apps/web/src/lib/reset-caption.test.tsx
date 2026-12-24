@@ -7,20 +7,25 @@ const soon = Date.now() + 3 * 86_400_000 + 3_600_000;
 
 describe("ResetCaption", () => {
   test("a rolling window resets, a cycle ends", () => {
-    expect(renderToString(<ResetCaption resetWords="resets" resetsAt={soon} />)).toContain(
-      "Resets in ",
-    );
-    expect(renderToString(<ResetCaption resetWords="cycle_end" resetsAt={soon} />)).toContain(
-      "Cycle ends in ",
-    );
+    expect(
+      renderToString(<ResetCaption resetWords="resets" resetsAt={soon} resetPassed={false} />),
+    ).toContain("Resets in ");
+    expect(
+      renderToString(<ResetCaption resetWords="cycle_end" resetsAt={soon} resetPassed={false} />),
+    ).toContain("Cycle ends in ");
   });
   test("a session that has not started, and a missing time", () => {
-    expect(renderToString(<ResetCaption resetWords="not_started" resetsAt={null} />)).toBe(
-      "Not Started",
-    );
-    expect(renderToString(<ResetCaption resetWords="resets" resetsAt={null} />)).toBe(
-      "No reset time",
-    );
+    expect(
+      renderToString(<ResetCaption resetWords="not_started" resetsAt={null} resetPassed={false} />),
+    ).toBe("Not Started");
+    expect(
+      renderToString(<ResetCaption resetWords="resets" resetsAt={null} resetPassed={false} />),
+    ).toBe("No reset time");
+  });
+  test("a passed reset says the reading is awaited", () => {
+    expect(
+      renderToString(<ResetCaption resetWords="resets" resetsAt={1} resetPassed={true} />),
+    ).toBe("Reset passed, waiting for a new reading");
   });
   test("verb", () => {
     expect(resetVerb("resets")).toBe("Resets");

@@ -39,8 +39,8 @@ export interface Row {
   readonly balance: Balance | null;
 }
 
-function balanceOf(connection: OverviewConnection): Balance | null {
-  const amounts = presentPanel(connection).cells.filter((cell) => cell.kind === "amount");
+function balanceOf(connection: OverviewConnection, now: number): Balance | null {
+  const amounts = presentPanel(connection, now).cells.filter((cell) => cell.kind === "amount");
   const balance = amounts.find((cell) => cell.key === balanceKey);
   if (balance === undefined || balance.value === null) return null;
   const parsed = balance.of === null ? Number.NaN : Number(balance.of.replaceAll(",", ""));
@@ -51,16 +51,16 @@ function balanceOf(connection: OverviewConnection): Balance | null {
   };
 }
 
-export function rowOf(connection: OverviewConnection): Row {
-  const windows = meterWindows(connection);
+export function rowOf(connection: OverviewConnection, now: number): Row {
+  const windows = meterWindows(connection, now);
   return {
     connection,
     name: accountName(connection),
     plan: planLabel(connection.plan),
     inactive: isInactive(connection),
-    room: roomOf(connection),
+    room: roomOf(connection, now),
     windows,
-    balance: windows.length === 0 ? balanceOf(connection) : null,
+    balance: windows.length === 0 ? balanceOf(connection, now) : null,
   };
 }
 

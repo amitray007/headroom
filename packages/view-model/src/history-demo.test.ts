@@ -35,7 +35,7 @@ describe("demoHistory", () => {
       let checked = 0;
       for (const connection of connections) {
         const entry = history.connections.find((item) => item.id === connection.id);
-        for (const window of meterWindows(connection)) {
+        for (const window of meterWindows(connection, anchor)) {
           if (window.used === null || window.start === null) continue;
           const series = entry?.series.find((item) => item.providerMetricKey === window.key);
           if (series === undefined) continue;

@@ -82,8 +82,8 @@ interface Banked {
 }
 
 /** The banked resets of an account: Claude shows them as a summary, Codex as a cell. Null when it has none to report. */
-function bankedOf(connection: OverviewConnection): Banked | null {
-  const panel = presentPanel(connection);
+function bankedOf(connection: OverviewConnection, now: number): Banked | null {
+  const panel = presentPanel(connection, now);
   if (panel.banked !== null) return panel.banked;
   for (const cell of panel.cells) {
     if (cell.kind === "resets") {
@@ -95,7 +95,7 @@ function bankedOf(connection: OverviewConnection): Banked | null {
 
 /** Banked reset expiries still ahead of `now`, soonest first. */
 function banksOf(connection: OverviewConnection, now: number): Bank[] {
-  const banked = bankedOf(connection);
+  const banked = bankedOf(connection, now);
   if (banked === null) return [];
   const ahead = banked.expiries.filter((at) => at > now);
   return ahead.map((at, index) => ({ at, index, count: ahead.length, label: banked.label }));
@@ -123,7 +123,7 @@ export function laneOf(
   kind: TimelineKind,
   now: number,
 ): Lane | null {
-  const meters = meterWindows(connection).filter(
+  const meters = meterWindows(connection, now).filter(
     (window) => window.kind === kind && !window.unlimited,
   );
   const base = {
@@ -271,7 +271,7 @@ export function runningLow(
 ): RunningLow[] {
   const rows: RunningLow[] = [];
   for (const connection of connections) {
-    for (const meter of meterWindows(connection)) {
+    for (const meter of meterWindows(connection, now)) {
       const { used, end } = meter;
       if (meter.unlimited || used === null || end === null || end <= now) continue;
       const tone = toneOf(used, lowThreshold);
@@ -309,7 +309,7 @@ export function savedResets(
 ): SavedResets[] {
   const rows: SavedResets[] = [];
   for (const connection of connections) {
-    const banked = bankedOf(connection);
+    const banked = bankedOf(connection, now);
     if (banked === null) continue;
     const expiries = banked.expiries.filter((at) => at > now);
     const count = Math.max(banked.count ?? 0, expiries.length);

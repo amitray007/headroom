@@ -20,6 +20,8 @@ export type Cell =
       readonly used: number | null;
       readonly unlimited: boolean;
       readonly resetsAt: number | null;
+      /** The reset time is behind us and nothing was read since, so `used` is unknown. */
+      readonly resetPassed: boolean;
       /** How the caption words the reset: "Resets in" or "Cycle ends in". */
       readonly resetWords: "resets" | "cycle_end" | "not_started";
       readonly decimals: number;
@@ -171,6 +173,7 @@ const defaultDisplay: PanelDisplay = { hideZeroBalance: false };
 
 interface Context {
   readonly connection: OverviewConnection;
+  readonly now: number;
   readonly display: PanelDisplay;
   readonly metrics: ReadonlyMap<string, Metric>;
   /** Keys a provider rule already turned into a cell or fact. */
@@ -201,7 +204,9 @@ function resetWordsOf(metric: Metric, words: MeterCell["resetWords"]): MeterCell
 function meterOf(context: Context, metric: Metric, options: MeterOptions): MeterCell {
   context.used.add(metric.providerMetricKey);
   const unlimited = metric.unlimited === true;
-  const used = unlimited ? null : numberOf(metric);
+  // The reading belongs to the window that ended, so it says nothing about the new one.
+  const resetPassed = metric.resetsAt !== null && metric.resetsAt <= context.now;
+  const used = unlimited || resetPassed ? null : numberOf(metric);
   return {
     kind: "meter",
     key: metric.providerMetricKey,
@@ -211,6 +216,7 @@ function meterOf(context: Context, metric: Metric, options: MeterOptions): Meter
     used,
     unlimited,
     resetsAt: metric.resetsAt,
+    resetPassed,
     resetWords: resetWordsOf(metric, options.resetWords ?? "resets"),
     decimals: decimalsFor(used, context.connection.provider),
   };
@@ -735,13 +741,13 @@ export const fallbackPrimaryKeys: Partial<Record<OverviewConnection["provider"],
 function holdOf(
   connection: OverviewConnection,
   credits: readonly ResetCredit[],
-  now: number | undefined,
+  now: number,
 ): PanelModel["hold"] {
   if (!connection.actions.supported.includes("consume_reset_credit")) return null;
   // The soonest-expiring credit that is still live, so the hold always spends the one about to lapse.
   const usable = credits
     .filter((credit) => credit.usable && credit.eligible)
-    .filter((credit) => now === undefined || credit.expiresAt === null || credit.expiresAt > now)
+    .filter((credit) => credit.expiresAt === null || credit.expiresAt > now)
     .toSorted(
       (a, b) =>
         (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity) ||
@@ -776,15 +782,16 @@ function tightestOf(
   };
 }
 
-/** `now` drops reset credits that have already expired from the hold target. */
+/** `now` blanks limits whose reset has passed and drops reset credits that have expired. */
 export function presentPanel(
   connection: OverviewConnection,
-  now?: number,
+  now: number,
   display: PanelDisplay = defaultDisplay,
 ): PanelModel {
   const snapshot = connection.snapshot;
   const context: Context = {
     connection,
+    now,
     display,
     metrics: new Map((snapshot?.metrics ?? []).map((metric) => [metric.providerMetricKey, metric])),
     used: new Set(),

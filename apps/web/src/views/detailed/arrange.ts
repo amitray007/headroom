@@ -20,19 +20,20 @@ export interface ArrangeOptions {
   readonly providerOrder: readonly Provider[];
   readonly keepInactiveLast: boolean;
   readonly lowThreshold: number;
+  readonly now: number;
 }
 
 /** One flat list. Urgency sorts by room left and keeps the saved order for ties; the others follow the saved order. */
 function flat(
   connections: readonly OverviewConnection[],
-  { order, providerOrder, lowThreshold }: ArrangeOptions,
+  { order, providerOrder, lowThreshold, now }: ArrangeOptions,
 ): OverviewConnection[] {
   if (order === "urgency") {
     return connections
       .map((connection, index) => ({
         connection,
         index,
-        rank: urgencyRank(connection, lowThreshold),
+        rank: urgencyRank(connection, lowThreshold, now),
       }))
       .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
       .map((entry) => entry.connection);

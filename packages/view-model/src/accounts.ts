@@ -32,6 +32,8 @@ export interface MeterRef {
   readonly short: string;
   readonly used: number | null;
   readonly resetsAt: number | null;
+  /** The reset time is behind us and nothing was read since. */
+  readonly resetPassed: boolean;
   /** How the reset is worded; see `ResetCaption`. */
   readonly resetWords: MeterCell["resetWords"];
   /** A session window whose clock has not started: nothing was used since the last reset. */
@@ -105,21 +107,24 @@ function refOf(cell: MeterCell): MeterRef {
     short: cell.short,
     used: cell.used,
     resetsAt: cell.resetsAt,
+    resetPassed: cell.resetPassed,
     resetWords: cell.resetWords,
     notStarted: cell.resetWords === "not_started",
   };
 }
 
-function metersOf(connection: OverviewConnection): MeterCell[] {
-  return presentPanel(connection).cells.filter((cell): cell is MeterCell => cell.kind === "meter");
+function metersOf(connection: OverviewConnection, now: number): MeterCell[] {
+  return presentPanel(connection, now).cells.filter(
+    (cell): cell is MeterCell => cell.kind === "meter",
+  );
 }
 
 /** Every meter the panel shows, with its window. The end is the reset; the start is reported or end minus length. */
-export function meterWindows(connection: OverviewConnection): MeterWindow[] {
+export function meterWindows(connection: OverviewConnection, now: number): MeterWindow[] {
   const metrics = new Map(
     (connection.snapshot?.metrics ?? []).map((metric) => [metric.providerMetricKey, metric]),
   );
-  return metersOf(connection).map((cell) => {
+  return metersOf(connection, now).map((cell) => {
     const metric = metrics.get(cell.key);
     const end = cell.resetsAt ?? metric?.windowEnd ?? null;
     const length = lengthOf(metric, end);
@@ -165,8 +170,8 @@ function tightestRoom(windows: readonly MeterRef[]): Room {
   return { left, unit: "percent", limiting, windows };
 }
 
-function balanceRoom(connection: OverviewConnection): Room {
-  const amounts = presentPanel(connection).cells.filter((cell) => cell.kind === "amount");
+function balanceRoom(connection: OverviewConnection, now: number): Room {
+  const amounts = presentPanel(connection, now).cells.filter((cell) => cell.kind === "amount");
   const balance = amounts.find((cell) => cell.key === "credits.balance")?.value ?? null;
   const spent = amounts.find((cell) => cell.key === "credits.total_used")?.value ?? null;
   const total = balance === null || spent === null ? null : balance + spent;
@@ -187,9 +192,9 @@ const totalKeys: Partial<Record<OverviewConnection["provider"], string>> = {
  * and model windows; Cursor and Grok take their total (a Cursor team seat its shared pool when the total is unknown); Antigravity and Copilot the tightest of all windows;
  * Vercel AI Gateway the balance as a percent of everything granted, or the balance itself when the total is unknown.
  */
-export function roomOf(connection: OverviewConnection): Room {
-  if (connection.provider === "vercel_ai_gateway") return balanceRoom(connection);
-  const all = metersOf(connection);
+export function roomOf(connection: OverviewConnection, now: number): Room {
+  if (connection.provider === "vercel_ai_gateway") return balanceRoom(connection, now);
+  const all = metersOf(connection, now);
   const withKey = (key: string | undefined) =>
     all.filter((cell) => key === undefined || cell.key === key);
   let meters = withKey(totalKeys[connection.provider]);
@@ -207,8 +212,12 @@ const unknownRank = 3000;
  * A sort key, lowest first: accounts whose tightest window reads bad, then warn, then good, then unknown; within a
  * tone, the most used first. The caller sets inactive accounts apart.
  */
-export function urgencyRank(connection: OverviewConnection, lowThreshold: number): number {
-  const room = roomOf(connection);
+export function urgencyRank(
+  connection: OverviewConnection,
+  lowThreshold: number,
+  now: number,
+): number {
+  const room = roomOf(connection, now);
   if (room.left === null || room.unit !== "percent") return unknownRank;
   const used = 100 - room.left;
   const tone = toneOf(used, lowThreshold);

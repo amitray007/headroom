@@ -53,13 +53,20 @@ function MeterCell(props: {
       </div>
     );
   }
+  const caption = (
+    <ResetCaption
+      resetWords={cell.resetWords}
+      resetsAt={cell.resetsAt}
+      resetPassed={cell.resetPassed}
+    />
+  );
   if (shown.value === null || shown.fill === null) {
     return (
       <div className="cell">
         <Label label={cell.label} window={cell.window} />
         <Unknown />
         <Bar unknown label={`${name} not reported`} />
-        <div className="caption">Not reported</div>
+        <div className="caption">{cell.resetPassed ? caption : "Not reported"}</div>
       </div>
     );
   }
@@ -86,7 +93,7 @@ function MeterCell(props: {
             {" · "}
           </>
         )}
-        <ResetCaption resetWords={cell.resetWords} resetsAt={cell.resetsAt} />
+        {caption}
       </div>
     </div>
   );

@@ -257,7 +257,7 @@ export function demoHistory(
       ? gapHours(hash(`${seed}:${connection.id}:gaps`), anchor, days)
       : new Set<number>();
     const canResetEarly = connection.provider === "codex";
-    const made = meterWindows(connection)
+    const made = meterWindows(connection, anchor)
       .map((window) =>
         makeSeries(connection, window, anchor, days, profile, seed, gaps, canResetEarly),
       )

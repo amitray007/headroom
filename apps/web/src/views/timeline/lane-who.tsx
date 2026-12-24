@@ -42,7 +42,7 @@ export function WhoCell(props: { readonly lane: Lane; readonly context: TipConte
         </div>
       )}
       <div className="tl-chips">
-        {meterWindows(connection)
+        {meterWindows(connection, context.now)
           .filter((meter) => !meter.unlimited)
           .map((meter) => {
             const shown =

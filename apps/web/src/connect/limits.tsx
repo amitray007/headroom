@@ -1,6 +1,7 @@
 import type { OverviewConnection } from "../api.ts";
 import { formatNumber, formatUsd, presentPanel } from "@headroom/view-model/present";
 import { useSettings } from "../lib/settings.tsx";
+import { useNow } from "../lib/now.ts";
 import { displayMeter } from "@headroom/view-model/tone";
 import { ResetCaption } from "../lib/reset-caption.tsx";
 import { When } from "../lib/when.tsx";
@@ -28,7 +29,7 @@ function meterDecimals(provider: OverviewConnection["provider"], used: number): 
 export function LimitsCell(props: { readonly connection: OverviewConnection }) {
   const { connection } = props;
   const { settings } = useSettings();
-  const panel = presentPanel(connection);
+  const panel = presentPanel(connection, useNow());
   const dim = connection.state === "paused" || connection.state === "reconnect_required";
   const observed = connection.snapshot?.observedAt ?? connection.lastSuccessAt;
   const lastKnown =
@@ -67,7 +68,11 @@ export function LimitsCell(props: { readonly connection: OverviewConnection }) {
           label={`${label} ${used}% used`}
         />
         <span className="rsub">
-          {dim ? lastKnown : <ResetCaption resetWords={resetWords} resetsAt={resetsAt} />}
+          {dim ? (
+            lastKnown
+          ) : (
+            <ResetCaption resetWords={resetWords} resetsAt={resetsAt} resetPassed={false} />
+          )}
         </span>
       </td>
     );
@@ -85,12 +90,19 @@ export function LimitsCell(props: { readonly connection: OverviewConnection }) {
     );
   }
 
+  const passed = panel.cells.some((cell) => cell.kind === "meter" && cell.resetPassed);
   return (
     <td className="troom dim">
       <span className="rtop">
         <span className="rnum">No limits reported</span>
       </span>
-      <span className="rsub">{dim ? lastKnown : "Waiting for the first refresh"}</span>
+      <span className="rsub">
+        {dim
+          ? lastKnown
+          : passed
+            ? "Reset passed, waiting for a new reading"
+            : "Waiting for the first refresh"}
+      </span>
     </td>
   );
 }

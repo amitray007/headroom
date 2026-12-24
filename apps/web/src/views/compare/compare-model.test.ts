@@ -39,9 +39,9 @@ function claude(
 }
 
 const rows = [
-  rowOf(claude("a", "Alpha", 12, 34)),
-  rowOf(claude("b", "Bravo", 80, 10)),
-  rowOf(claude("c", "Charlie", 5, 5, { state: "paused" })),
+  rowOf(claude("a", "Alpha", 12, 34), 0),
+  rowOf(claude("b", "Bravo", 80, 10), 0),
+  rowOf(claude("c", "Charlie", 5, 5, { state: "paused" }), 0),
 ];
 
 describe("pickBest", () => {
@@ -54,25 +54,25 @@ describe("pickBest", () => {
   });
 
   test("never recommends an inactive account, even the roomiest", () => {
-    const only = [rowOf(claude("c", "Charlie", 0, 0, { state: "reconnect_required" }))];
+    const only = [rowOf(claude("c", "Charlie", 0, 0, { state: "reconnect_required" }), 0)];
     expect(pickBest(only).best).toBeNull();
   });
 
   test("an account with no known room is not ranked", () => {
-    const unknown = rowOf(connection("claude", { id: "u", metrics: [] }));
+    const unknown = rowOf(connection("claude", { id: "u", metrics: [] }), 0);
     expect(pickBest([unknown]).best).toBeNull();
     expect(pickBest([unknown, rows[1]!]).best?.connection.id).toBe("b");
   });
 
   test("a session that has not started counts as full", () => {
-    const fresh = rowOf(claude("n", "Fresh", null, 40));
+    const fresh = rowOf(claude("n", "Fresh", null, 40), 0);
     expect(fresh.room.left).toBe(60);
     expect(pickBest([rows[1]!, fresh]).best?.connection.id).toBe("n");
   });
 
   test("a tie keeps the saved order", () => {
-    const x = rowOf(claude("x", "X", 50, 50));
-    const y = rowOf(claude("y", "Y", 50, 50));
+    const x = rowOf(claude("x", "X", 50, 50), 0);
+    const y = rowOf(claude("y", "Y", 50, 50), 0);
     expect(pickBest([x, y]).best?.connection.id).toBe("x");
   });
 });
@@ -92,7 +92,7 @@ describe("sortRows", () => {
   });
 
   test("by a window column, unknown sorts last", () => {
-    const blank = rowOf(connection("claude", { id: "u", name: "Blank", metrics: [] }));
+    const blank = rowOf(connection("claude", { id: "u", name: "Blank", metrics: [] }), 0);
     const sorted = sortRows([blank, ...rows], { key: "Session|5 hours", dir: "desc" });
     expect(sorted.map((row) => row.name)).toEqual(["Alpha", "Bravo", "Blank", "Charlie"]);
     const asc = sortRows([blank, ...rows], { key: "Session|5 hours", dir: "asc" });
@@ -124,6 +124,7 @@ describe("columns and drivers", () => {
           percent("five_hour", 5, { scope: "window:18000s" }),
         ],
       }),
+      0,
     );
     const keys = columnsOf([extra, ...rows]).map((column) => column.key);
     expect(keys).toEqual(["Session|5 hours", "Weekly|all models", "Weekly|fable"]);
@@ -140,12 +141,14 @@ describe("columns and drivers", () => {
           percent("rate_limit.secondary_window", 60, { scope: "window:604800s" }),
         ],
       }),
+      0,
     );
     const pro = rowOf(
       connection("codex", {
         id: "pro",
         metrics: [percent("rate_limit.primary_window", 30, { scope: "window:604800s" })],
       }),
+      0,
     );
     const columns = columnsOf([plus, pro]);
     expect(columns).toHaveLength(2);
@@ -164,6 +167,7 @@ describe("columns and drivers", () => {
           percent("limits.fable", 5, { scope: "window:604800s" }),
         ],
       }),
+      0,
     );
     expect(driversOf(calm.room).map((driver) => driver.ref.key)).toEqual([
       "five_hour",
@@ -177,6 +181,7 @@ describe("columns and drivers", () => {
           percent("limits.fable", 95, { scope: "window:604800s" }),
         ],
       }),
+      0,
     );
     const drivers = driversOf(tight.room);
     expect(drivers.map((driver) => driver.name)).toEqual(["Session", "Weekly", "Weekly (fable)"]);
@@ -210,7 +215,7 @@ const gateway = (id: string, left: number, spent: number): OverviewConnection =>
 
 describe("balances", () => {
   test("room is the balance as a share of everything granted", () => {
-    const row = rowOf(gateway("g1", 3, 7));
+    const row = rowOf(gateway("g1", 3, 7), 0);
     expect(row.room).toMatchObject({ left: 30, unit: "percent" });
     expect(row.balance).toMatchObject({ value: 3, total: 10 });
     expect(columnLeft(row, balanceKey)).toBe(30);
@@ -218,7 +223,7 @@ describe("balances", () => {
   });
 
   test("the roomier balance wins", () => {
-    const pick = pickBest([rowOf(gateway("g1", 3, 7)), rowOf(gateway("g2", 9, 1))]);
+    const pick = pickBest([rowOf(gateway("g1", 3, 7), 0), rowOf(gateway("g2", 9, 1), 0)]);
     expect(pick.best?.connection.id).toBe("g2");
   });
 });

@@ -21,6 +21,7 @@ const monthSeconds = (resetsAt: number): number | null =>
     connection("copilot", {
       metrics: [percent("credits.used_percent", 1, { scope: "month", resetsAt })],
     }),
+    0,
   )[0]?.seconds ?? null;
 
 describe("meterWindows", () => {
@@ -29,6 +30,7 @@ describe("meterWindows", () => {
       connection("claude", {
         metrics: [percent("five_hour", 20, { scope: "window:18000s", resetsAt: noon })],
       }),
+      0,
     );
     expect(session).toMatchObject({
       key: "five_hour",
@@ -51,6 +53,7 @@ describe("meterWindows", () => {
           }),
         ],
       }),
+      0,
     );
     expect(windows.map((w) => [w.key, w.seconds, w.kind, w.start])).toEqual([
       ["weekly_pool.used_percent", 604_800, "weekly", noon - 7 * dayMs],
@@ -69,6 +72,7 @@ describe("meterWindows", () => {
       connection("copilot", {
         metrics: [percent("credits.used_percent", 1, { scope: "month" })],
       }),
+      0,
     );
     expect(window).toMatchObject({ seconds: null, start: null, end: null, kind: "cycle" });
   });
@@ -86,6 +90,7 @@ describe("meterWindows", () => {
           }),
         ],
       }),
+      0,
     );
     expect(window).toMatchObject({ seconds: 30 * 86_400, start, end, kind: "cycle" });
   });
@@ -97,6 +102,7 @@ describe("meterWindows", () => {
           percent("rate_limit.secondary_window", 1, { scope: "window", resetsAt: noon }),
         ],
       }),
+      0,
     );
     expect(windows.map((w) => [w.seconds, w.kind, w.start])).toEqual([
       [86_400, "other", noon - dayMs],
@@ -108,11 +114,37 @@ describe("meterWindows", () => {
       connection("claude", {
         metrics: [percent("five_hour", 0, { scope: "window:18000s", resetsAt: null })],
       }),
+      0,
     );
     expect(session).toMatchObject({ notStarted: true, end: null, start: null, seconds: 18_000 });
   });
   test("accounts with no meters have no windows", () => {
-    expect(meterWindows(connection("claude", { snapshot: null }))).toEqual([]);
+    expect(meterWindows(connection("claude", { snapshot: null }), 0)).toEqual([]);
+  });
+});
+
+describe("a reset that passed since the reading", () => {
+  const account = connection("claude", {
+    metrics: [
+      percent("five_hour", 97, { scope: "window:18000s", resetsAt: noon }),
+      percent("seven_day", 40, { resetsAt: noon + dayMs }),
+    ],
+  });
+
+  test("leaves the used value unknown and keeps the reset time", () => {
+    expect(meterWindows(account, noon - 1)[0]).toMatchObject({ used: 97, resetPassed: false });
+    expect(meterWindows(account, noon)[0]).toMatchObject({
+      used: null,
+      resetsAt: noon,
+      resetPassed: true,
+      notStarted: false,
+    });
+  });
+
+  test("does not count toward the room or the urgency", () => {
+    expect(roomOf(account, noon - 1).left).toBe(3);
+    expect(roomOf(account, noon).left).toBe(60);
+    expect(urgencyRank(account, 30, noon)).toBeGreaterThan(urgencyRank(account, 30, noon - 1));
   });
 });
 
@@ -126,6 +158,7 @@ describe("roomOf", () => {
           percent("team_pool.used_percent", 25),
         ],
       }),
+      0,
     );
     expect(pooled.left).toBe(75);
     expect(pooled.limiting?.key).toBe("team_pool.used_percent");
@@ -133,12 +166,14 @@ describe("roomOf", () => {
       connection("cursor", {
         metrics: [percent("included.total_percent", 40), percent("team_pool.used_percent", 25)],
       }),
+      0,
     );
     expect(personal.limiting?.key).toBe("included.total_percent");
     const noPool = roomOf(
       connection("cursor", {
         metrics: [metric("included.total_percent", { availability: "unknown" })],
       }),
+      0,
     );
     expect(noPool.windows.map((w) => w.key)).toEqual(["included.total_percent"]);
   });
@@ -151,6 +186,7 @@ describe("roomOf", () => {
           percent("limits.Opus", 85),
         ],
       }),
+      0,
     );
     expect(room.left).toBe(15);
     expect(room.unit).toBe("percent");
@@ -162,6 +198,7 @@ describe("roomOf", () => {
       connection("claude", {
         metrics: [percent("five_hour", 0, { scope: "window:18000s", resetsAt: null })],
       }),
+      0,
     );
     expect(only.left).toBe(100);
     expect(only.limiting?.notStarted).toBe(true);
@@ -172,6 +209,7 @@ describe("roomOf", () => {
           percent("seven_day", 90),
         ],
       }),
+      0,
     );
     expect(withWeekly.left).toBe(10);
     expect(withWeekly.limiting?.key).toBe("seven_day");
@@ -181,11 +219,13 @@ describe("roomOf", () => {
       connection("claude", {
         metrics: [metric("five_hour", { availability: "unknown" }), percent("seven_day", 40)],
       }),
+      0,
     );
     expect(unknownFirst.left).toBe(60);
-    expect(roomOf(connection("claude", { metrics: [percent("seven_day", 120)] })).left).toBe(0);
+    expect(roomOf(connection("claude", { metrics: [percent("seven_day", 120)] }), 0).left).toBe(0);
     const none = roomOf(
       connection("claude", { metrics: [metric("seven_day", { availability: "unknown" })] }),
+      0,
     );
     expect(none).toMatchObject({ left: null, limiting: null });
   });
@@ -201,6 +241,7 @@ describe("roomOf", () => {
           }),
         ],
       }),
+      0,
     );
     expect(room.left).toBe(30);
     expect(room.limiting?.key).toBe("additional.spark.primary_window");
@@ -213,6 +254,7 @@ describe("roomOf", () => {
           percent("included.auto_percent", 90, { scope: "billing_cycle" }),
         ],
       }),
+      0,
     );
     expect([cursor.left, cursor.windows.length]).toEqual([55, 1]);
     const grok = roomOf(
@@ -222,6 +264,7 @@ describe("roomOf", () => {
           percent("product.grok_code.used_percent", 95, { scope: "window:weekly" }),
         ],
       }),
+      0,
     );
     expect([grok.left, grok.limiting?.key]).toEqual([80, "weekly_pool.used_percent"]);
   });
@@ -233,12 +276,14 @@ describe("roomOf", () => {
           percent("quota.3p-weekly", 25, { scope: "window:604800s" }),
         ],
       }),
+      0,
     );
     expect(antigravity.left).toBe(30);
     const copilot = roomOf(
       connection("copilot", {
         metrics: [percent("credits.used_percent", 35, { scope: "month", resetsAt: noon })],
       }),
+      0,
     );
     expect(copilot.left).toBe(65);
   });
@@ -250,6 +295,7 @@ describe("roomOf", () => {
       connection("vercel_ai_gateway", {
         metrics: [credits("credits.balance", 30), credits("credits.total_used", 70)],
       }),
+      0,
     );
     expect([known.left, known.unit, known.limiting, known.windows]).toEqual([
       30,
@@ -259,15 +305,16 @@ describe("roomOf", () => {
     ]);
     const balanceOnly = roomOf(
       connection("vercel_ai_gateway", { metrics: [credits("credits.balance", 12.5)] }),
+      0,
     );
     expect([balanceOnly.left, balanceOnly.unit]).toEqual([12.5, "credits"]);
-    expect(roomOf(connection("vercel_ai_gateway", { metrics: [] })).left).toBeNull();
+    expect(roomOf(connection("vercel_ai_gateway", { metrics: [] }), 0).left).toBeNull();
   });
 });
 
 const withUsed = (used: number) => connection("claude", { metrics: [percent("seven_day", used)] });
 
-const rank = (used: number): number => urgencyRank(withUsed(used), 30);
+const rank = (used: number): number => urgencyRank(withUsed(used), 30, 0);
 
 describe("urgencyRank", () => {
   test("lower is more urgent: bad, then warn, then good", () => {
@@ -281,13 +328,13 @@ describe("urgencyRank", () => {
   });
   test("the owner's threshold moves the warn line", () => {
     // 80% used is 20% left: running low at a 30 threshold, still good at 15.
-    expect(urgencyRank(withUsed(80), 30)).toBeLessThan(urgencyRank(withUsed(80), 15));
-    expect(urgencyRank(withUsed(88), 15)).toBeLessThan(urgencyRank(withUsed(80), 15));
+    expect(urgencyRank(withUsed(80), 30, 0)).toBeLessThan(urgencyRank(withUsed(80), 15, 0));
+    expect(urgencyRank(withUsed(88), 15, 0)).toBeLessThan(urgencyRank(withUsed(80), 15, 0));
   });
   test("an account with no known room sorts last", () => {
     const unknown = connection("claude", {
       metrics: [metric("seven_day", { availability: "unknown" })],
     });
-    expect(urgencyRank(unknown, 30)).toBeGreaterThan(rank(0));
+    expect(urgencyRank(unknown, 30, 0)).toBeGreaterThan(rank(0));
   });
 });
