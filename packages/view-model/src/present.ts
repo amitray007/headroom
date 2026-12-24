@@ -360,6 +360,27 @@ function cloudCreditsCell(context: Context): Cell[] {
   ];
 }
 
+interface Inventory {
+  /** Null when the provider reported the count as unknown. */
+  readonly count: number | null;
+  /** Usable resets still ahead of now. */
+  readonly live: readonly ResetCredit[];
+}
+
+/** The banked resets as of now: an expired one leaves both the list and the count reported before it lapsed. */
+function inventoryOf(context: Context, reported: Metric | null): Inventory {
+  const usable = (context.connection.snapshot?.resetCredits ?? []).filter(
+    (credit) => credit.usable,
+  );
+  const live = usable.filter(
+    (credit) => credit.expiresAt === null || credit.expiresAt > context.now,
+  );
+  if (reported === null) return { count: live.length, live };
+  const count = numberOf(reported);
+  const lapsed = usable.length - live.length;
+  return { count: count === null ? null : Math.max(0, count - lapsed), live };
+}
+
 function claude(context: Context): Built {
   const meters: MeterCell[] = [
     ...meterFor(context, "five_hour", { label: "Session", window: "5 hours" }),
@@ -389,8 +410,8 @@ function claude(context: Context): Built {
   const grants = take(context, "reset_grants.available");
   const stored = context.connection.snapshot?.resetCredits ?? [];
   // Display only: no hold, because the Claude connector supports no account action.
-  const grantCount = grants === null ? stored.filter((c) => c.usable).length : numberOf(grants);
-  const usable = stored.filter((grant) => grant.usable && grant.expiresAt !== null);
+  const { count: grantCount, live } = inventoryOf(context, grants);
+  const usable = live.filter((grant) => grant.expiresAt !== null);
   // An unreported count is unknown, not zero, so it shows nothing.
   const banked: PanelModel["banked"] =
     (grants === null && stored.length === 0) || grantCount === null
@@ -464,15 +485,15 @@ function codex(context: Context): Built {
   const count = take(context, "reset_credits.available_count");
   const banked = context.connection.snapshot?.resetCredits ?? [];
   if (count !== null || banked.length > 0) {
-    const reported = count === null ? banked.filter((c) => c.usable).length : numberOf(count);
+    const inventory = inventoryOf(context, count);
     others.push({
       kind: "resets",
       key: "reset_credits.available_count",
       label: "Reset Credits",
       window: "banked",
-      count: reported,
-      expiries: banked
-        .filter((credit) => credit.usable && credit.expiresAt !== null)
+      count: inventory.count,
+      expiries: inventory.live
+        .filter((credit) => credit.expiresAt !== null)
         .map((credit) => credit.expiresAt ?? 0)
         .toSorted((a, b) => a - b),
     });

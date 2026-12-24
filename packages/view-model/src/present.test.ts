@@ -545,6 +545,36 @@ describe("cursor", () => {
   });
 });
 
+describe("expired banked resets", () => {
+  const now = Date.UTC(2026, 9, 1);
+  const resetCredits = [
+    credit("gone", { expiresAt: now }),
+    credit("live", { expiresAt: now + 3_600_000 }),
+  ];
+  const count = (key: string) =>
+    metric(key, { kind: "reset_inventory", unit: "count", valueText: "2", valueNum: 2 });
+
+  test("leave the Codex count and expiries", () => {
+    const account = connection("codex", {
+      metrics: [count("reset_credits.available_count")],
+      resetCredits,
+    });
+    const cell = presentPanel(account, now).cells.find((item) => item.kind === "resets");
+    expect(cell).toMatchObject({ count: 1, expiries: [now + 3_600_000] });
+  });
+
+  test("leave the Claude grant summary", () => {
+    const account = connection("claude", {
+      metrics: [count("reset_grants.available")],
+      resetCredits,
+    });
+    expect(presentPanel(account, now).banked).toMatchObject({
+      count: 1,
+      expiries: [now + 3_600_000],
+    });
+  });
+});
+
 describe("grok", () => {
   const credits = { unit: "grok_credits", scope: "account" } as const;
   test("pool, product shares, cap off and prepaid", () => {
