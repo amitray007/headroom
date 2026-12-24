@@ -230,13 +230,22 @@ describe("account events from collection", () => {
     expect(event?.metricKey).toBe("credits.balance");
   });
 
-  test("a second account of the same team adds no second Wallet row", async () => {
+  test.each([
+    ["the same team adds no second Wallet row", "team-1", 1],
+    ["no named team keeps its own Wallet row", null, 2],
+  ])("the same rise in a second account of %s", async (_name, workspaceId, rows) => {
     const h = setup();
+    h.connections.rekey(h.connection.id, {
+      providerAccountId: "acct-1",
+      workspaceId,
+      label: "First",
+      assurance: "strong",
+    });
     const other = h.connections.create({
       ...h.connection,
       identity: {
         providerAccountId: "acct-2",
-        workspaceId: null,
+        workspaceId,
         label: "Other",
         assurance: "strong",
       },
@@ -252,7 +261,7 @@ describe("account events from collection", () => {
         await h.collection.run(id);
       }
     }
-    expect(h.wallet.book().topUps).toHaveLength(1);
+    expect(h.wallet.book().topUps).toHaveLength(rows);
     const events = h.events.recent(new Date(0));
     expect(events.map((e) => e.detail.kind)).toEqual(["top_up_detected", "top_up_detected"]);
   });

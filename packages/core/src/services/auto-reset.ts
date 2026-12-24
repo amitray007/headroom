@@ -4,6 +4,7 @@ import type { AutomationStore } from "../automation.ts";
 import type { ConnectionStore } from "../lifecycle.ts";
 import type { SnapshotStore } from "../snapshots.ts";
 import {
+  autoResetSessionMaxHoursLeft,
   defaultAutoResetRule,
   type AccountEventDetail,
   type AutoResetRule,
@@ -59,8 +60,6 @@ const hourMs = 3_600_000;
 const weeklyMinSeconds = 7 * 86_400;
 const sessionMaxSeconds = 5 * 3_600;
 const windowScope = /^window:(\d+)s$/;
-/** A 5-hour window never has more than this left to skip on, whatever the rule stores. */
-const sessionMaxHoursLeft = 3;
 /** The wait after the first use-before-expiry try; it doubles after each further one. */
 export const expiryRetryBaseMs = 30_000;
 /** A reading this recent counts as fresh for a use-before-expiry attempt. */
@@ -68,7 +67,7 @@ export const expiryFreshMs = 60_000;
 
 function minHoursLeft(rule: AutoResetRule, seconds: number): number {
   return seconds <= sessionMaxSeconds
-    ? Math.min(rule.minHoursLeft, sessionMaxHoursLeft)
+    ? Math.min(rule.minHoursLeft, autoResetSessionMaxHoursLeft)
     : rule.minHoursLeft;
 }
 

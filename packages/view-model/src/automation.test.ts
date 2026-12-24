@@ -53,6 +53,20 @@ describe("autoResetSummary", () => {
       "a weekly or 5-hour limit reaches 100% used and its own reset is more than 1 hour away",
     );
   });
+
+  test("states the 3 hours that a 5-hour limit really uses", () => {
+    const rule = {
+      enabled: true,
+      thresholdPercent: 90,
+      minHoursLeft: 24,
+      beforeExpiry: true,
+      beforeExpiryMinutes: 2,
+    } as const;
+    expect(autoResetSummary({ ...rule, window: "session" })).toContain("more than 3 hours away");
+    expect(autoResetSummary({ ...rule, window: "either" })).toContain(
+      "more than 24 hours (3 for a 5-hour limit) away",
+    );
+  });
 });
 
 describe("spendLabel", () => {

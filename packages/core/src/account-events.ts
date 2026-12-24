@@ -69,8 +69,9 @@ export class AccountEventStore {
   }
 
   /**
-   * True when another account of the provider recorded this balance rise, from the same total to
-   * the same total, at or after `since`. Totals are compared to the cent.
+   * True when another account that shares this one's balance recorded the same rise, from the same
+   * total to the same total, at or after `since`: an account of the same workspace, or any other
+   * Vercel key, which names no team. Totals are compared to the cent.
    */
   topUpSeenElsewhere(
     provider: Provider,
@@ -81,6 +82,8 @@ export class AccountEventStore {
     const rows = this.db.all(sql`
       SELECT 1 FROM account_events AS e JOIN connections AS c ON c.id = e.connection_id
       WHERE c.provider = ${provider} AND e.connection_id != ${connectionId}
+        AND (c.provider = 'vercel_ai_gateway'
+          OR c.workspace_id = (SELECT workspace_id FROM connections WHERE id = ${connectionId}))
         AND e.kind = 'top_up_detected' AND e.occurred_at >= ${since}
         AND abs(json_extract(e.detail_json, '$.previous') - ${rise.previous}) < 0.005
         AND abs(json_extract(e.detail_json, '$.current') - ${rise.current}) < 0.005

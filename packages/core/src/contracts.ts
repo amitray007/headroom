@@ -46,6 +46,7 @@ export {
   accountEventSchema,
   autoResetExpiryMinutes,
   autoResetMinHoursLeft,
+  autoResetSessionMaxHoursLeft,
   autoResetRuleSchema,
   autoResetThresholds,
   defaultAutoResetRule,

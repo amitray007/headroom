@@ -1,8 +1,9 @@
-import type {
-  AutoResetRule,
-  NotificationAmountUnit,
-  Provider,
-  SpendBudget,
+import {
+  autoResetSessionMaxHoursLeft,
+  type AutoResetRule,
+  type NotificationAmountUnit,
+  type Provider,
+  type SpendBudget,
 } from "@headroom/core/contracts";
 
 import type { OverviewConnection } from "./overview.ts";
@@ -30,8 +31,11 @@ const windowWords: Record<AutoResetRule["window"], string> = {
 
 /** One sentence on what a rule does, for a tooltip. */
 export function autoResetSummary(rule: AutoResetRule): string {
-  const hours = rule.minHoursLeft === 1 ? "1 hour" : `${rule.minHoursLeft} hours`;
-  return `Uses the banked reset that expires first when a ${windowWords[rule.window]} limit reaches ${rule.thresholdPercent}% used and its own reset is more than ${hours} away.`;
+  const most = autoResetSessionMaxHoursLeft;
+  const capped = rule.window === "session" ? Math.min(rule.minHoursLeft, most) : rule.minHoursLeft;
+  const hours = capped === 1 ? "1 hour" : `${capped} hours`;
+  const session = rule.window === "either" && capped > most ? ` (${most} for a 5-hour limit)` : "";
+  return `Uses the banked reset that expires first when a ${windowWords[rule.window]} limit reaches ${rule.thresholdPercent}% used and its own reset is more than ${hours}${session} away.`;
 }
 
 /** The owner's name for a spend figure, as the notices word it. */

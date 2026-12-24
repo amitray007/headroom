@@ -85,7 +85,7 @@ export async function telegramSend(
 export async function telegramSendToChannel(
   fetchFn: Fetch,
   stores: {
-    readonly channels: Pick<ChannelStore, "update">;
+    readonly channels: Pick<ChannelStore, "secretConfig" | "update">;
     readonly deliveries: Pick<DeliveryStore, "deleteFailed">;
   },
   channelId: string,
@@ -94,11 +94,14 @@ export async function telegramSendToChannel(
 ): Promise<SendResult> {
   const first = await telegramSend(fetchFn, config, text);
   if (first.ok || first.movedToChatId === undefined) return first;
+  const { botToken, chatId } = config;
   config.chatId = first.movedToChatId;
-  stores.channels.update(channelId, {
-    config: { botToken: config.botToken, chatId: config.chatId },
-  });
-  stores.deliveries.deleteFailed(channelId);
+  const stored = stores.channels.secretConfig(channelId);
+  // The owner may have changed the bot or the chat while this was sent.
+  if (stored?.type === "telegram" && stored.botToken === botToken && stored.chatId === chatId) {
+    stores.channels.update(channelId, { config: { botToken, chatId: config.chatId } });
+    stores.deliveries.deleteFailed(channelId);
+  }
   return telegramSend(fetchFn, config, text);
 }
 

@@ -26,7 +26,7 @@ The collector compares each new reading with the previous one for the same accou
 | `top_up_detected` | A credit balance rose by at least 0.01 of its unit. Headroom also records a Wallet top-up for it, except for a balance in USD | Codex `credits.balance`, Grok `prepaid_balance`, Vercel AI Gateway: the granted total (`credits.balance` plus `credits.total_used`), else `credits.balance`. Claude `prepaid.balance` in USD since 2026-10-08 (D32), with no Wallet row because the Wallet counts credits |
 | `auto_reset` | An auto-reset rule fired. The detail names the action and its final state. `trigger: "expiry"` marks a use before expiry; it also carries `creditExpiresAt`, and its `percent` and `resetsAt` describe the longest known limit window, or are null | Codex |
 
-Two keys of one team report one balance. When another account of the same provider recorded a rise from the same total to the same total in the last 35 minutes (the longest refresh interval plus 5), the second account records its event but adds no Wallet row.
+Two keys of one team report one balance. When another account of the same workspace, or any other Vercel key, recorded a rise from the same total to the same total in the last 35 minutes (the longest refresh interval plus 5), the second account records its event but adds no Wallet row.
 
 Nothing is detected without a previous reading, or when the value was unknown or unavailable in either reading. Unknown is not zero.
 
