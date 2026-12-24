@@ -47,6 +47,11 @@ export function spendLabel(provider: Provider, key: string): string {
   return titleCase(key.replaceAll(".", " "));
 }
 
+/** Money in another currency: a figure that must not be read as dollars or as credits. */
+export function isForeignMoney(unit: string): boolean {
+  return /^[A-Z]{3}$/.test(unit) && unit !== "USD";
+}
+
 /** One spend figure of one account, with the owner's budget on it when there is one. */
 export interface SpendRow {
   readonly connection: OverviewConnection;
@@ -75,14 +80,16 @@ export function spendRows(connections: readonly OverviewConnection[]): SpendRow[
         metric.unlimited !== true &&
         metric.valueNum !== null &&
         Number.isFinite(metric.valueNum);
-      if (!known && budget === null) return [];
+      // There is no figure style for another currency; only an existing budget stays, to be cleared.
+      const foreign = isForeignMoney(metric.unit);
+      if ((!known || foreign) && budget === null) return [];
       return [
         {
           connection,
           metricKey: metric.providerMetricKey,
           label: spendLabel(connection.provider, metric.providerMetricKey),
           unit: metric.unit === "USD" ? "USD" : "credits",
-          value: known ? metric.valueNum : null,
+          value: known && !foreign ? metric.valueNum : null,
           budget,
         },
       ];

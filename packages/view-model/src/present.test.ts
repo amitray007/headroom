@@ -575,6 +575,27 @@ describe("expired banked resets", () => {
   });
 });
 
+describe("Claude extra usage in another currency", () => {
+  test("carries the currency code and no dollar sign", () => {
+    const money = { kind: "spend", unit: "EUR", scope: "month" } as const;
+    const panel = presentPanel(
+      connection("claude", {
+        metrics: [
+          metric("extra_usage.used", { ...money, valueNum: 12.5 }),
+          metric("extra_usage.monthly_limit", { ...money, valueNum: 50 }),
+        ],
+      }),
+      0,
+    );
+    expect(panel.cells[0]).toMatchObject({
+      value: 12.5,
+      unit: "currency",
+      currency: "EUR",
+      note: "of EUR 50.00",
+    });
+  });
+});
+
 describe("grok", () => {
   const credits = { unit: "grok_credits", scope: "account" } as const;
   test("pool, product shares, cap off and prepaid", () => {

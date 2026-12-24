@@ -9,7 +9,7 @@ import {
 
 import type { Metric, OverviewConnection } from "./overview.ts";
 import { meterWindows, type MeterWindow } from "./accounts.ts";
-import { spendLabel, spendPairs } from "./automation.ts";
+import { isForeignMoney, spendLabel, spendPairs } from "./automation.ts";
 import { accountName, providerName, refreshFailed } from "./labels.ts";
 import { formatNumber, formatUsd } from "./present.ts";
 import { resolveWhen, shortDate } from "./time.ts";
@@ -504,6 +504,7 @@ function spendNotifications(
   const used = numberOf(spendMetric);
   const cap = numberOf(capMetric);
   if (spendMetric === null || capMetric === null || used === null || cap === null) return [];
+  if (spendMetric.unit !== pair.unit || capMetric.unit !== pair.unit) return [];
   // A cap of zero means off, not a limit already reached.
   if (cap <= 0 || (pair.sameScope && spendMetric.scope !== capMetric.scope)) return [];
   const share = (used / cap) * 100;
@@ -578,7 +579,7 @@ function extraUsageNotifications(connection: OverviewConnection): AppNotificatio
   if (source === undefined || snapshot === null) return [];
   const metric = metricOf(connection, source.key);
   const value = numberOf(metric);
-  if (metric === null || value === null || value <= 0) return [];
+  if (metric === null || value === null || value <= 0 || isForeignMoney(metric.unit)) return [];
   const period = periodOf(connection, metric);
   const copilot = connection.provider === "copilot";
   return [
@@ -618,6 +619,7 @@ function budgetNotifications(
     const metric = metricOf(connection, budget.metricKey);
     const used = numberOf(metric);
     if (metric === null || metric.kind !== "spend" || used === null || budget.amount <= 0) continue;
+    if (isForeignMoney(metric.unit)) continue;
     const share = (used / budget.amount) * 100;
     if (share < 100 - settings.lowThresholdPercent) continue;
     const exceeded = share >= 100;

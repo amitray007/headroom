@@ -96,7 +96,13 @@ function MeterCell(props: {
   );
 }
 
-const unitWords = { credits: "credits", usd: "", count: "", requests: "requests" } as const;
+const unitWords = {
+  credits: "credits",
+  usd: "",
+  count: "",
+  requests: "requests",
+  currency: "",
+} as const;
 
 function AmountCell(props: { readonly cell: Extract<Cell, { kind: "amount" }> }) {
   const { cell } = props;
@@ -122,7 +128,7 @@ function AmountCell(props: { readonly cell: Extract<Cell, { kind: "amount" }> })
   const total = cell.of === null ? Number.NaN : Number(cell.of.replaceAll(",", ""));
   const hasBar = Number.isFinite(total) && total > 0;
   const usedPercent = hasBar ? Math.min(100, Math.max(0, ((total - cell.value) / total) * 100)) : 0;
-  const unitWord = unitWords[cell.unit];
+  const unitWord = cell.currency ?? unitWords[cell.unit];
   const tone = hasBar ? (toneOf(usedPercent, settings.lowThresholdPercent) ?? "good") : "good";
   return (
     <div className={hasBar ? "cell" : "cell fact"}>

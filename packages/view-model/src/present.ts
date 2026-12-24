@@ -7,7 +7,8 @@ import { shortDate } from "./time.ts";
  * account may not read, is left out. Money, credits, percentages and reset counts stay separate.
  */
 
-type AmountUnit = "credits" | "usd" | "count" | "requests";
+/** `currency` is money other than dollars; the cell carries its code. */
+type AmountUnit = "credits" | "usd" | "count" | "requests" | "currency";
 
 export type Cell =
   | {
@@ -36,6 +37,8 @@ export type Cell =
       readonly value: number | null;
       readonly unlimited: boolean;
       readonly unit: AmountUnit;
+      /** The currency code, only when `unit` is `currency`. */
+      readonly currency?: string;
       readonly decimals: number;
       /** A total the value is part of, already formatted, for example "5.00". */
       readonly of: string | null;
@@ -55,6 +58,7 @@ export type Cell =
     };
 
 type MeterCell = Extract<Cell, { kind: "meter" }>;
+type AmountCell = Extract<Cell, { kind: "amount" }>;
 
 interface Fact {
   readonly key: string;
@@ -249,7 +253,7 @@ function amountOf(
     /** The figure is a balance held, which the hide-at-zero choice applies to. */
     balance?: boolean;
   },
-): Cell {
+): AmountCell {
   const value = metric.unlimited === true ? null : numberOf(metric);
   return {
     kind: "amount",
@@ -381,6 +385,21 @@ function inventoryOf(context: Context, reported: Metric | null): Inventory {
   return { count: count === null ? null : Math.max(0, count - lapsed), live };
 }
 
+/** Extra usage in the account's own currency: only dollars get a dollar sign. */
+function extraUsageCell(spend: Metric, limit: number | null): AmountCell {
+  const dollars = spend.unit === "USD";
+  const money = (value: number) =>
+    dollars ? formatUsd(value) : `${spend.unit} ${formatNumber(value, 2)}`;
+  const cell = amountOf(spend, {
+    label: "Extra Usage",
+    window: "this month",
+    unit: dollars ? "usd" : "currency",
+    decimals: 2,
+    note: limit === null ? null : `of ${money(limit)}`,
+  });
+  return dollars ? cell : { ...cell, currency: spend.unit };
+}
+
 function claude(context: Context): Built {
   const meters: MeterCell[] = [
     ...meterFor(context, "five_hour", { label: "Session", window: "5 hours" }),
@@ -424,16 +443,8 @@ function claude(context: Context): Built {
         };
   const others: Cell[] = [];
   if (spend !== null) {
-    const limit = cap === null ? null : numberOf(cap);
-    others.push(
-      amountOf(spend, {
-        label: "Extra Usage",
-        window: "this month",
-        unit: "usd",
-        decimals: 2,
-        note: limit === null ? null : `of ${formatUsd(limit)}`,
-      }),
-    );
+    const limit = cap === null || cap.unit !== spend.unit ? null : numberOf(cap);
+    others.push(extraUsageCell(spend, limit));
   }
   others.push(...usageCreditsCell(context), ...cloudCreditsCell(context));
   return { meters, others, facts, banked };

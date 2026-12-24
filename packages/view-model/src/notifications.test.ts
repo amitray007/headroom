@@ -632,6 +632,22 @@ const grokSpend = (used: number, cap: number) =>
 const capNotices = (...args: Parameters<typeof deriveNotifications>) =>
   deriveNotifications(...args).filter((item) => item.kind !== "extra_usage_started");
 
+describe("spend in another currency", () => {
+  test("raises no spend, extra-usage or budget notice", () => {
+    const euros = connection("claude", {
+      metrics: [
+        usd("extra_usage.used", 45, { unit: "EUR" }),
+        usd("extra_usage.monthly_limit", 50, { unit: "EUR" }),
+      ],
+      automation: {
+        autoReset: null,
+        budgets: [{ metricKey: "extra_usage.used", amount: 10, unit: "USD" }],
+      },
+    });
+    expect(deriveNotifications([euros], defaultSettings, now)).toEqual([]);
+  });
+});
+
 describe("spend notices", () => {
   test("Claude: warns from 70% on the default threshold, reached at 100%, in dollars", () => {
     expect(capNotices([claudeSpend(34, 50)], defaultSettings, now)).toEqual([]);
