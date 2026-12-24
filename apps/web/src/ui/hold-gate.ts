@@ -1,4 +1,4 @@
-/** How long a press must last before the action runs. The same with Reduce Motion, which drops only the fill. */
+/** How long a press must last before the action runs. The same with Reduce Motion. */
 const holdMs = 1200;
 /** The shortest time a success shows. The server reads the account again before it answers, so newer data comes at once. */
 const okMs = 1600;
