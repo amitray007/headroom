@@ -7,7 +7,7 @@ import type { ConnectionRow, ConnectionStore } from "../lifecycle.ts";
 import type { SnapshotStore, SyncRunRow } from "../snapshots.ts";
 import type { AccountEventService } from "./account-events.ts";
 import type { ConnectorRegistry } from "./connect.ts";
-import { defaultRefreshLeadMs, outcomeFor, refreshAndStore } from "./connect.ts";
+import { defaultLeaseTtlMs, defaultRefreshLeadMs, outcomeFor, refreshAndStore } from "./connect.ts";
 
 /**
  * One scheduled or manual collection for one connection: lease, refresh if due,
@@ -52,7 +52,7 @@ export class CollectionService {
 
   constructor(private readonly deps: CollectionServiceOptions) {
     this.refreshLeadMs = deps.refreshLeadMs ?? defaultRefreshLeadMs;
-    this.leaseTtlMs = deps.leaseTtlMs ?? 2 * 60 * 1000;
+    this.leaseTtlMs = deps.leaseTtlMs ?? defaultLeaseTtlMs;
     this.confirmRejectionMs = deps.confirmRejectionMs ?? 2 * 60 * 1000;
     this.now = deps.now ?? (() => new Date());
   }

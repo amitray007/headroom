@@ -21,8 +21,10 @@ Cancel is part of an attempt, not an action on a connection: it kills any CLI pr
 3. The connector returns a typed next step: a URL to open, a device code to enter, a field to paste a redirected URL or code into, an account to choose, a key to enter, or a credential file to paste.
 4. The browser shows only that step and polls the attempt status at the interval the server returns. Steps that wait on the provider site always poll; steps that wait for pasted input poll only when the connector says it may finish on its own. No persistent HTTP connection is needed.
 5. The connector finishes the exchange: the CLI completes and writes its file, the provider token endpoint answers the poll, or the pasted input is consumed.
-6. The backend reads identity and runs one read-only collection with the new credentials.
-7. The backend stores the encrypted credentials, capabilities and first snapshot, deletes any temporary directory, and marks the connection `ready` or `partial`.
+6. The backend refreshes a credential that has expired or is about to, then reads identity. A refused refresh fails the attempt; so does one that cannot run when the access token no longer works.
+7. The backend stores the encrypted credentials, runs one read-only collection, stores the capabilities and first snapshot, deletes any temporary directory, and marks the connection `ready` or `partial`. When that first collection fails for a passing reason, the connection is `partial` and `last_success_at` does not change.
+
+For an account that is already linked, the attempt holds the connection lease from before its first write until it ends. It waits for a running collection up to the life of a lease, then fails with a "try again" error. When the account still worked and the first collection refuses the new credentials, the earlier credential, state and label come back and the failed run is removed, so a stale paste does not harm a healthy account.
 
 Closing a browser tab does not cancel an attempt. Let it expire or provide an explicit Cancel control. The next page load can resume displaying a still-valid attempt.
 

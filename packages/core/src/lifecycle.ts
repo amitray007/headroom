@@ -345,7 +345,7 @@ export class ConnectionStore {
     return this.get(id)!;
   }
 
-  /** Move a connection to a new identity key in place; only the startup identity upgrade calls it. */
+  /** Move a connection to a new identity key in place. The caller checks that no other connection has it. */
   rekey(id: string, identity: Identity): void {
     this.db
       .update(schema.connections)
@@ -375,6 +375,30 @@ export class ConnectionStore {
       .where(eq(schema.connections.id, id))
       .run();
     this.updateWhileCollecting(id, { state, reconnectReason: null });
+  }
+
+  /** The credentials work but the first collection did not finish: no reading, so no success time. */
+  markPartial(id: string): void {
+    this.updateWhileCollecting(id, { state: "partial", reconnectReason: null });
+  }
+
+  /** Put back what `reconnected` and `rekey` changed. A pause the owner made since then stays. */
+  restore(before: ConnectionRow): void {
+    const paused = this.require(before.id).state === "paused";
+    this.db
+      .update(schema.connections)
+      .set({
+        providerAccountId: before.providerAccountId,
+        workspaceId: before.workspaceId,
+        label: before.label,
+        authMethod: before.authMethod,
+        connectorVersion: before.connectorVersion,
+        state: paused ? "paused" : before.state,
+        reconnectReason: before.reconnectReason,
+        updatedAt: this.now(),
+      })
+      .where(eq(schema.connections.id, before.id))
+      .run();
   }
 
   /** `requireReconnect` for a collection: the owner may have paused the connection while it ran. */

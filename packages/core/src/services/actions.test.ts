@@ -47,6 +47,7 @@ function setup(enabled: boolean) {
     connections,
     credentials,
     snapshots,
+    leases,
     now: clock,
   });
   const service = new ActionService({

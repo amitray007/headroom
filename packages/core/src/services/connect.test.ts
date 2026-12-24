@@ -4,6 +4,7 @@ import { ConnectorError, type Identity } from "../connector.ts";
 import { CredentialStore } from "../credentials.ts";
 import { createKeyring, generateKeyHex, parseKeyHex } from "../crypto/index.ts";
 import { openDatabase } from "../db/index.ts";
+import { LeaseStore } from "../leases.ts";
 import { AttemptStore, ConnectionStore } from "../lifecycle.ts";
 import { SnapshotStore } from "../snapshots.ts";
 import {
@@ -23,7 +24,7 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   }
 }
 
-function setup() {
+function setup(options: { leaseWaitMs?: number } = {}) {
   const { db } = openDatabase({ path: ":memory:" });
   let now = 1_700_000_000_000;
   const clock = () => new Date(now);
@@ -33,16 +34,21 @@ function setup() {
   const credentials = new CredentialStore(db, keyring);
   const snapshots = new SnapshotStore(db, clock);
   const attempts = new AttemptStore(db, keyring, clock);
+  const leases = new LeaseStore(db, clock);
   const service = new ConnectService({
     registry: { get: (p) => (p === "codex" ? connector : undefined), list: () => [connector] },
     attempts,
     connections,
     credentials,
     snapshots,
+    leases,
     now: clock,
     attemptTtlMs: 60_000,
+    ...options,
   });
   return {
+    db,
+    leases,
     service,
     attempts,
     connector,
@@ -235,6 +241,7 @@ describe("ConnectService", () => {
     const attempt = await service.begin({ provider: "codex", method: "import" });
     expect(attempt.state).toBe("succeeded");
     expect(connections.get(attempt.connectionId!)?.state).toBe("partial");
+    expect(connections.get(attempt.connectionId!)?.lastSuccessAt).toBeNull();
   });
 
   test("denied approval fails, expired approval expires, cancel cancels, disabled provider refuses", async () => {
@@ -342,22 +349,7 @@ describe("ConnectService", () => {
     expect(credentials.get(first.connectionId!)).toBeNull();
   });
 
-  test("a definitive first-collection failure on an identity already linked keeps that connection", async () => {
-    const { service, connector, connections, credentials } = setup();
-    connector.beginQueue.push({ status: "credentials", credential: credentialFixture("first") });
-    const first = await service.begin({ provider: "codex", method: "import" });
-    expect(connections.get(first.connectionId!)?.state).toBe("ready");
-    connector.beginQueue.push({ status: "credentials", credential: credentialFixture("second") });
-    connector.collectQueue.push(new ConnectorError("authentication_required", "usage says 401"));
-    const attempt = await service.begin({ provider: "codex", method: "import" });
-    expect(attempt.state).toBe("failed");
-    expect(connections.list()).toHaveLength(1);
-    expect(connections.get(first.connectionId!)?.state).toBe("reconnect_required");
-    expect(connections.get(first.connectionId!)?.reconnectReason).toBe("token_rejected");
-    expect(credentials.get(first.connectionId!)).toBeNull();
-  });
-
-  test("an imported credential whose access token has expired is refreshed before its first collection", async () => {
+  test("an imported credential whose access token has expired is refreshed before its identity is read", async () => {
     const { service, connector, credentials, advance } = setup();
     advance(credentialFixture().expiresAt! - 1_700_000_000_000 - 60_000);
     const used: unknown[] = [];
@@ -371,8 +363,8 @@ describe("ConnectService", () => {
     expect(attempt.state).toBe("succeeded");
     expect(connector.calls).toEqual([
       "begin:import",
-      "identity",
       "refresh",
+      "identity",
       "capabilities",
       "collect",
     ]);
@@ -382,22 +374,178 @@ describe("ConnectService", () => {
     );
   });
 
-  test("a credential far from expiry is not refreshed, and a rejected refresh still collects with the original", async () => {
-    const { service, connector, advance } = setup();
+  test("a credential far from expiry is not refreshed", async () => {
+    const { service, connector } = setup();
     connector.beginQueue.push({ status: "credentials", credential: credentialFixture() });
     await service.begin({ provider: "codex", method: "import" });
     expect(connector.calls).not.toContain("refresh");
-    advance(credentialFixture().expiresAt! - 1_700_000_000_000 + 1);
-    connector.refreshQueue.push({
-      status: "rejected",
-      error: { category: "authentication_required", class: "definitive", message: "no" },
-    });
-    connector.beginQueue.push({ status: "credentials", credential: credentialFixture("again") });
+  });
+
+  test("after a rotation a passing identity failure is retried once; a second one fails the attempt", async () => {
+    const { service, connector, connections, advance } = setup();
+    advance(pastExpiry);
+    const answers = [unavailable(), null, unavailable(), unavailable()];
+    const identity = connector.identity.bind(connector);
+    connector.identity = () => {
+      const failure = answers.shift();
+      return failure ? Promise.reject(failure) : identity();
+    };
+    const paste = () => {
+      connector.beginQueue.push({ status: "credentials", credential: credentialFixture() });
+      return service.begin({ provider: "codex", method: "import" });
+    };
+    expect((await paste()).state).toBe("succeeded");
+    const [linked] = connections.list();
+    connections.delete(linked!.id);
+    expect((await paste()).state).toBe("failed");
+    expect(answers).toHaveLength(0);
+    expect(connections.list()).toHaveLength(0);
+  });
+
+  test("a refresh that cannot run still connects while the access token works, and is due again", async () => {
+    const { service, connector, credentials, advance } = setup();
+    advance(pastExpiry - 60_001);
+    connector.refreshQueue.push(unavailable());
+    connector.beginQueue.push({ status: "credentials", credential: credentialFixture() });
     const attempt = await service.begin({ provider: "codex", method: "import" });
-    expect(connector.calls.filter((c) => c === "refresh")).toHaveLength(1);
     expect(attempt.state).toBe("succeeded");
+    expect(credentials.get(attempt.connectionId!)).toMatchObject({
+      secret: credentialFixture().secret,
+      refreshState: "refresh_due",
+    });
   });
 });
+
+/** One millisecond after the fixture credential's access token stops working. */
+const pastExpiry = credentialFixture().expiresAt! - 1_700_000_000_000 + 1;
+const unavailable = () => new ConnectorError("provider_unavailable", "503");
+const refused = () => new ConnectorError("authentication_required", "usage says 401");
+
+/** An account that works with the "good" credential, and `paste`, a plain Connect to the same account. */
+async function linked(options: Parameters<typeof setup>[0] = {}) {
+  const ctx = setup(options);
+  const paste = (access: string, connectionId?: string) => {
+    ctx.connector.beginQueue.push({ status: "credentials", credential: credentialFixture(access) });
+    return ctx.service.begin({
+      provider: "codex",
+      method: "import",
+      ...(connectionId ? { connectionId } : {}),
+    });
+  };
+  const id = (await paste("good")).connectionId!;
+  return { ...ctx, paste, id };
+}
+
+describe("New credentials for an account that already works", () => {
+  test("refused ones leave the credential, the state and the run history as they were", async () => {
+    const { connector, connections, credentials, snapshots, paste, id } = await linked();
+    connections.markSuccess(id, new Date(1_700_000_000_000), "partial");
+    const before = connections.get(id)!;
+    const run = snapshots.latestRun(id);
+    connector.identityResult = { ...identityOf("acct-1"), label: "Stale" };
+    connector.collectQueue.push(refused());
+    const attempt = await paste("stale");
+    expect(attempt.state).toBe("failed");
+    expect(attempt.error).toContain("authentication_required");
+    expect(connections.get(id)).toEqual(before);
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("good").secret);
+    expect(snapshots.latestRun(id)).toEqual(run);
+  });
+
+  test("refused ones leave a paused account paused, also when the owner paused it meanwhile", async () => {
+    const { connector, connections, paste, id } = await linked();
+    connections.setPaused(id, true);
+    connector.collectQueue.push(refused());
+    await paste("stale");
+    expect(connections.get(id)?.state).toBe("paused");
+
+    connections.setPaused(id, false);
+    connector.collect = () => {
+      connections.setPaused(id, true);
+      return Promise.reject(refused());
+    };
+    await paste("stale");
+    expect(connections.get(id)?.state).toBe("paused");
+  });
+
+  test("expired ones change nothing when the token endpoint is down or refuses them", async () => {
+    const { connector, connections, credentials, advance, paste, id } = await linked();
+    const before = connections.get(id);
+    advance(pastExpiry);
+    connector.calls.length = 0;
+    connector.refreshQueue.push(unavailable(), {
+      status: "rejected",
+      error: { category: "authentication_required", class: "definitive", message: "spent" },
+    });
+    expect((await paste("stale")).error).toContain("provider_unavailable");
+    expect((await paste("stale")).error).toContain("authentication_required");
+    expect(connector.calls).not.toContain("identity");
+    expect(connections.get(id)).toEqual(before);
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("good").secret);
+  });
+
+  test("refused ones count as a lost sign-in when the stored credential cannot be read", async () => {
+    const { db, connector, connections, credentials, paste, id } = await linked();
+    const otherKey = createKeyring({ 1: parseKeyHex(generateKeyHex()) });
+    new CredentialStore(db, otherKey).put(id, credentialFixture());
+    connector.collectQueue.push(refused());
+    await paste("stale");
+    expect(connections.get(id)?.state).toBe("reconnect_required");
+    expect(credentials.get(id)).toBeNull();
+  });
+
+  test("a first read that gets a 429 keeps the age of the last reading", async () => {
+    const { connector, connections, credentials, advance, paste, id } = await linked();
+    const lastSuccessAt = connections.get(id)?.lastSuccessAt;
+    connections.requireReconnect(id, "token_rejected");
+    advance(60_000);
+    connector.collectQueue.push(new ConnectorError("rate_limited", "429", 1000));
+    expect((await paste("new", id)).state).toBe("succeeded");
+    expect(connections.get(id)).toMatchObject({
+      state: "partial",
+      reconnectReason: null,
+      lastSuccessAt,
+    });
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("new").secret);
+  });
+
+  test("the lease is held from before the first write until the check ends", async () => {
+    const { connector, credentials, leases, paste, id } = await linked();
+    const holders: (string | null)[] = [];
+    connector.collect = () => {
+      holders.push(leases.holderOf(id));
+      return Promise.resolve(okCollect());
+    };
+    const attempt = await paste("new");
+    expect(holders).toEqual([`connect:${attempt.id}`]);
+    expect(leases.holderOf(id)).toBeNull();
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("new").secret);
+  });
+
+  test("a running collection is waited for; one that does not end fails the attempt untouched", async () => {
+    const { credentials, leases, paste, id } = await linked({ leaseWaitMs: 500 });
+    leases.acquire(id, "collect:1", 120_000);
+    const busy = await paste("new");
+    expect(busy.state).toBe("failed");
+    expect(busy.error).toContain("try again");
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("good").secret);
+    expect(leases.holderOf(id)).toBe("collect:1");
+
+    const waiting = paste("new");
+    await Bun.sleep(50);
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("good").secret);
+    leases.release(id, "collect:1");
+    expect((await waiting).state).toBe("succeeded");
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("new").secret);
+  });
+});
+
+function identityOf(
+  providerAccountId: string,
+  assurance: Identity["assurance"] = "strong",
+): Identity {
+  return { providerAccountId, workspaceId: null, label: "Fake", assurance };
+}
 
 const legacy: Identity = {
   providerAccountId: "ws-1",

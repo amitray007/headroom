@@ -56,6 +56,11 @@ export class SnapshotStore {
       .run();
   }
 
+  /** Remove a run, and its snapshot if any, that says nothing about the connection's own credential. */
+  discardRun(runId: string): void {
+    this.db.delete(schema.syncRuns).where(eq(schema.syncRuns.id, runId)).run();
+  }
+
   /**
    * Close every run still open as `interrupted`. Called once at startup: the process that
    * opened them is gone, and an open run would otherwise look in progress forever.

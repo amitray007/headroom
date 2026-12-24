@@ -6,6 +6,7 @@ import {
   ConnectService,
   CredentialStore,
   crypto,
+  LeaseStore,
   openDatabase,
   SnapshotStore,
   upgradeIdentities,
@@ -59,6 +60,7 @@ function setup() {
     connections,
     credentials,
     snapshots: new SnapshotStore(db, clock),
+    leases: new LeaseStore(db, clock),
     now: clock,
   });
   /** Paste an auth.json, as the Import method does; `connectionId` makes it a Reconnect. */
