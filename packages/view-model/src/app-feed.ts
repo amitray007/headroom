@@ -14,7 +14,7 @@ import {
 } from "@headroom/core/contracts";
 import { z } from "zod";
 
-import { leftOf, meterWindows } from "./accounts.ts";
+import { isFailing, leftOf, meterWindows } from "./accounts.ts";
 import { spendLabel, spendPairs } from "./automation.ts";
 import { accountName, planLabel } from "./labels.ts";
 import {
@@ -293,7 +293,7 @@ function feedAccounts(connections: readonly OverviewConnection[], generatedAt: n
       interface: connection.interface,
       lastSuccessAt: connection.lastSuccessAt,
       observedAt: connection.snapshot?.observedAt ?? null,
-      failing: (connection.latestRun?.failureStreak ?? 0) >= 2,
+      failing: isFailing(connection),
       limits: meterWindows(connection, generatedAt).map((window) => {
         const runsOutAt = projectedRunOut(
           connection,

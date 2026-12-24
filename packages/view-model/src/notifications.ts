@@ -504,7 +504,9 @@ function spendNotifications(
   const used = numberOf(spendMetric);
   const cap = numberOf(capMetric);
   if (spendMetric === null || capMetric === null || used === null || cap === null) return [];
-  if (spendMetric.unit !== pair.unit || capMetric.unit !== pair.unit) return [];
+  if (spendMetric.unit !== capMetric.unit) return [];
+  // Notices have no figure style for another currency, so that one states only the share.
+  const foreign = isForeignMoney(spendMetric.unit);
   // A cap of zero means off, not a limit already reached.
   if (cap <= 0 || (pair.sameScope && spendMetric.scope !== capMetric.scope)) return [];
   const share = (used / cap) * 100;
@@ -525,14 +527,17 @@ function spendNotifications(
       figures: {
         percentUsed: share,
         percentLeft: Math.max(0, 100 - share),
-        amount: { value: used, unit: pair.unit },
-        cap: { value: cap, unit: pair.unit },
+        ...(foreign
+          ? {}
+          : { amount: { value: used, unit: pair.unit }, cap: { value: cap, unit: pair.unit } }),
         ...(period.resetsAt === null ? {} : { resetsAt: period.resetsAt }),
       },
       title: reached
         ? `${name} ${pair.label} Has Reached Its Cap`
         : `${name} ${pair.label} Is Near Its Cap`,
-      message: `${amountText(used, pair.unit)} of ${amountText(cap, pair.unit)} ${words}.`,
+      message: foreign
+        ? `${formatNumber(share, 0)}% of the cap is ${words}.`
+        : `${amountText(used, pair.unit)} of ${amountText(cap, pair.unit)} ${words}.`,
     },
   ];
 }

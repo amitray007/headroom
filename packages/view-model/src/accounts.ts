@@ -24,13 +24,16 @@ export function isInactive(connection: Pick<OverviewConnection, "state">): boole
   return connection.state === "paused" || connection.state === "reconnect_required";
 }
 
-/** The figures cannot be taken as current: not being read, read too long ago, or failing twice or more in a row. */
+/** Two or more refreshes in a row failed. */
+export function isFailing({ latestRun }: Pick<OverviewConnection, "latestRun">): boolean {
+  return refreshFailed(latestRun) && (latestRun?.failureStreak ?? 0) >= 2;
+}
+
+/** The figures cannot be taken as current: not being read, read too long ago, or failing. */
 export function isOutOfDate(
   connection: Pick<OverviewConnection, "state" | "stale" | "latestRun">,
 ): boolean {
-  const run = connection.latestRun;
-  const failing = refreshFailed(run) && (run?.failureStreak ?? 0) >= 2;
-  return isInactive(connection) || connection.stale || failing;
+  return isInactive(connection) || connection.stale || isFailing(connection);
 }
 
 /** One meter, named the way the panel names it. */

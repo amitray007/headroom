@@ -633,7 +633,7 @@ const capNotices = (...args: Parameters<typeof deriveNotifications>) =>
   deriveNotifications(...args).filter((item) => item.kind !== "extra_usage_started");
 
 describe("spend in another currency", () => {
-  test("raises no spend, extra-usage or budget notice", () => {
+  test("warns near the cap with the share only, and raises no extra-usage or budget notice", () => {
     const euros = connection("claude", {
       metrics: [
         usd("extra_usage.used", 45, { unit: "EUR" }),
@@ -644,7 +644,10 @@ describe("spend in another currency", () => {
         budgets: [{ metricKey: "extra_usage.used", amount: 10, unit: "USD" }],
       },
     });
-    expect(deriveNotifications([euros], defaultSettings, now)).toEqual([]);
+    const [near, ...others] = deriveNotifications([euros], defaultSettings, now);
+    expect(others).toEqual([]);
+    expect(near).toMatchObject({ kind: "spend_near_cap", message: "90% of the cap is spent." });
+    expect(near?.figures).not.toHaveProperty("amount");
   });
 });
 
