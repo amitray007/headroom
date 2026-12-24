@@ -27,19 +27,34 @@ function median(values: readonly number[]): number {
   return sorted.length % 2 === 1 ? high : ((sorted[mid - 1] ?? 0) + high) / 2;
 }
 
+/** The slot of the hour that starts `passed` after a day's midnight. */
+const slotOf = (series: Series, midnight: number, passed: number): number =>
+  Math.floor((midnight + passed - series.from) / hour);
+
+/** The hours of today that have a reading, as time passed since midnight. */
+function readHours(series: Series, account: AccountSeries): number[] {
+  const midnight = midnightOf(series.now);
+  const read: number[] = [];
+  for (let passed = 0; midnight + passed < series.now; passed += hour) {
+    if ((account.hourly[slotOf(series, midnight, passed)] ?? null) !== null) read.push(passed);
+  }
+  return read;
+}
+
 /**
- * Points used in the `span` after a day's midnight. Null when an hour is unknown or the account sat locked: neither
- * says how much the owner would have used.
+ * Points used in `hours` of a day, up to `span` after its midnight. Null when one is unknown or the account sat
+ * locked: neither says how much the owner would have used.
  */
-function usedAfter(
+function usedIn(
   series: Series,
   account: AccountSeries,
   midnight: number,
+  hours: readonly number[],
   span: number,
 ): number | null {
   let total = 0;
-  for (let passed = 0; passed < span; passed += hour) {
-    const slot = Math.floor((midnight + passed - series.from) / hour);
+  for (const passed of hours) {
+    const slot = slotOf(series, midnight, passed);
     const value = account.hourly[slot] ?? null;
     if (value === null || account.locked[slot] === true) return null;
     total += value * Math.min(1, (span - passed) / hour);
@@ -53,14 +68,14 @@ function moodOf(today: number, usual: number): Mood {
   return "usual";
 }
 
-/** What an account used up to this time of day on each earlier comparable day that is known, latest first. */
-function pastDaysOf(series: Series, account: AccountSeries): number[] {
+/** What an account used in these hours on each earlier comparable day that knows them all, latest first. */
+function pastDaysOf(series: Series, account: AccountSeries, hours: readonly number[]): number[] {
   const midnight = midnightOf(series.now);
   const past: number[] = [];
   for (let back = 1; midnightOf(series.now, -back) >= series.from; back += 1) {
     const start = midnightOf(series.now, -back);
     if (isWeekend(start) !== isWeekend(midnight)) continue;
-    const used = usedAfter(series, account, start, series.now - midnight);
+    const used = usedIn(series, account, start, hours, series.now - midnight);
     if (used !== null) past.push(used);
   }
   return past;
@@ -68,15 +83,20 @@ function pastDaysOf(series: Series, account: AccountSeries): number[] {
 
 const isLive = ({ story }: AccountSeries): boolean => !story.inactive && !story.stale;
 
-/** One account's day against its usual one; null when today has no reading or too few past days compare. */
+/**
+ * One account's day against its usual one, over the hours today has read: a missing hour is not an idle one. Null
+ * when today has no reading or too few past days compare.
+ */
 function dayUseOf(series: Series, account: AccountSeries): DayUse | null {
   if (!isLive(account)) return null;
+  const hours = readHours(series, account);
+  if (hours.length === 0) return null;
   const midnight = midnightOf(series.now);
-  const hours = account.hourly.slice(Math.max(0, Math.floor((midnight - series.from) / hour)));
-  const known = hours.filter((value) => value !== null);
-  if (known.length === 0) return null;
-  const today = known.reduce((sum, value) => sum + value, 0);
-  const past = pastDaysOf(series, account);
+  const today = hours.reduce(
+    (sum, passed) => sum + (account.hourly[slotOf(series, midnight, passed)] ?? 0),
+    0,
+  );
+  const past = pastDaysOf(series, account, hours);
   if (past.length < minDays) return null;
   const usual = median(past);
   return { account, today, usual, mood: moodOf(today, usual) };
@@ -92,7 +112,10 @@ export interface Learning {
 export function learningOf(series: Series): Learning[] {
   return series.accounts
     .filter(isLive)
-    .map((account) => ({ account, days: Math.min(minDays, pastDaysOf(series, account).length) }))
+    .map((account) => {
+      const past = pastDaysOf(series, account, readHours(series, account));
+      return { account, days: Math.min(minDays, past.length) };
+    })
     .toSorted((a, b) => b.days - a.days);
 }
 
