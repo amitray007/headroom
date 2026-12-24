@@ -12,7 +12,7 @@ import { type NotificationEvent, notificationEventSchema } from "@headroom/core/
 import type { OverviewConnectionLike } from "../overview-model.ts";
 import { telegramText } from "./format.ts";
 import type { Fetch, SendResult } from "./http.ts";
-import { telegramSend } from "./telegram.ts";
+import { telegramSendToChannel } from "./telegram.ts";
 import { webhookMessageId, webhookSend } from "./webhook.ts";
 
 /** Builds the events for the current overview. The coordinator wires the real derivation. */
@@ -170,7 +170,13 @@ export class NotificationDispatcher {
     now: number,
   ): Promise<SendResult> {
     if (config.type === "telegram")
-      return telegramSend(this.deps.fetch, config, telegramText(event));
+      return telegramSendToChannel(
+        this.deps.fetch,
+        this.deps,
+        channelId,
+        config,
+        telegramText(event),
+      );
     return webhookSend(
       this.deps.fetch,
       config,

@@ -417,6 +417,8 @@ After every scheduler tick the dispatcher reads the overview, derives the events
 | 4 | 60 minutes |
 | 5 | Stop: status `failed` |
 
+When Telegram says a group became a supergroup (`migrate_to_chat_id`), Headroom saves the new chat id to the channel, deletes its `failed` rows and sends once more, in the same attempt.
+
 A Telegram 429 uses `retry_after` when it is longer than the wait above. A Telegram timeout is retried once, after 60 minutes, and a second timeout ends it with status `failed`. Telegram can post the message after Headroom stopped waiting, and the chat cannot drop a repeat, so a retry risks a rare duplicate. The timeout can also come from a connection that hung before anything was sent, and then no retry would lose the notice. A webhook timeout follows the table above, because the receiver can drop a repeat by its `webhook-id`.
 
 Failure classes (`notification.delivery.failure`): `timeout` (10 seconds), `network`, `unauthorized` (401, 403), `not_found` (404; for Telegram also chat not found and bot blocked), `rate_limited` (429), `rejected` (other 4xx and every 3xx), `server_error` (5xx). Requests never follow a redirect.
@@ -432,7 +434,7 @@ Failure classes (`notification.delivery.failure`): `timeout` (10 seconds), `netw
 <a href="{dashboard}">Open Headroom</a>   (only when HEADROOM_PUBLIC_URL is set)
 ```
 
-The server reads only `ok`, `error_code`, `parameters.retry_after` and, for `getMe` and `getUpdates`, the result. The `description` field can echo request data, so it only picks a failure class. It is never stored or logged. `getMe` checks a token when a channel is created or its token changes. `getUpdates` finds the chats that wrote to the bot in the last 24 hours, so the owner can pick a chat id.
+The server reads only `ok`, `error_code`, `parameters.retry_after`, `parameters.migrate_to_chat_id` and, for `getMe` and `getUpdates`, the result. The `description` field can echo request data, so it only picks a failure class. It is never stored or logged. `getMe` checks a token when a channel is created or its token changes. `getUpdates` finds the chats that wrote to the bot in the last 24 hours, so the owner can pick a chat id.
 
 ### Webhook
 

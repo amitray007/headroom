@@ -1,12 +1,17 @@
 import { z } from "zod";
 
-import type { NotificationDeliveryFailure, TelegramConfig } from "@headroom/core";
+import type {
+  ChannelStore,
+  DeliveryStore,
+  NotificationDeliveryFailure,
+  TelegramConfig,
+} from "@headroom/core";
 
 import { type Fetch, failureForStatus, post, type SendResult } from "./http.ts";
 
 /**
- * Telegram Bot API calls. Responses are parsed for `ok`, `error_code`, `parameters.retry_after`
- * and the result only. `description` can echo request data, so it is used to classify a
+ * Telegram Bot API calls. Responses are parsed for `ok`, `error_code`, `parameters.retry_after`,
+ * `parameters.migrate_to_chat_id` and the result only. `description` can echo request data, so it is used to classify a
  * failure and then dropped: never stored, never logged. The token sits in the URL, so nothing
  * here puts a URL or an error message in its output.
  */
@@ -17,7 +22,9 @@ const envelope = z.object({
   ok: z.boolean(),
   error_code: z.number().optional(),
   description: z.string().optional(),
-  parameters: z.object({ retry_after: z.number().optional() }).optional(),
+  parameters: z
+    .object({ retry_after: z.number().optional(), migrate_to_chat_id: z.number().optional() })
+    .optional(),
   result: z.unknown().optional(),
 });
 
@@ -46,9 +53,11 @@ async function call(
   if (status === 403 && /blocked|kicked|not a member|deactivated/.test(description))
     failure = "not_found";
   const retryAfter = body?.parameters?.retry_after;
+  const movedTo = body?.parameters?.migrate_to_chat_id;
   return {
     ok: false,
     failure,
+    ...(movedTo === undefined ? {} : { movedToChatId: String(movedTo) }),
     ...(failure === "rate_limited" && retryAfter !== undefined
       ? { retryAfterSeconds: retryAfter }
       : {}),
@@ -67,6 +76,30 @@ export async function telegramSend(
     link_preview_options: { is_disabled: true },
   });
   return result.ok ? { ok: true } : result;
+}
+
+/**
+ * Send to a stored channel. When Telegram says the group became a supergroup, save the new chat id
+ * to the channel, in `config` too for later sends, and send once more.
+ */
+export async function telegramSendToChannel(
+  fetchFn: Fetch,
+  stores: {
+    readonly channels: Pick<ChannelStore, "update">;
+    readonly deliveries: Pick<DeliveryStore, "deleteFailed">;
+  },
+  channelId: string,
+  config: TelegramConfig,
+  text: string,
+): Promise<SendResult> {
+  const first = await telegramSend(fetchFn, config, text);
+  if (first.ok || first.movedToChatId === undefined) return first;
+  config.chatId = first.movedToChatId;
+  stores.channels.update(channelId, {
+    config: { botToken: config.botToken, chatId: config.chatId },
+  });
+  stores.deliveries.deleteFailed(channelId);
+  return telegramSend(fetchFn, config, text);
 }
 
 export type MeResult =
