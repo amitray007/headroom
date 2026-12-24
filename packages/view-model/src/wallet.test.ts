@@ -37,6 +37,7 @@ const spend = (key: string, text: string | null, over = {}) =>
     valueText: text,
     valueNum: text === null ? null : Number(text),
     unit: "USD",
+    windowEnd: Date.UTC(2027, 0, 1),
     ...over,
   });
 
@@ -83,12 +84,30 @@ describe("monthlyUsd", () => {
 });
 
 const read = (provider: "claude" | "cursor" | "vercel_ai_gateway", key: string, text: string) =>
-  usageSpendOf(connection(provider, { metrics: [spend(key, text)] }));
+  usageSpendOf(connection(provider, { metrics: [spend(key, text)] }), 5_000);
 
 const claudeSpend = (over: object) =>
-  usageSpendOf(connection("claude", { metrics: [spend("extra_usage.used", "5", over)] }));
+  usageSpendOf(connection("claude", { metrics: [spend("extra_usage.used", "5", over)] }), 5_000);
 
 describe("usageSpendOf", () => {
+  test("leaves out a figure from an earlier period", () => {
+    const at = Date.UTC(2026, 9, 31, 12);
+    const account = (provider: "claude" | "cursor" | "vercel_ai_gateway", key: string) =>
+      connection(provider, {
+        observedAt: at,
+        metrics: [spend(key, "5", { windowEnd: Date.UTC(2026, 10, 2) })],
+      });
+    const claude = account("claude", "extra_usage.used");
+    expect(usageSpendOf(claude, at + 3_600_000)).not.toBeNull();
+    expect(usageSpendOf(claude, Date.UTC(2026, 10, 1))).toBeNull();
+    const cursor = account("cursor", "on_demand.used");
+    expect(usageSpendOf(cursor, Date.UTC(2026, 10, 1))).not.toBeNull();
+    expect(usageSpendOf(cursor, Date.UTC(2026, 10, 2))).toBeNull();
+    const vercel = account("vercel_ai_gateway", "spend.30d");
+    expect(usageSpendOf(vercel, at + 23 * 3_600_000)).not.toBeNull();
+    expect(usageSpendOf(vercel, at + 24 * 3_600_000)).toBeNull();
+  });
+
   test("reads each provider's spend metric", () => {
     expect(read("claude", "extra_usage.used", "12.5")).toEqual({
       money: usd(12.5),
@@ -111,8 +130,8 @@ describe("usageSpendOf", () => {
   });
 
   test("no snapshot or no such metric gives null", () => {
-    expect(usageSpendOf(connection("claude", { metrics: [] }))).toBeNull();
-    expect(usageSpendOf({ ...connection("claude"), snapshot: null })).toBeNull();
+    expect(usageSpendOf(connection("claude", { metrics: [] }), 5_000)).toBeNull();
+    expect(usageSpendOf({ ...connection("claude"), snapshot: null }, 5_000)).toBeNull();
   });
 
   test("Grok on-demand is credits, never money", () => {
@@ -122,7 +141,7 @@ describe("usageSpendOf", () => {
         spend("extra_usage.used", "9"),
       ],
     });
-    expect(usageSpendOf(grok)).toBeNull();
+    expect(usageSpendOf(grok, 5_000)).toBeNull();
   });
 });
 
@@ -239,6 +258,7 @@ describe("summarize", () => {
   test("all-in adds subscriptions, usage spend and this month's paid top-ups", () => {
     const withSpend = connection("claude", {
       id: "c1",
+      observedAt: now,
       metrics: [spend("extra_usage.used", "12.5")],
     });
     const summary = summarize(
@@ -350,10 +370,12 @@ describe("summarize", () => {
   test("usage spend is totalled in the display currency", () => {
     const withSpend = connection("claude", {
       id: "c1",
+      observedAt: now,
       metrics: [spend("extra_usage.used", "12.5")],
     });
     const cursor = connection("cursor", {
       id: "u1",
+      observedAt: now,
       metrics: [spend("on_demand.used", "7.5")],
     });
     const summary = summarize([withSpend, cursor], [], emptyBook, null, now);
@@ -493,6 +515,7 @@ describe("display currency", () => {
   test("usage spend converts like any other amount", () => {
     const withSpend = connection("claude", {
       id: "c1",
+      observedAt: now,
       metrics: [spend("extra_usage.used", "12.5")],
     });
     const inInr = summarize(
@@ -673,10 +696,18 @@ describe("upcomingRenewals", () => {
 
 describe("providerSpend", () => {
   const connections = [
-    connection("claude", { id: "c1", metrics: [spend("extra_usage.used", "12.5")] }),
-    connection("claude", { id: "c2", metrics: [spend("extra_usage.used", "7.5")] }),
+    connection("claude", {
+      id: "c1",
+      observedAt: now,
+      metrics: [spend("extra_usage.used", "12.5")],
+    }),
+    connection("claude", {
+      id: "c2",
+      observedAt: now,
+      metrics: [spend("extra_usage.used", "7.5")],
+    }),
     codex,
-    connection("cursor", { id: "u1", metrics: [spend("on_demand.used", "3")] }),
+    connection("cursor", { id: "u1", observedAt: now, metrics: [spend("on_demand.used", "3")] }),
   ];
 
   test("splits each provider into plans, usage and this month's paid top-ups, largest first", () => {

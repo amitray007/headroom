@@ -1,7 +1,7 @@
 import type { Provider } from "@headroom/core/contracts";
 
 import { groupByProvider } from "./labels.ts";
-import type { OverviewConnection } from "./overview.ts";
+import type { Metric, OverviewConnection } from "./overview.ts";
 import { addDays, isoDate, rollForward, shiftMonth, type Cycle } from "./wallet-dates.ts";
 import {
   convert,
@@ -264,8 +264,18 @@ const usageSpendMetrics: Partial<Record<Provider, { key: string; label: string }
   vercel_ai_gateway: { key: "spend.30d", label: "Last 30 days" },
 };
 
-/** Usage spend the provider reports in money for this account, or null. */
-export function usageSpendOf(connection: OverviewConnection): UsageSpend | null {
+const day = 86_400_000;
+
+/** Whether a spend figure still describes the period its label names; an old one is left out. */
+function isCurrentSpend(provider: Provider, metric: Metric, observedAt: number, now: number) {
+  // Claude counts a calendar month, Cursor its billing cycle, Vercel the 30 days before the reading.
+  if (provider === "claude") return isoDate(observedAt).slice(0, 7) === isoDate(now).slice(0, 7);
+  if (provider === "cursor") return (metric.windowEnd ?? metric.resetsAt ?? 0) > now;
+  return now - observedAt < day;
+}
+
+/** Usage spend the provider reports in money for this account as of `now`, or null. */
+export function usageSpendOf(connection: OverviewConnection, now: number): UsageSpend | null {
   const wanted = usageSpendMetrics[connection.provider];
   if (wanted === undefined) return null;
   const found = connection.snapshot?.metrics.find(
@@ -273,6 +283,7 @@ export function usageSpendOf(connection: OverviewConnection): UsageSpend | null 
   );
   if (
     found === undefined ||
+    !isCurrentSpend(connection.provider, found, connection.snapshot!.observedAt, now) ||
     found.kind !== "spend" ||
     found.availability !== "available" ||
     found.unit !== "USD" ||
@@ -604,7 +615,7 @@ export function summarize(
     const providerUsage = new Sum(currency);
     const accounts = group.connections.map((connection): WalletAccount => {
       const cost = book.costs[connection.id] ?? null;
-      const spend = usageSpendOf(connection);
+      const spend = usageSpendOf(connection, now);
       const shownSpend =
         spend === null ? null : { ...amountOf(spend.money, currency, rate), label: spend.label };
       if (cost === null) counts.notSet += 1;
