@@ -111,7 +111,7 @@ export function MoneyInput<C extends string>(props: {
     items: options,
     value: currency,
     onPick: (value) => {
-      const code = currencies.find((entry) => entry === value);
+      const code = currencies.find((option) => option === value);
       if (code === undefined) return;
       onChange({ minor: rescaleMinor(minor, digits, minorDigits(code)), currency: code });
     },

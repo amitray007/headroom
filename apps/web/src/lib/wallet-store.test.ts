@@ -46,6 +46,9 @@ function fakeClient(options: { reject?: (what: string) => Error | null } = {}) {
   return { client, calls, gates };
 }
 
+const settle = () => Bun.sleep(0);
+const idle = (): void => {};
+
 describe("wallet store", () => {
   test("loads the server book; a failed load is flagged", async () => {
     const { client } = fakeClient();
@@ -162,7 +165,7 @@ describe("wallet store", () => {
       },
     };
     const page = { visibilityState: "visible", shown: () => {} };
-    let tick = (): void => {};
+    let tick = idle;
     const store = createWalletStore(counted, {
       visibility: {
         get visibilityState() {
@@ -178,11 +181,10 @@ describe("wallet store", () => {
       every: (run) => {
         tick = run;
         return () => {
-          tick = () => {};
+          tick = idle;
         };
       },
     });
-    const settle = () => Bun.sleep(0);
     const stop = store.subscribe(() => {});
     await store.load();
 
