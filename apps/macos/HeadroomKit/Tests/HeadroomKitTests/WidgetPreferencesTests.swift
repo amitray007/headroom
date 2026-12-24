@@ -6,7 +6,7 @@ import Testing
 private func row(_ id: String, left: Double?, runOut: Date? = nil) -> WidgetAccountRow {
   WidgetAccountRow(
     id: id, sourceName: "Home", name: id, provider: "claude", state: .connected, status: "room",
-    age: "now", observedAt: nil, staleAt: nil, signIn: false, bindingKey: "weekly",
+    age: "now", observedAt: nil, staleAt: .distantFuture, signIn: false, bindingKey: "weekly",
     balance: nil, balanceLabel: nil, balanceInterface: nil, bankedCount: nil,
     limits: [
       WidgetLimitRow(
@@ -47,8 +47,10 @@ private func row(_ id: String, left: Double?, runOut: Date? = nil) -> WidgetAcco
   let settings = WidgetPreferences(
     accountID: AccountItem.widgetID(sourceID: snapshot.id, accountID: account.id),
     limitKey: account.limits.first?.key, used: true)
+  var preferences = DisplayPreferences()
+  preferences.widgets = settings
   try WidgetCacheWriter(location: location).write(
-    sources: [snapshot], settings: settings, now: now)
+    sources: [snapshot], preferences: preferences, now: now)
   let cache = try #require(try WidgetCacheReader(location: location).read())
   #expect(cache.settings == settings)
   #expect(cache.rows.contains { $0.id == settings.accountID })

@@ -55,7 +55,7 @@ public actor Poller {
   private let cache: FeedCache
   private let notices: NoticeStore
   private let widgetWriter: WidgetCacheWriter
-  private var widgetSettings: WidgetPreferences
+  private var preferences: DisplayPreferences
   private var widgetSources: [SourceSnapshot]?
   private let clock: any PollClock
   private var loop: Task<Void, Never>?
@@ -71,14 +71,14 @@ public actor Poller {
   public init(
     sources: [Source], vault: any TokenVault, cache: FeedCache = FeedCache(),
     notices: NoticeStore, widgetWriter: WidgetCacheWriter = WidgetCacheWriter(),
-    widgetSettings: WidgetPreferences = WidgetPreferences(),
+    preferences: DisplayPreferences = DisplayPreferences(),
     client: any FeedReading = FeedClient(), clock: any PollClock = SystemPollClock()
   ) async throws {
     self.vault = vault
     self.cache = cache
     self.notices = notices
     self.widgetWriter = widgetWriter
-    self.widgetSettings = widgetSettings
+    self.preferences = preferences
     self.client = client
     self.clock = clock
     var loaded: [SourceSnapshot] = []
@@ -166,11 +166,17 @@ public actor Poller {
     loop = Task { [weak self] in await self?.runLoop() }
   }
 
-  /// New widget settings rewrite the cache from the current readings at once.
-  public func setWidgetSettings(_ settings: WidgetPreferences) async {
-    guard settings != widgetSettings else { return }
-    widgetSettings = settings
-    writeWidgets(now: await clock.now(), kinds: WidgetCacheWriter.settingsKinds)
+  /// New widget settings, or accounts hidden or moved, rewrite the cache from the current
+  /// readings at once.
+  public func setPreferences(_ preferences: DisplayPreferences) async {
+    let previous = self.preferences
+    self.preferences = preferences
+    let sameAccounts =
+      preferences.hiddenAccounts == previous.hiddenAccounts
+      && preferences.accountOrder == previous.accountOrder
+    guard !sameAccounts || preferences.widgets != previous.widgets else { return }
+    writeWidgets(
+      now: await clock.now(), kinds: sameAccounts ? WidgetCacheWriter.settingsKinds : nil)
   }
 
   /// Demo Mode: widgets show these made-up sources instead of the readings, so a screen share
@@ -183,7 +189,7 @@ public actor Poller {
   private func writeWidgets(now: Date, kinds: [String]? = nil) {
     do {
       try widgetWriter.write(
-        sources: widgetSources ?? values, settings: widgetSettings, now: now, kinds: kinds)
+        sources: widgetSources ?? values, preferences: preferences, now: now, kinds: kinds)
     } catch {
       storageFailed = true
     }

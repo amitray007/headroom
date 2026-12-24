@@ -28,6 +28,8 @@ public struct WidgetAccountRow: Codable, Equatable, Identifiable, Sendable {
   public var extra: WidgetExtra? = nil
   /// An account with no quota: its balance as the meter.
   public var balanceMeter: WidgetBalanceMeter? = nil
+  /// Paused or failing, whatever `staleAt` says.
+  public var outOfDate: Bool? = nil
 }
 
 public struct WidgetExtra: Codable, Equatable, Sendable {
@@ -98,10 +100,11 @@ public struct WidgetCacheWriter: Sendable {
   /// - Returns: whether the cache changed.
   @discardableResult
   public func write(
-    sources: [SourceSnapshot], settings: WidgetPreferences = WidgetPreferences(),
+    sources: [SourceSnapshot], preferences: DisplayPreferences = DisplayPreferences(),
     now: Date = Date(), timeZone: TimeZone = .current, kinds: [String]? = nil
   ) throws -> Bool {
-    let cache = Self.cache(sources: sources, settings: settings, now: now, timeZone: timeZone)
+    let cache = Self.cache(
+      sources: sources, preferences: preferences, now: now, timeZone: timeZone)
     if let previous = try? read(), Self.sameReadings(previous, cache) { return false }
     try HeadroomStorage.write(cache, to: location.url)
     // Reload only after the atomic write succeeds, including source removal and empty feeds.
@@ -130,67 +133,74 @@ public struct WidgetCacheWriter: Sendable {
     return left == right
   }
 
-  /// The cache as written, also for the Widgets settings preview.
+  /// The cache as written, also for the Widgets settings preview. Accounts keep the owner's
+  /// order, and hidden ones stay out.
   public static func cache(
-    sources: [SourceSnapshot], settings: WidgetPreferences = WidgetPreferences(),
+    sources: [SourceSnapshot], preferences: DisplayPreferences = DisplayPreferences(),
     now: Date = Date(), timeZone: TimeZone = .current
   ) -> WidgetCache {
-    let rows = sources.flatMap { source -> [WidgetAccountRow] in
-      guard let feed = source.cached?.feed else { return [] }
-      return feed.accounts.map { account in
-        let balance = account.charges.first { $0.kind == .balance }
-        let success = Formatting.date(milliseconds: account.lastSuccessAt)
-        return WidgetAccountRow(
-          id: AccountItem.widgetID(sourceID: source.id, accountID: account.id),
-          sourceName: source.source.name,
-          name: account.name, provider: account.provider, state: source.state,
-          status: Formatting.status(
-            account, staleAfterMs: feed.staleAfterMs, now: now, timeZone: timeZone),
-          age: Formatting.age(Formatting.date(milliseconds: account.observedAt), now: now),
-          observedAt: Formatting.date(milliseconds: account.observedAt),
-          staleAt: success?.addingTimeInterval(Double(feed.staleAfterMs) / 1000),
-          signIn: account.state == .reconnect_required,
-          bindingKey: Presentation.binding(account)?.key,
-          balance: balance.map { Formatting.charge($0) }, balanceLabel: balance?.label,
-          balanceInterface: balance?.interface.rawValue,
-          bankedCount: account.banked?.count,
-          limits: account.limits.map { limit in
-            WidgetLimitRow(
-              key: limit.key, percentLeft: limit.percentLeft, unlimited: limit.unlimited,
-              part: limit.part, interface: limit.interface.rawValue,
-              resetsAt: Formatting.date(milliseconds: limit.resetsAt),
-              runsOutAt: Formatting.date(milliseconds: limit.runsOutAt),
-              label: Presentation.limitLabel(limit, in: account),
-              left: limit.unlimited ? "Unlimited" : Formatting.percentLeft(limit.percentLeft),
-              reset: Formatting.when(
-                Formatting.date(milliseconds: limit.resetsAt), now: now, timeZone: timeZone),
-              runOut: Formatting.date(milliseconds: limit.runsOutAt).map {
-                Formatting.runOut($0, now: now, timeZone: timeZone)
-              },
-              window: LedgerRow.windowLabel(limit), session: limit.windowKind == .session,
-              notStarted: limit.notStarted
-            )
-          },
-          charges: account.charges.map { "\($0.label): \(Formatting.charge($0))" },
-          banked: account.banked.map { Formatting.inventory($0.count, unit: $0.unit) },
-          plan: account.plan,
-          ledgerKeys: LedgerRow.limits(account, now: now).map(\.key),
-          // With no quota the balance is the meter, so it is not repeated as the extra.
-          extra: LedgerRow.limits(account, now: now).isEmpty && LedgerRow.balance(account) != nil
-            ? nil
-            : LedgerRow.extra(account, now: now, timeZone: timeZone).map {
-              WidgetExtra(value: $0.value, label: $0.label)
-            },
-          balanceMeter: LedgerRow.balance(account).map {
-            WidgetBalanceMeter(value: $0.value, fill: $0.fill, note: $0.note)
-          }
-        )
-      }
-    }
-    return WidgetCache(
-      writtenAt: now, rows: rows,
+    WidgetCache(
+      writtenAt: now,
+      rows: Presentation.accounts(sources, preferences: preferences).map {
+        row($0, now: now, timeZone: timeZone)
+      },
       sources: sources.map { WidgetSourceRow(name: $0.source.name, state: $0.state) },
-      settings: settings)
+      settings: preferences.widgets)
+  }
+
+  private static func row(_ item: AccountItem, now: Date, timeZone: TimeZone) -> WidgetAccountRow {
+    let source = item.snapshot
+    let account = item.account
+    // An item exists only for a cached feed.
+    let staleAfterMs = source.cached?.feed.staleAfterMs ?? 0
+    let balance = account.charges.first { $0.kind == .balance }
+    let success = Formatting.date(milliseconds: account.lastSuccessAt)
+    return WidgetAccountRow(
+      id: item.widgetID,
+      sourceName: source.source.name,
+      name: account.name, provider: account.provider, state: source.state,
+      status: Formatting.status(
+        account, staleAfterMs: staleAfterMs, now: now, timeZone: timeZone),
+      age: Formatting.age(Formatting.date(milliseconds: account.observedAt), now: now),
+      observedAt: Formatting.date(milliseconds: account.observedAt),
+      staleAt: success?.addingTimeInterval(Double(staleAfterMs) / 1000),
+      signIn: account.state == .reconnect_required,
+      bindingKey: Presentation.binding(account)?.key,
+      balance: balance.map { Formatting.charge($0) }, balanceLabel: balance?.label,
+      balanceInterface: balance?.interface.rawValue,
+      bankedCount: account.banked?.count,
+      limits: account.limits.map { limit in
+        WidgetLimitRow(
+          key: limit.key, percentLeft: limit.percentLeft, unlimited: limit.unlimited,
+          part: limit.part, interface: limit.interface.rawValue,
+          resetsAt: Formatting.date(milliseconds: limit.resetsAt),
+          runsOutAt: Formatting.date(milliseconds: limit.runsOutAt),
+          label: Presentation.limitLabel(limit, in: account),
+          left: limit.unlimited ? "Unlimited" : Formatting.percentLeft(limit.percentLeft),
+          reset: Formatting.when(
+            Formatting.date(milliseconds: limit.resetsAt), now: now, timeZone: timeZone),
+          runOut: Formatting.date(milliseconds: limit.runsOutAt).map {
+            Formatting.runOut($0, now: now, timeZone: timeZone)
+          },
+          window: LedgerRow.windowLabel(limit), session: limit.windowKind == .session,
+          notStarted: limit.notStarted
+        )
+      },
+      charges: account.charges.map { "\($0.label): \(Formatting.charge($0))" },
+      banked: account.banked.map { Formatting.inventory($0.count, unit: $0.unit) },
+      plan: account.plan,
+      ledgerKeys: LedgerRow.limits(account, now: now).map(\.key),
+      // With no quota the balance is the meter, so it is not repeated as the extra.
+      extra: LedgerRow.limits(account, now: now).isEmpty && LedgerRow.balance(account) != nil
+        ? nil
+        : LedgerRow.extra(account, now: now, timeZone: timeZone).map {
+          WidgetExtra(value: $0.value, label: $0.label)
+        },
+      balanceMeter: LedgerRow.balance(account).map {
+        WidgetBalanceMeter(value: $0.value, fill: $0.fill, note: $0.note)
+      },
+      outOfDate: account.failing == true || account.state == .paused
+    )
   }
 
   public func read() throws -> WidgetCache? {

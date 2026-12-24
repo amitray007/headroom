@@ -51,9 +51,12 @@ final class AppModel {
         let seconds = preferences.checkSeconds
         Task { await self.poller?.setBackgroundInterval(seconds: seconds) }
       }
-      if preferences.widgets != oldValue.widgets {
-        let widgets = preferences.widgets
-        Task { await self.poller?.setWidgetSettings(widgets) }
+      if preferences.widgets != oldValue.widgets
+        || preferences.hiddenAccounts != oldValue.hiddenAccounts
+        || preferences.accountOrder != oldValue.accountOrder
+      {
+        let preferences = preferences
+        Task { await self.poller?.setPreferences(preferences) }
       }
       if preferences.checkForUpdates != oldValue.checkForUpdates, ready, !synthetic {
         updates.schedule(enabled: preferences.checkForUpdates)
@@ -210,7 +213,7 @@ final class AppModel {
     #endif
     let poller = try await Poller(
       sources: values, vault: vault, cache: feedCache, notices: noticeStore,
-      widgetSettings: preferences.widgets, client: client)
+      preferences: preferences, client: client)
     self.poller = poller
     if preferences.demo { await poller.setWidgetSources(demoSources) }
     // Publish the cached feed before starting any network request.
