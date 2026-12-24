@@ -299,6 +299,30 @@ describe("ConnectService", () => {
     expect(attempts.get(begun.id)?.state).toBe("expired");
   });
 
+  test("cancel while the credentials are checked changes nothing, and the check finishes", async () => {
+    const { service, attempts, connector } = setup();
+    const { promise, resolve } = Promise.withResolvers<Identity>();
+    const { promise: checking, resolve: started } = Promise.withResolvers<void>();
+    connector.identity = () => {
+      started();
+      return promise;
+    };
+    const begun = await service.begin({ provider: "codex", method: "device_code" });
+    connector.pollQueue.push({ status: "credentials", credential: credentialFixture() });
+    const polled = service.poll(begun.id);
+    await checking;
+    expect((await service.cancel(begun.id)).state).toBe("validating");
+    expect(connector.calls).not.toContain("cancel");
+    resolve({
+      providerAccountId: "acct-1",
+      workspaceId: null,
+      label: "Fake",
+      assurance: "strong",
+    });
+    expect((await polled).state).toBe("succeeded");
+    expect(attempts.get(begun.id)?.state).toBe("succeeded");
+  });
+
   test("a definitive first-collection failure on a reconnect keeps the connection and asks to reconnect", async () => {
     const { service, connector, connections, credentials } = setup();
     connector.beginQueue.push({ status: "credentials", credential: credentialFixture("first") });

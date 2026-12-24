@@ -163,14 +163,16 @@ export class ConnectService {
     return this.view(attemptId);
   }
 
+  /** Cancel an attempt. One already being checked is past cancelling: it returns unchanged and finishes. */
   async cancel(attemptId: string): Promise<AttemptView> {
     const attempt = this.requireLive(attemptId);
+    if (attempt.state === "validating") return this.view(attemptId);
     const connector = this.requireConnector(attempt.provider);
     const envelope = this.envelope(attemptId);
     try {
       await connector.cancelConnect(envelope.connector);
     } finally {
-      this.deps.attempts.transition(attemptId, "cancelled");
+      this.endIfWaiting(attemptId, "cancelled");
     }
     return this.view(attemptId);
   }
@@ -182,17 +184,19 @@ export class ConnectService {
    */
   async expire(attemptId: string): Promise<void> {
     const attempt = this.deps.attempts.get(attemptId);
-    if (!attempt || (terminalAttemptStates as readonly AttemptState[]).includes(attempt.state))
-      return;
+    if (!attempt || !isWaiting(attempt)) return;
     try {
       const connector = this.deps.registry.get(attempt.provider);
       if (connector) await connector.cancelConnect(this.envelope(attemptId).connector);
     } finally {
-      // A poll may have expired it while the cleanup ran.
-      const current = this.deps.attempts.get(attemptId);
-      if (current && !(terminalAttemptStates as readonly AttemptState[]).includes(current.state))
-        this.deps.attempts.transition(attemptId, "expired");
+      this.endIfWaiting(attemptId, "expired");
     }
+  }
+
+  /** A poll may have ended the attempt, or begun checking its credentials, while the cleanup ran. */
+  private endIfWaiting(attemptId: string, to: "cancelled" | "expired"): void {
+    const attempt = this.deps.attempts.get(attemptId);
+    if (attempt && isWaiting(attempt)) this.deps.attempts.transition(attemptId, to);
   }
 
   view(attemptId: string): AttemptView {
@@ -426,6 +430,14 @@ export class ConnectService {
       return { status: "error", error: safeClassify(connector, error) };
     }
   }
+}
+
+/** Whether the attempt still waits for the owner or the provider, so it can be cancelled or expire. */
+function isWaiting(attempt: AttemptRow): boolean {
+  return (
+    attempt.state !== "validating" &&
+    !(terminalAttemptStates as readonly AttemptState[]).includes(attempt.state)
+  );
 }
 
 function parseNextStep(raw: unknown): NextStepPayload | null {

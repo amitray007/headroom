@@ -178,6 +178,8 @@ export function bootstrap(options: BootstrapOptions): AppContext {
   // Whatever process opened these runs is gone; an open run would block its connection's schedule.
   const interrupted = snapshots.interruptUnfinished();
   if (interrupted > 0) log("warn", `closed ${interrupted} unfinished sync run(s) as interrupted`);
+  const unchecked = attempts.failUnfinishedChecks();
+  if (unchecked > 0) log("warn", `failed ${unchecked} sign-in(s) left unchecked by a restart`);
   const order = new OrderStore(db, now);
   const wallet = new WalletStore(db, now);
   const settings = new SettingsStore(db, config.refreshIntervalSeconds, now);

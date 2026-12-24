@@ -150,6 +150,30 @@ describe("bootstrap", () => {
     }
   });
 
+  test("fails a sign-in the previous process was still checking, and leaves a waiting one alone", () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-"));
+    try {
+      const config = loadConfig({
+        HEADROOM_DATA_DIR: join(dir, "data"),
+        HEADROOM_MASTER_KEY_FILE: join(dir, "key"),
+        HEADROOM_AUTH_SECRET_FILE: join(dir, "auth"),
+      });
+      const first = bootstrap({ config });
+      const start = () =>
+        first.attempts.create({ provider: "codex", method: "import", ttlMs: 60_000 }).id;
+      const [checking, waiting] = [start(), start()];
+      first.attempts.transition(checking, "validating");
+      first.sqlite.close();
+      const second = bootstrap({ config });
+      expect(second.attempts.get(checking)?.state).toBe("failed");
+      expect(second.attempts.get(checking)?.sanitizedError).toContain("restarted");
+      expect(second.attempts.get(waiting)?.state).toBe("created");
+      second.sqlite.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("closes sync runs left open by a previous process as interrupted", () => {
     const dir = mkdtempSync(join(tmpdir(), "headroom-"));
     try {

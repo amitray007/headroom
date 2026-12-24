@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 
 import type { ClassifiedError, Identity, NextStepPayload } from "./connector.ts";
+import { classified } from "./connector.ts";
 import { type Keyring, openJson, sealJson } from "./crypto/index.ts";
 import { type Db, schema } from "./db/index.ts";
 import {
@@ -203,6 +204,23 @@ export class AttemptStore {
       )
       .all()
       .map((row) => row.id);
+  }
+
+  /**
+   * Fail every attempt still `validating`. Called once at startup: the process that was checking
+   * the credentials is gone, and such an attempt neither expires nor can be cancelled.
+   */
+  failUnfinishedChecks(): number {
+    const unfinished = this.db
+      .select({ id: schema.authAttempts.id })
+      .from(schema.authAttempts)
+      .where(eq(schema.authAttempts.state, "validating"))
+      .all();
+    for (const { id } of unfinished) {
+      const message = "Headroom restarted while it checked the sign-in; start again";
+      this.transition(id, "failed", classified("internal_error", message));
+    }
+    return unfinished.length;
   }
 
   private require(id: string): AttemptRow {

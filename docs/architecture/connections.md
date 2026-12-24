@@ -58,7 +58,7 @@ The runner also puts shims first on the CLI's `PATH`. `open` and `xdg-open` do n
 | `created` | Owned attempt exists | Connector produces the first next step |
 | `awaiting_user` | The user must act on the provider site | Provider result, cancel or expiry |
 | `awaiting_input` | Headroom needs a pasted code, redirected URL, key, file or account choice | Submit input, cancel or expiry |
-| `validating` | Credentials obtained; identity and data access are being checked | `succeeded` or `failed` |
+| `validating` | Credentials obtained; identity and data access are being checked. Cancel changes nothing here; an attempt a restart left in this state fails at the next start | `succeeded` or `failed` |
 | `succeeded` | Connection saved | Read the connection |
 | `failed` | Definitive failure with a sanitized reason | Start a new attempt |
 | `expired` | Deadline elapsed | Start a new attempt |
