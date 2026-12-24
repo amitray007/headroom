@@ -90,7 +90,10 @@ export const usageResponseSchema = z
   .loose();
 export type UsageResponse = z.infer<typeof usageResponseSchema>;
 
-const surfaceSchema = z.union([z.string(), z.object({ display_name: z.string().nullish() }).loose()]);
+const surfaceSchema = z.union([
+  z.string(),
+  z.object({ display_name: z.string().nullish() }).loose(),
+]);
 
 /** One entry of `limits` in the usage response. */
 export const limitSchema = z

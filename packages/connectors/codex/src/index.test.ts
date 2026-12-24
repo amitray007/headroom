@@ -389,12 +389,16 @@ describe("identity and collection", () => {
     expect(result.failures[0]?.class).toBe("transient");
   });
 
-  test("an empty or renamed usage reply is invalid_response; explicit nulls are accepted", async () => {
-    for (const body of [{}, { plan_type: "pro", rateLimit: {} }]) {
+  test.each([{}, { plan_type: "pro", rateLimit: {} }])(
+    "an empty or renamed usage reply %p is invalid_response",
+    async (body) => {
       expect(
         await rejection(usageConnector(200, body).collect(credential, identity)),
       ).toMatchObject({ category: "invalid_response" });
-    }
+    },
+  );
+
+  test("usage parts that are explicitly null are accepted", async () => {
     const result = await usageConnector(200, { rate_limit: null, credits: null }).collect(
       credential,
       identity,

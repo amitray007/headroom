@@ -67,6 +67,12 @@ function collectWithSpend(spendLimitUsage: unknown) {
   }).collect(credential, identity);
 }
 
+/** The on-demand figure shown for a seat with no cap beside $300 of pool spend. */
+async function pooledSpendShown(individual: object): Promise<string | null | undefined> {
+  const result = await collectWithSpend({ limitType: "user", pooledUsed: 30000, ...individual });
+  return result.metrics.find((m) => m.providerMetricKey === "on_demand.used")?.valueText;
+}
+
 describe("Cursor connector", () => {
   test("a Business seat's int64 pool fields arrive as decimal strings and still parse", async () => {
     const result = await createCursorConnector({
@@ -537,13 +543,9 @@ describe("Cursor connector", () => {
   });
 
   test("with no cap the pool's spend stands in only for an absent own figure", async () => {
-    const used = async (individual: object) =>
-      (await collectWithSpend({ limitType: "user", pooledUsed: 30000, ...individual })).metrics.find(
-        (m) => m.providerMetricKey === "on_demand.used",
-      )?.valueText;
-    expect(await used({ individualUsed: 0 })).toBe("0.00");
-    expect(await used({ individualUsed: null })).toBe("300.00");
-    expect(await used({})).toBe("300.00");
+    expect(await pooledSpendShown({ individualUsed: 0 })).toBe("0.00");
+    expect(await pooledSpendShown({ individualUsed: null })).toBe("300.00");
+    expect(await pooledSpendShown({})).toBe("300.00");
   });
 
   test("placeholder zeros in the usage summary take their share from its used figure", async () => {

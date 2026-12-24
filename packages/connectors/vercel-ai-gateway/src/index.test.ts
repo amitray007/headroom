@@ -34,6 +34,25 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   }
 }
 
+/** A connector on a clock the test moves; `report` answers each spend query. */
+function clocked(report: () => Response) {
+  const http = fakeFetch((url) =>
+    url.includes("/credits") ? json({ balance: "1", total_used: "0" }) : report(),
+  );
+  let at = Date.parse("2026-10-01T00:00:00Z");
+  const connector = createVercelConnector({ fetch: http.fetch, now: () => at });
+  return {
+    async readAfter(hours: number) {
+      at += hours * 60 * 60_000;
+      const result = await connector.collect(credential, identity);
+      const spend = result.metrics.find((m) => m.providerMetricKey === "spend.30d");
+      return { spend, failures: result.failures };
+    },
+    queries: () => http.calls.filter((url) => url.includes("/v1/report")).length,
+    credits: () => http.calls.filter((url) => url.includes("/credits")).length,
+  };
+}
+
 describe("Vercel AI Gateway connector", () => {
   test("connect is a single api_key step that becomes a non-refreshable credential", async () => {
     const connector = createVercelConnector({ fetch: fakeFetch(() => json({})).fetch });
@@ -159,25 +178,6 @@ describe("Vercel AI Gateway connector", () => {
       availability: "temporarily_unavailable",
     });
   });
-
-  /** A connector on a clock the test moves; `report` answers each spend query. */
-  function clocked(report: () => Response) {
-    const http = fakeFetch((url) =>
-      url.includes("/credits") ? json({ balance: "1", total_used: "0" }) : report(),
-    );
-    let at = Date.parse("2026-10-01T00:00:00Z");
-    const connector = createVercelConnector({ fetch: http.fetch, now: () => at });
-    return {
-      async readAfter(hours: number) {
-        at += hours * 60 * 60_000;
-        const result = await connector.collect(credential, identity);
-        const spend = result.metrics.find((m) => m.providerMetricKey === "spend.30d");
-        return { spend, failures: result.failures };
-      },
-      queries: () => http.calls.filter((url) => url.includes("/v1/report")).length,
-      credits: () => http.calls.filter((url) => url.includes("/credits")).length,
-    };
-  }
 
   test("the paid spend report is queried at most once in 12 hours; credits every time", async () => {
     const reads = clocked(() => json({ results: [{ total_cost: 2 }] }));

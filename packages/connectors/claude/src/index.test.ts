@@ -339,10 +339,12 @@ describe("Claude connector", () => {
     async (body) => {
       const http = fakeFetch({ [usageUrl]: () => json(body) });
       const connector = createClaudeConnector({ runner: new FakeRunner(), fetch: http.fetch });
-      const run = connector.collect(
-        credentialFromCredentialsFile(credentialsFile),
-        { providerAccountId: "a", workspaceId: null, label: "x", assurance: "strong" },
-      );
+      const run = connector.collect(credentialFromCredentialsFile(credentialsFile), {
+        providerAccountId: "a",
+        workspaceId: null,
+        label: "x",
+        assurance: "strong",
+      });
       expect(await run.catch((error: unknown) => error)).toMatchObject({
         category: "invalid_response",
       });
@@ -469,9 +471,9 @@ describe("Claude connector", () => {
       runner: new FakeRunner(),
       fetch: fakeFetch({ [tokenUrl]: () => json(body, 403) }).fetch,
     });
-    expect(
-      await connector.refresh(credentialFromCredentialsFile(credentialsFile)),
-    ).toMatchObject({ status });
+    expect(await connector.refresh(credentialFromCredentialsFile(credentialsFile))).toMatchObject({
+      status,
+    });
   });
 
   describe("cloud credits", () => {
