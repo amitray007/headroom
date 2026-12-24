@@ -4,6 +4,8 @@ import type { OverviewConnection } from "../../api.ts";
 import {
   isInactive,
   meterWindows,
+  monthAfter,
+  monthBefore,
   type MeterWindow,
   type WindowKind,
 } from "@headroom/view-model/accounts";
@@ -63,6 +65,9 @@ export interface Lane {
   readonly start: number;
   readonly end: number;
   readonly lengthMs: number;
+  /** When the window before this one opened, and when the one after it resets. */
+  readonly prevStart: number;
+  readonly nextEnd: number;
   readonly banks: readonly Bank[];
   /** Early resets of this lane's limits, newest first. */
   readonly early: readonly EarlyMark[];
@@ -117,6 +122,22 @@ function earlyOf(
   return marks;
 }
 
+/** A cycle of 28 to 31 days, give or take a clock change, runs by the calendar month. */
+function isMonthly(kind: TimelineKind, lengthMs: number): boolean {
+  return kind === "cycle" && lengthMs >= 27.5 * day && lengthMs <= 31.5 * day;
+}
+
+function neighboursOf(
+  kind: TimelineKind,
+  start: number,
+  end: number,
+  lengthMs: number,
+): Pick<Lane, "prevStart" | "nextEnd"> {
+  return isMonthly(kind, lengthMs)
+    ? { prevStart: monthBefore(start), nextEnd: monthAfter(end) }
+    : { prevStart: start - lengthMs, nextEnd: end + lengthMs };
+}
+
 /** The lane an account draws for a window kind, or null when it has no window of that kind to draw. */
 export function laneOf(
   connection: OverviewConnection,
@@ -140,6 +161,7 @@ export function laneOf(
     .filter(hasSpan)
     .toSorted((a, b) => (b.used ?? -1) - (a.used ?? -1) || a.end - b.end)[0];
   if (drawn !== undefined) {
+    const lengthMs = drawn.seconds * 1000;
     return {
       ...base,
       drawn,
@@ -147,7 +169,8 @@ export function laneOf(
       used: drawn.used,
       start: drawn.start,
       end: drawn.end,
-      lengthMs: drawn.seconds * 1000,
+      lengthMs,
+      ...neighboursOf(kind, drawn.start, drawn.end, lengthMs),
     };
   }
   const idle = meters.find((window) => window.notStarted && window.seconds !== null);
@@ -161,6 +184,7 @@ export function laneOf(
     start: now,
     end: now + lengthMs,
     lengthMs,
+    ...neighboursOf(kind, now, now + lengthMs, lengthMs),
   };
 }
 
@@ -195,30 +219,55 @@ export interface UpNextItem {
   readonly id: string;
   readonly connection: OverviewConnection;
   readonly kind: TimelineKind;
+  /** The limit's name, when the account has more than one reset of this kind; null otherwise. */
+  readonly name: string | null;
   readonly end: number;
+  /** The most used of the limits that reset then. */
   readonly used: number | null;
   readonly inactive: boolean;
 }
 
 const kindOrder: readonly TimelineKind[] = ["session", "weekly", "cycle"];
 
-/** Every window that is open now and will reset, soonest first. Sessions that have not started do not reset. */
-export function upNextItems(connections: readonly OverviewConnection[], now: number): UpNextItem[] {
-  const items: UpNextItem[] = [];
-  for (const connection of connections) {
-    for (const kind of kindOrder) {
-      const lane = laneOf(connection, kind, now);
-      if (lane === null || lane.phase !== "current") continue;
-      items.push({
-        id: lane.id,
-        connection,
-        kind,
-        end: lane.end,
-        used: lane.used,
-        inactive: lane.inactive,
-      });
-    }
+const minute = 60_000;
+
+/** The lane's limits that will reset, one list for each reset time. Shares have no reset of their own. */
+function openResets(lane: Lane, now: number): Spanned[][] {
+  const byMinute = new Map<number, Spanned[]>();
+  for (const meter of lane.meters.filter(hasSpan)) {
+    if (meter.notStarted || meter.share || meter.end <= now) continue;
+    const at = Math.round(meter.end / minute);
+    byMinute.set(at, [...(byMinute.get(at) ?? []), meter]);
   }
+  return [...byMinute.values()];
+}
+
+function upNextItem(lane: Lane, meters: readonly Spanned[], named: boolean): UpNextItem[] {
+  const [top] = meters.toSorted((a, b) => (b.used ?? -1) - (a.used ?? -1));
+  if (top === undefined) return [];
+  return [
+    {
+      id: `${lane.id}:${top.key}`,
+      connection: lane.connection,
+      kind: lane.kind,
+      name: named ? meters.map((meter) => meter.short).join(", ") : null,
+      end: top.end,
+      used: top.used,
+      inactive: lane.inactive,
+    },
+  ];
+}
+
+/** Every reset ahead, soonest first. Sessions that have not started do not reset. */
+export function upNextItems(connections: readonly OverviewConnection[], now: number): UpNextItem[] {
+  const items = connections.flatMap((connection) =>
+    kindOrder.flatMap((kind) => {
+      const lane = laneOf(connection, kind, now);
+      if (lane === null) return [];
+      const resets = openResets(lane, now);
+      return resets.flatMap((meters) => upNextItem(lane, meters, resets.length > 1));
+    }),
+  );
   return items.toSorted((a, b) => a.end - b.end);
 }
 

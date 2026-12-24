@@ -67,22 +67,25 @@ export interface MeterWindow extends MeterRef {
   readonly kind: WindowKind;
 }
 
-/** The same clock time one calendar month before `end`, clamped to the shorter month, in UTC. */
-function monthBefore(end: number): number {
-  const at = new Date(end);
+/** The same clock time `months` calendar months from `from`, clamped to a shorter month, in UTC. */
+function monthShift(from: number, months: number): number {
+  const at = new Date(from);
   const year = at.getUTCFullYear();
-  const month = at.getUTCMonth();
-  const daysBefore = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const month = at.getUTCMonth() + months;
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   return Date.UTC(
     year,
-    month - 1,
-    Math.min(at.getUTCDate(), daysBefore),
+    month,
+    Math.min(at.getUTCDate(), days),
     at.getUTCHours(),
     at.getUTCMinutes(),
     at.getUTCSeconds(),
     at.getUTCMilliseconds(),
   );
 }
+
+export const monthBefore = (end: number): number => monthShift(end, -1);
+export const monthAfter = (start: number): number => monthShift(start, 1);
 
 interface Length {
   readonly seconds: number | null;

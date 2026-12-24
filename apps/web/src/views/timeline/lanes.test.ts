@@ -124,12 +124,13 @@ describe("limitName", () => {
 
 describe("upNext", () => {
   const items = upNextItems([claude, codex, cursor, vercel], now);
-  test("lists open windows in reset order, one per account and kind", () => {
+  test("lists open windows in reset order, one per reset", () => {
     expect(items.map((item) => [item.id, (item.end - now) / hour])).toEqual([
-      ["claude-1:session", 2],
-      ["codex-1:weekly", 72],
-      ["claude-1:weekly", 96],
-      ["cursor-1:cycle", 480],
+      ["claude-1:session:five_hour", 2],
+      ["codex-1:weekly:rate_limit.primary_window", 72],
+      ["claude-1:weekly:limits.Fable", 96],
+      ["claude-1:weekly:seven_day", 120],
+      ["cursor-1:cycle:included.total_percent", 480],
     ]);
   });
   test("a session that has not started does not reset", () => {
@@ -142,7 +143,7 @@ describe("upNext", () => {
     const groups = upNextGroups(items, now, null);
     expect(groups.map((group) => [group.label, group.items.length])).toEqual([
       ["Next 24 Hours", 1],
-      ["This Week", 2],
+      ["This Week", 3],
       ["Later", 1],
     ]);
   });
@@ -215,4 +216,12 @@ describe("sharedNames", () => {
     ]);
     expect([...shared].toSorted()).toEqual(["a", "b"]);
   });
+});
+
+test("Up Next lists each reset of two limits of one kind by name", () => {
+  const items = upNextItems([claude], now).filter((item) => item.kind === "weekly");
+  expect(items.map((item) => [item.name, item.used, item.end])).toEqual([
+    ["Weekly Fable", 91, now + 4 * day],
+    ["Weekly", 81, now + 5 * day],
+  ]);
 });

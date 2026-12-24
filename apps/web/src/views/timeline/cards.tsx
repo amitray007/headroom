@@ -114,7 +114,7 @@ export function UpNextCard(props: { readonly items: readonly UpNextItem[]; reado
                   shared={look.shared}
                   dim={item.inactive}
                   title={exactFull(item.end, look.now, look.clock)}
-                  what={`${kindLabel(item.kind)} ${item.kind === "cycle" ? "Ends" : "Resets"}`}
+                  what={`${item.name ?? kindLabel(item.kind)} ${item.kind === "cycle" ? "Ends" : "Resets"}`}
                 >
                   <Usage used={item.used} look={look} />
                   <WhenCell at={item.end} look={look} />

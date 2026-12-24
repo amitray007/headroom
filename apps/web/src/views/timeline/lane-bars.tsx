@@ -69,7 +69,7 @@ export function LaneBars(props: {
   const nodes = [];
 
   if (lane.phase === "current" && kind !== "session") {
-    const box = placeSpan(axis, lane.start - lane.lengthMs, lane.start);
+    const box = placeSpan(axis, lane.prevStart, lane.start);
     if (box !== null) {
       nodes.push(
         <WindowBar
@@ -128,7 +128,7 @@ export function LaneBars(props: {
   }
 
   if (lane.phase === "current") {
-    const box = placeSpan(axis, lane.end, lane.end + lane.lengthMs);
+    const box = placeSpan(axis, lane.end, lane.nextEnd);
     if (box !== null) {
       nodes.push(
         <WindowBar
@@ -140,7 +140,7 @@ export function LaneBars(props: {
           text={
             kind === "session"
               ? "Starts On Next Use"
-              : `Next · ${shortDay(lane.end + lane.lengthMs)}`
+              : `Next · ${shortDay(lane.nextEnd)}`
           }
         />,
       );
