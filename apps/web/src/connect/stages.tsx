@@ -290,15 +290,12 @@ export function SignInStage(props: StageProps) {
   }
 }
 
-/** The Check step: the sign-in was accepted and Headroom looks at what the account reports. */
-export function CheckStage(props: { readonly onCancel: () => void }) {
+/** The Check step: the sign-in was accepted and Headroom looks at what the account reports. It is too late to cancel. */
+export function CheckStage() {
   return (
     <div className="stage">
       <Lead>Signed in. Checking this account's limits.</Lead>
       <div className="sk bar" style={{ width: "40%" }} />
-      <div className="row">
-        <CancelButton onCancel={props.onCancel} />
-      </div>
     </div>
   );
 }

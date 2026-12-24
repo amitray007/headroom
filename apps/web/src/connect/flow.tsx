@@ -333,7 +333,7 @@ export function ConnectFlow(props: FlowProps) {
           </div>
         </div>
       ) : null}
-      {attempt !== null && checking ? <CheckStage onCancel={cancel} /> : null}
+      {attempt !== null && checking ? <CheckStage /> : null}
       {attempt !== null && waiting && method !== null ? (
         <SignInStage
           key={attempt.nextStep?.kind ?? "waiting"}
