@@ -137,10 +137,10 @@ export class CollectionService {
     try {
       result = await connector.collect(credential, identity);
     } catch (error) {
-      const classified = connector.classify(error);
+      const failure = connector.classify(error);
       // Reactive refresh: one refresh and one retry on an authentication failure.
       if (
-        classified.category === "authentication_required" &&
+        failure.category === "authentication_required" &&
         record.refreshState !== "not_refreshable"
       ) {
         const refreshed = await this.refresh(connection, connector, credential, runId);
@@ -153,10 +153,10 @@ export class CollectionService {
             return rejected(connector.classify(retryError));
           }
         } else {
-          return rejected(classified);
+          return rejected(failure);
         }
       } else {
-        return rejected(classified);
+        return rejected(failure);
       }
     }
 

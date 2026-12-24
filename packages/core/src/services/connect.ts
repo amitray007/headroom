@@ -326,7 +326,8 @@ export class ConnectService {
 
   /**
    * Move the connection the owner chose to reconnect to the identity just read, where the strict
-   * check would refuse the same account: a row the startup upgrade skipped still has its older key.
+   * check would refuse the same account: a row the startup upgrade skipped still has its older key,
+   * and a key-based identity changes with every new key.
    */
   private rekeyBeforeReconnect(
     connectionId: string,
@@ -341,6 +342,11 @@ export class ConnectService {
       (row.providerAccountId === identity.providerAccountId &&
         row.workspaceId === identity.workspaceId)
     ) {
+      return;
+    }
+    if (isKeyReplacement(row, identity)) {
+      if (!connections.findByIdentity(row.provider, identity, row.scope))
+        connections.rekey(row.id, identity);
       return;
     }
     try {
@@ -602,6 +608,13 @@ function safeClassify(connector: Connector, error: unknown): ClassifiedError {
   } catch {
     return classifyUnknown(error);
   }
+}
+
+/** Whether both identities are fingerprints of a key, `<kind>:<fingerprint>`, of the same kind. */
+function isKeyReplacement(row: ConnectionRow, identity: Identity): boolean {
+  if (identity.assurance !== "weak" || row.workspaceId !== identity.workspaceId) return false;
+  const [kind, fingerprint] = identity.providerAccountId.split(":", 2);
+  return fingerprint !== undefined && row.providerAccountId.startsWith(`${kind}:`);
 }
 
 /** One refresh call. A throw counts as a transient failure. */

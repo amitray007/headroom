@@ -115,7 +115,7 @@ Transient failures can continue for days while the connection stays `ready`. The
 
 ## Reconnect
 
-Reconnect starts an attempt with the existing connection id. The new credentials must resolve to the same provider account id and workspace; a mismatch ends the attempt as `failed` with `identity_changed` and offers the owner Connect as a new connection instead. On success the credential row is replaced, `reconnect_reason` is cleared, the capabilities are re-read, and history continues unbroken.
+Reconnect starts an attempt with the existing connection id. The new credentials must resolve to the same provider account id and workspace; a mismatch ends the attempt as `failed` with `identity_changed` and offers the owner Connect as a new connection instead. One exception: an account known only by the fingerprint of its key (Vercel AI Gateway) moves to the new key, unless another connection already has that key. On success the credential row is replaced, `reconnect_reason` is cleared, the capabilities are re-read, and history continues unbroken.
 
 What the owner re-enters depends on the method:
 

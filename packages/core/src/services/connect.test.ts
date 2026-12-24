@@ -395,8 +395,8 @@ describe("ConnectService", () => {
       return service.begin({ provider: "codex", method: "import" });
     };
     expect((await paste()).state).toBe("succeeded");
-    const [linked] = connections.list();
-    connections.delete(linked!.id);
+    const [first] = connections.list();
+    connections.delete(first!.id);
     expect((await paste()).state).toBe("failed");
     expect(answers).toHaveLength(0);
     expect(connections.list()).toHaveLength(0);
@@ -546,6 +546,49 @@ function identityOf(
 ): Identity {
   return { providerAccountId, workspaceId: null, label: "Fake", assurance };
 }
+
+/** A disconnected account known only by the fingerprint of its key. */
+async function keyed() {
+  const ctx = setup();
+  const paste = (identity: Identity, connectionId?: string) => {
+    ctx.connector.identityResult = identity;
+    ctx.connector.beginQueue.push({ status: "credentials", credential: credentialFixture() });
+    return ctx.service.begin({
+      provider: "codex",
+      method: "import",
+      ...(connectionId ? { connectionId } : {}),
+    });
+  };
+  const id = (await paste(identityOf("api-key:old", "weak"))).connectionId!;
+  ctx.connections.requireReconnect(id, "token_rejected");
+  return { ...ctx, paste, id };
+}
+
+describe("Reconnect with a new key", () => {
+  test("moves the chosen connection to the new key", async () => {
+    const { connections, paste, id } = await keyed();
+    expect((await paste(identityOf("api-key:new", "weak"), id)).state).toBe("succeeded");
+    expect(connections.list()).toHaveLength(1);
+    expect(connections.get(id)).toMatchObject({ providerAccountId: "api-key:new", state: "ready" });
+  });
+
+  test("is refused when another connection has that key, or the identity is not a key's", async () => {
+    const { connections, paste, id } = await keyed();
+    await paste(identityOf("api-key:other", "weak"));
+    for (const identity of [
+      identityOf("api-key:other", "weak"),
+      identityOf("api-key:new", "strong"),
+      identityOf("acct-9", "weak"),
+    ]) {
+      // eslint-disable-next-line no-await-in-loop -- one attempt at a time on the same connection
+      expect((await paste(identity, id)).error).toContain("identity_mismatch");
+    }
+    expect(connections.get(id)).toMatchObject({
+      providerAccountId: "api-key:old",
+      state: "reconnect_required",
+    });
+  });
+});
 
 const legacy: Identity = {
   providerAccountId: "ws-1",
