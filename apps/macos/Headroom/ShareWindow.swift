@@ -63,7 +63,7 @@ struct ShareView: View {
 
   private func snapshot(_ rows: [LedgerRow]) -> ShareSnapshot {
     ShareSnapshot(
-      rows: rows, selected: session.selected, options: session.options, now: model.now, view: view)
+      rows: rows, selected: session.selected, options: session.options, view: view)
   }
 
   var body: some View {

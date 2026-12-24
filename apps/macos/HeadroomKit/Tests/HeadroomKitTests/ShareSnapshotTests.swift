@@ -26,17 +26,17 @@ private func ids(_ rows: [LedgerRow], _ accounts: String...) -> Set<String> {
 }
 
 private func snapshot(
-  _ rows: [LedgerRow], _ selected: Set<String>, now: Date,
+  _ rows: [LedgerRow], _ selected: Set<String>,
   _ change: (inout ShareOptions) -> Void = { _ in }
 ) -> ShareSnapshot {
   var options = ShareOptions()
   change(&options)
-  return ShareSnapshot(rows: rows, selected: selected, options: options, now: now, timeZone: utc)
+  return ShareSnapshot(rows: rows, selected: selected, options: options, timeZone: utc)
 }
 
 @Test func shareKeepsThePopoverOrderAndOnlyThePickedAccounts() throws {
-  let (rows, now) = try rows()
-  let share = snapshot(rows, ids(rows, "codex-work", "claude-side", "cursor"), now: now)
+  let (rows, _) = try rows()
+  let share = snapshot(rows, ids(rows, "codex-work", "claude-side", "cursor"))
   let order = rows.map(\.id).filter {
     ids(rows, "codex-work", "claude-side", "cursor").contains($0)
   }
@@ -44,18 +44,18 @@ private func snapshot(
 }
 
 @Test func shareTitlesFollowTheScope() throws {
-  let (rows, now) = try rows()
-  if case .all(let providers) = snapshot(rows, Set(rows.map(\.id)), now: now).title {
+  let (rows, _) = try rows()
+  if case .all(let providers) = snapshot(rows, Set(rows.map(\.id))).title {
     #expect(providers.count == Set(rows.map { $0.item.account.provider }).count)
   } else {
     Issue.record("Every account should title the picture All accounts")
   }
   #expect(
-    snapshot(rows, ids(rows, "codex-work", "codex-personal"), now: now).title == .provider("codex"))
-  let one = snapshot(rows, ids(rows, "cursor"), now: now)
+    snapshot(rows, ids(rows, "codex-work", "codex-personal")).title == .provider("codex"))
+  let one = snapshot(rows, ids(rows, "cursor"))
   #expect(one.title == .account(one.entries[0]))
   guard
-    case .some(let count, let providers) = snapshot(rows, ids(rows, "cursor", "grok"), now: now)
+    case .some(let count, let providers) = snapshot(rows, ids(rows, "cursor", "grok"))
       .title
   else {
     Issue.record("Two providers should title the picture by count")
@@ -68,38 +68,38 @@ private func snapshot(
 @Test func shareHidesEmailsByDefaultAndShowsThemOnRequest() throws {
   let (rows, now) = try rows(identity: "ines@example.com")
   let picked = ids(rows, "claude-max")
-  #expect(snapshot(rows, picked, now: now).entries[0].detail == "Max 5x")
+  #expect(snapshot(rows, picked).entries[0].detail == "Max 5x")
   #expect(
-    snapshot(rows, picked, now: now) { $0.hideEmails = false }.entries[0].detail
+    snapshot(rows, picked) { $0.hideEmails = false }.entries[0].detail
       == "Max 5x · ines@example.com")
 }
 
 @Test func hiddenNamesNumberAccountsWithinTheirProvider() throws {
-  let (rows, now) = try rows()
-  let all = snapshot(rows, Set(rows.map(\.id)), now: now) { $0.hideNames = true }
+  let (rows, _) = try rows()
+  let all = snapshot(rows, Set(rows.map(\.id))) { $0.hideNames = true }
   let codex = all.entries.filter { $0.provider == "codex" }.map(\.name)
   #expect(codex.sorted() == ["Account 1", "Account 2"])
   #expect(all.entries.allSatisfy { $0.name.hasPrefix("Account ") })
   // The number belongs to the account, not to its place among the picked ones.
   let second = try #require(rows.filter { $0.item.account.provider == .codex }.last)
-  let alone = snapshot(rows, [second.id], now: now) { $0.hideNames = true }
+  let alone = snapshot(rows, [second.id]) { $0.hideNames = true }
   #expect(alone.entries[0].name == "Account 2")
 }
 
 @Test func shortNamesSayTheAccountOnlyWhenTheProviderRepeats() throws {
-  let (rows, now) = try rows()
-  let share = snapshot(rows, ids(rows, "codex-work", "codex-personal", "cursor"), now: now)
+  let (rows, _) = try rows()
+  let share = snapshot(rows, ids(rows, "codex-work", "codex-personal", "cursor"))
   #expect(share.entries.first { $0.provider == "cursor" }?.shortName == "Cursor")
   #expect(
     Set(share.entries.filter { $0.provider == "codex" }.map(\.shortName)) == ["Work", "Personal"])
 }
 
 @Test func hidingMoneyDropsChargesAndTurnsABalanceIntoAPercent() throws {
-  let (rows, now) = try rows()
+  let (rows, _) = try rows()
   let picked = ids(rows, "cursor", "codex-personal", "codex-work", "vercel")
-  let shown = snapshot(rows, picked, now: now)
+  let shown = snapshot(rows, picked)
   #expect(shown.entries.first { $0.id.hasSuffix("/cursor") }?.extra?.value == "$12.40")
-  let hidden = snapshot(rows, picked, now: now) { $0.hideMoney = true }
+  let hidden = snapshot(rows, picked) { $0.hideMoney = true }
   #expect(hidden.entries.first { $0.id.hasSuffix("/cursor") }?.extra == nil)
   #expect(hidden.entries.first { $0.id.hasSuffix("/codex-personal") }?.extra == nil)
   // Banked resets are not money.
@@ -111,8 +111,8 @@ private func snapshot(
 }
 
 @Test func tightestMeterPutsOutFirstThenLow() throws {
-  let (rows, now) = try rows()
-  let share = snapshot(rows, ids(rows, "codex-personal", "claude-side", "claude-max"), now: now)
+  let (rows, _) = try rows()
+  let share = snapshot(rows, ids(rows, "codex-personal", "claude-side", "claude-max"))
   #expect(share.entries.first { $0.id.hasSuffix("/codex-personal") }?.tone == .out)
   let side = try #require(share.entries.first { $0.id.hasSuffix("/claude-side") })
   #expect(side.tone == .tight)
@@ -135,24 +135,33 @@ private func snapshot(
 }
 
 @Test func spotlightFallsBackToLedgerPastThreeAccounts() throws {
-  let (rows, now) = try rows()
+  let (rows, _) = try rows()
   let three = ids(rows, "cursor", "grok", "copilot")
-  #expect(snapshot(rows, three, now: now) { $0.style = .spotlight }.style == .spotlight)
+  #expect(snapshot(rows, three) { $0.style = .spotlight }.style == .spotlight)
   let four = three.union(ids(rows, "vercel"))
-  #expect(snapshot(rows, four, now: now) { $0.style = .spotlight }.style == .ledger)
+  #expect(snapshot(rows, four) { $0.style = .spotlight }.style == .ledger)
 }
 
-@Test func stampShowsTheTimeUnlessTurnedOff() throws {
+@Test func stampShowsTheOldestReadingUnlessTurnedOff() throws {
   let (rows, now) = try rows()
-  let stamp = try #require(snapshot(rows, ids(rows, "cursor"), now: now).stamp)
-  #expect(stamp.contains(Formatting.clock(now, timeZone: utc)))
-  #expect(snapshot(rows, ids(rows, "cursor"), now: now) { $0.showTime = false }.stamp == nil)
+  var aged = rows
+  let index = try #require(rows.firstIndex { $0.item.account.id == "cursor" })
+  var account = rows[index].item.account
+  let read = now.addingTimeInterval(-5 * 3600)
+  account.observedAt = Int(read.timeIntervalSince1970 * 1000)
+  aged[index] = LedgerRow(
+    column: RoomColumn(
+      item: AccountItem(snapshot: rows[index].item.snapshot, account: account), now: now),
+    now: now, timeZone: utc)
+  let stamp = try #require(snapshot(aged, ids(aged, "cursor", "codex-work")).stamp)
+  #expect(stamp.contains(Formatting.clock(read, timeZone: utc)))
+  #expect(snapshot(rows, ids(rows, "cursor")) { $0.showTime = false }.stamp == nil)
 }
 
 @Test func oneAccountTallyNamesOnlyTrouble() throws {
-  let (rows, now) = try rows()
-  #expect(snapshot(rows, ids(rows, "grok"), now: now).tally == "")
-  #expect(snapshot(rows, ids(rows, "codex-personal"), now: now).tally == "1 out")
+  let (rows, _) = try rows()
+  #expect(snapshot(rows, ids(rows, "grok")).tally == "")
+  #expect(snapshot(rows, ids(rows, "codex-personal")).tally == "1 out")
 }
 
 @Test func privacyModeHidesNamesAndMoneyInAShare() {
@@ -183,9 +192,9 @@ private func snapshot(
 }
 
 @Test func limitChoiceShowsOnlyThatWindow() throws {
-  let (rows, now) = try rows()
+  let (rows, _) = try rows()
   let picked = ids(rows, "claude-side", "cursor")
-  let session = snapshot(rows, picked, now: now) { $0.window = .session }
+  let session = snapshot(rows, picked) { $0.window = .session }
   let side = try #require(session.entries.first { $0.id.hasSuffix("/claude-side") })
   #expect(side.meters.map(\.label) == ["Session"])
   #expect(side.tightest?.label == "Session")
@@ -193,7 +202,7 @@ private func snapshot(
   // Cursor has no session window, so it keeps its monthly limit.
   let cursor = try #require(session.entries.first { $0.id.hasSuffix("/cursor") })
   #expect(cursor.meters.map(\.label) == ["Included, billing cycle"])
-  let weekly = snapshot(rows, picked, now: now) { $0.window = .weekly }
+  let weekly = snapshot(rows, picked) { $0.window = .weekly }
   let sideWeekly = try #require(weekly.entries.first { $0.id.hasSuffix("/claude-side") })
   #expect(sideWeekly.meters.map(\.label) == ["Weekly"])
   #expect(sideWeekly.tone == .tight)
