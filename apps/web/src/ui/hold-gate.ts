@@ -1,7 +1,7 @@
 /** How long a press must last before the action runs. The same with Reduce Motion, which drops only the fill. */
-export const holdMs = 1200;
+const holdMs = 1200;
 /** The shortest time a success shows. The server reads the account again before it answers, so newer data comes at once. */
-export const okMs = 1600;
+const okMs = 1600;
 
 export type HoldPhase = "idle" | "holding" | "requesting" | "ok" | "failed" | "unknown";
 

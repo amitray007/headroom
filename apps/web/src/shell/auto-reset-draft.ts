@@ -16,7 +16,7 @@ function withinWindow(rule: AutoResetRule): AutoResetRule {
 const same = (a: AutoResetRule, b: AutoResetRule): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
-export interface AutoResetDraftState {
+interface AutoResetDraftState {
   readonly rule: AutoResetRule;
   /** Why the last save failed. */
   readonly failure: unknown;
