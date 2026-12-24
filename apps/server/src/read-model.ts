@@ -1,6 +1,7 @@
 import { createHistoryReader, type HistoryReader } from "@headroom/core";
 import { buildAppFeed, buildAppStatus } from "@headroom/view-model/app-feed";
 import type { History } from "@headroom/view-model/history";
+import { refreshFailed } from "@headroom/view-model/labels";
 
 import type { AppContext } from "./bootstrap.ts";
 import { overviewConnections } from "./overview-model.ts";
@@ -49,9 +50,20 @@ export function currentAppFeed(ctx: AppContext, now: number, tzOffsetMinutes: nu
 /** The feed's accounts and summary as of `now`, without notices, for the MCP status tool. */
 export function currentAppStatus(ctx: AppContext, now: number) {
   const settings = ctx.settings.get();
+  const connections = overviewConnections(ctx, now);
+  const health = new Map(
+    connections.map((connection) => [
+      connection.id,
+      {
+        failed: refreshFailed(connection.latestRun),
+        intervalMs: connection.slowedIntervalMs ?? settings.refreshIntervalMinutes * 60_000,
+      },
+    ]),
+  );
   return {
+    health,
     ...buildAppStatus({
-      connections: overviewConnections(ctx, now),
+      connections,
       providerOrder: ctx.order.providerOrder(),
       generatedAt: now,
       wallet: { ...ctx.wallet.book(), displayCurrency: settings.walletCurrency },

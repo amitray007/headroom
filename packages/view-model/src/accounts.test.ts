@@ -148,14 +148,14 @@ describe("a reset that passed since the reading", () => {
   });
 });
 
-describe("a session with no reset time", () => {
-  const session = (used: number) =>
-    connection("claude", { metrics: [percent("five_hour", used, { scope: "window:18000s" })] });
+const fiveHour = (used: number) =>
+  connection("claude", { metrics: [percent("five_hour", used, { scope: "window:18000s" })] });
 
+describe("a session with no reset time", () => {
   test("is not started only when nothing is used", () => {
-    expect(roomOf(session(0), 0)).toMatchObject({ left: 100 });
-    expect(meterWindows(session(95), 0)[0]?.notStarted).toBe(false);
-    expect(roomOf(session(95), 0).left).toBe(5);
+    expect(roomOf(fiveHour(0), 0)).toMatchObject({ left: 100 });
+    expect(meterWindows(fiveHour(95), 0)[0]?.notStarted).toBe(false);
+    expect(roomOf(fiveHour(95), 0).left).toBe(5);
   });
 });
 

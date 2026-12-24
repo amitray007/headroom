@@ -140,6 +140,8 @@ export const appFeedSchema = z.strictObject({
       interface: interfaceLabelSchema,
       lastSuccessAt: instant.nullable(),
       observedAt: instant.nullable(),
+      /** Two or more refreshes in a row failed. Optional because older servers omit it. */
+      failing: z.boolean().optional(),
       limits: z.array(limitSchema),
       charges: z.array(chargeSchema),
       banked: bankedSchema.nullable(),
@@ -291,6 +293,7 @@ function feedAccounts(connections: readonly OverviewConnection[], generatedAt: n
       interface: connection.interface,
       lastSuccessAt: connection.lastSuccessAt,
       observedAt: connection.snapshot?.observedAt ?? null,
+      failing: (connection.latestRun?.failureStreak ?? 0) >= 2,
       limits: meterWindows(connection, generatedAt).map((window) => {
         const runsOutAt = projectedRunOut(
           connection,

@@ -45,12 +45,29 @@ const rows = [
 ];
 
 describe("pickBest", () => {
+  test("leaves out an account that keeps failing, however much room its old reading shows", () => {
+    const failing = claude("f", "Failing", 0, 0, {
+      latestRun: {
+        startedAt: 1,
+        finishedAt: 2,
+        outcome: "provider_unavailable",
+        retryAfter: null,
+        error: null,
+        failureStreak: 2,
+      },
+    });
+    const mixed = [rowOf(failing, 0), rowOf(claude("a", "Alpha", 50, 50), 0)];
+    expect(pickBest(mixed)).toMatchObject({ counted: 1, outOfDate: 1 });
+    expect(pickBest(mixed).best?.connection.id).toBe("a");
+    expect(sortRows(mixed, defaultSort).map((row) => row.connection.id)).toEqual(["a", "f"]);
+  });
+
   test("takes the active account with the most room", () => {
     const pick = pickBest(rows);
     expect(pick.best?.connection.id).toBe("a");
     expect(pick.next?.connection.id).toBe("b");
     expect(pick.counted).toBe(2);
-    expect(pick.inactive).toBe(1);
+    expect(pick.outOfDate).toBe(1);
   });
 
   test("never recommends an inactive account, even the roomiest", () => {

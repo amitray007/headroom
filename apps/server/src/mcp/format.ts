@@ -10,7 +10,17 @@ import { formatMoney } from "@headroom/view-model/wallet-money";
 type Feed = z.infer<typeof appFeedSchema>;
 type FeedAccount = Feed["accounts"][number];
 /** What the status text reads: the feed without its notices. */
-type Status = Pick<Feed, "generatedAt" | "staleAfterMs" | "accounts" | "summary">;
+type Status = Pick<Feed, "generatedAt" | "staleAfterMs" | "accounts" | "summary"> & {
+  /** How each account's collection is going, keyed by account id. The feed does not carry it. */
+  readonly health: ReadonlyMap<string, AccountHealth>;
+};
+
+export interface AccountHealth {
+  /** The latest refresh ended in a failure. */
+  readonly failed: boolean;
+  /** The interval the account is really refreshed on. */
+  readonly intervalMs: number;
+}
 
 type HistoryAccount = Pick<AccountStory, "id" | "provider" | "name" | "plan">;
 
@@ -49,9 +59,14 @@ function headerOf(account: FeedAccount, feed: Status): string {
   if (state !== null) {
     parts.push(account.reconnectReason === null ? state : `${state} (${account.reconnectReason})`);
   }
+  const health = feed.health.get(account.id);
+  const failed = health?.failed === true;
+  const live = account.state === "ready" || account.state === "partial";
+  if (failed && live) parts.push("refresh failing");
   const lastRead = account.observedAt ?? account.lastSuccessAt;
-  const stale = lastRead !== null && feed.generatedAt - lastRead > feed.staleAfterMs;
-  if (lastRead !== null && (state !== null || stale)) {
+  const limitMs = Math.min(feed.staleAfterMs, 2 * (health?.intervalMs ?? Infinity));
+  const old = lastRead !== null && feed.generatedAt - lastRead > limitMs;
+  if (lastRead !== null && (state !== null || failed || old)) {
     parts.push(`last read ${age(lastRead, feed.generatedAt).toLowerCase()}`);
   }
   return parts.join(" · ");

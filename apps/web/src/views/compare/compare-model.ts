@@ -1,6 +1,7 @@
 import type { OverviewConnection } from "../../api.ts";
 import {
   isInactive,
+  isOutOfDate,
   leftOf,
   meterWindows,
   roomOf,
@@ -34,6 +35,8 @@ export interface Row {
   /** The plan in words, such as "Pro"; null when unknown. */
   readonly plan: string | null;
   readonly inactive: boolean;
+  /** Its figures cannot be taken as current, so it is shown but not counted. */
+  readonly outOfDate: boolean;
   readonly room: Room;
   readonly windows: readonly MeterWindow[];
   readonly balance: Balance | null;
@@ -58,6 +61,7 @@ export function rowOf(connection: OverviewConnection, now: number): Row {
     name: accountName(connection),
     plan: planLabel(connection.plan),
     inactive: isInactive(connection),
+    outOfDate: isOutOfDate(connection),
     room: roomOf(connection, now),
     windows,
     balance: windows.length === 0 ? balanceOf(connection, now) : null,
@@ -140,7 +144,7 @@ export function nextSort(sort: Sort, key: string): Sort {
 }
 
 /**
- * Rows by a column. Inactive accounts always come last, and an unknown value comes after every known one, in
+ * Rows by a column. Out-of-date accounts always come last, and an unknown value comes after every known one, in
  * either direction. Equal values keep the saved order.
  */
 export function sortRows(rows: readonly Row[], sort: Sort): Row[] {
@@ -148,7 +152,7 @@ export function sortRows(rows: readonly Row[], sort: Sort): Row[] {
   const number = (row: Row): number | null =>
     sort.key === "room" ? row.room.left : columnLeft(row, sort.key);
   return rows.toSorted((a, b) => {
-    if (a.inactive !== b.inactive) return a.inactive ? 1 : -1;
+    if (a.outOfDate !== b.outOfDate) return a.outOfDate ? 1 : -1;
     if (sort.key === "name")
       return sign * a.name.localeCompare(b.name, "en", { sensitivity: "base" });
     const x = number(a);
@@ -161,29 +165,29 @@ export function sortRows(rows: readonly Row[], sort: Sort): Row[] {
 // ---------- the recommendation ----------
 
 export interface Pick {
-  /** The active account with the most room, or null when none can be told. */
+  /** The current account with the most room, or null when none can be told. */
   readonly best: Row | null;
   /** The runner-up, for the tooltip. */
   readonly next: Row | null;
-  /** How many active accounts have a known room. */
+  /** How many current accounts have a known room. */
   readonly counted: number;
-  /** Accounts that were not counted because they are paused or need a new sign-in. */
-  readonly inactive: number;
+  /** Accounts that were not counted because their figures are out of date. */
+  readonly outOfDate: number;
 }
 
 /**
- * The account to use now: the active one with the most room left. Inactive accounts are never picked, and an
+ * The account to use now: the current one with the most room left. Out-of-date accounts are never picked, and an
  * account with no known room is not ranked. Plans differ in size, so this compares shares, not amounts.
  */
 export function pickBest(rows: readonly Row[]): Pick {
   const ranked = rows
-    .filter((row) => !row.inactive && row.room.left !== null)
+    .filter((row) => !row.outOfDate && row.room.left !== null)
     .toSorted((a, b) => (b.room.left ?? 0) - (a.room.left ?? 0));
   return {
     best: ranked[0] ?? null,
     next: ranked[1] ?? null,
     counted: ranked.length,
-    inactive: rows.filter((row) => row.inactive).length,
+    outOfDate: rows.filter((row) => row.outOfDate).length,
   };
 }
 

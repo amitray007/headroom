@@ -1,3 +1,4 @@
+import { refreshFailed } from "./labels.ts";
 import type { Metric, OverviewConnection } from "./overview.ts";
 import { fallbackPrimaryKeys, presentPanel, type Cell } from "./present.ts";
 import { toneOf, type Tone } from "./tone.ts";
@@ -21,6 +22,15 @@ const cycleMinSeconds = 25 * 86_400;
 /** The account is not being read right now: paused by the owner, or it needs a new sign-in. */
 export function isInactive(connection: Pick<OverviewConnection, "state">): boolean {
   return connection.state === "paused" || connection.state === "reconnect_required";
+}
+
+/** The figures cannot be taken as current: not being read, read too long ago, or failing twice or more in a row. */
+export function isOutOfDate(
+  connection: Pick<OverviewConnection, "state" | "stale" | "latestRun">,
+): boolean {
+  const run = connection.latestRun;
+  const failing = refreshFailed(run) && (run?.failureStreak ?? 0) >= 2;
+  return isInactive(connection) || connection.stale || failing;
 }
 
 /** One meter, named the way the panel names it. */

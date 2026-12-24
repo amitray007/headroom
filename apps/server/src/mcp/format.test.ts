@@ -48,7 +48,8 @@ const account = (over: Partial<FeedAccount> = {}): FeedAccount => ({
   ...over,
 });
 
-const feed = (accounts: FeedAccount[], summary: Partial<Feed["summary"]> = {}): Feed => ({
+const feed = (accounts: FeedAccount[], summary: Partial<Feed["summary"]> = {}) => ({
+  health: new Map<string, { failed: boolean; intervalMs: number }>(),
   apiVersion: 1,
   serverVersion: "0.0.0",
   generatedAt: now,
@@ -60,6 +61,14 @@ const feed = (accounts: FeedAccount[], summary: Partial<Feed["summary"]> = {}): 
   summary: { monthlyPlanTotal: null, extraSpend: [], nextLimitBack: null, ...summary },
   notices: [],
 });
+
+const status = (accounts: FeedAccount[], health: [string, boolean, number][]) => ({
+  ...feed(accounts),
+  health: new Map(health.map(([id, failed, intervalMs]) => [id, { failed, intervalMs }])),
+});
+
+const headerAfter = (failed: boolean, intervalMs: number) =>
+  formatStatus(status([account()], [["a1", failed, intervalMs]]));
 
 describe("formatStatus", () => {
   test("prints each limit variant, charge, banked line and footers", () => {
@@ -177,6 +186,16 @@ describe("formatStatus", () => {
     );
     expect(text).toContain("  Weekly Pool (7 days): 30% left, resets in");
     expect(text).toContain("  Grok Code (share of pool): 45% used, resets in");
+  });
+
+  test("says an account is failing, or older than two refreshes, and how old it is", () => {
+    expect(headerAfter(false, hour)).toBe("claude · Work (Max) · private API");
+    expect(headerAfter(true, hour)).toBe(
+      "claude · Work (Max) · private API · refresh failing · last read 1 h ago",
+    );
+    expect(headerAfter(false, hour / 4)).toBe(
+      "claude · Work (Max) · private API · last read 1 h ago",
+    );
   });
 
   test("marks a private metric on an official account", () => {

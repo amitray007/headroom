@@ -44,6 +44,18 @@ function build(
   });
 }
 
+const failedRun = (failureStreak: number) => ({
+  startedAt: now,
+  finishedAt: now,
+  outcome: "provider_unavailable" as const,
+  retryAfter: null,
+  error: null,
+  failureStreak,
+});
+
+const failingAfter = (streak: number) =>
+  build([connection("claude", { latestRun: failedRun(streak) })]).accounts[0]?.failing;
+
 describe("app feed", () => {
   test("all demo providers parse, with only explicit public fields", () => {
     for (const seed of [1, 2, 42]) {
@@ -431,6 +443,10 @@ describe("app feed", () => {
       runsOutAt: null,
     });
     expect(feed.notices).toEqual([]);
+  });
+
+  test("an account is failing after two failed refreshes in a row", () => {
+    expect([failingAfter(1), failingAfter(2)]).toEqual([false, true]);
   });
 
   test("a notice carries read when its id is in the read set, whatever the offset", () => {

@@ -71,14 +71,14 @@ function nextWords(next: Row, look: Look): string {
 }
 
 function whyNone(pick: Pick, total: number, provider: string): string {
-  if (pick.inactive === total) {
-    return `No account is ready. Every ${provider} account is paused or needs a new sign-in.`;
+  if (pick.outOfDate === total) {
+    return `Nothing to recommend. Every ${provider} account is paused, needs a new sign-in or has old figures.`;
   }
   return "No account reports how much room it has left yet.";
 }
 
 /**
- * One slim line that names the account to use now and why: the active account with the most room. Inactive
+ * One slim line that names the account to use now and why: the current account with the most room. Out-of-date
  * accounts are never named. With no candidate it says so, calmly.
  */
 export function Recommended(props: {
