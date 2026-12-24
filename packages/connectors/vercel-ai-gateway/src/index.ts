@@ -41,13 +41,23 @@ export interface VercelConnectorOptions {
   readonly spendDays?: number;
 }
 
-/** The spend report is billed per query, so a key asks for it at most this often. */
-const spendQueryMs = 12 * 60 * 60_000;
+const hourMs = 60 * 60_000;
+/** The spend report is billed per query, so an answer, total or refusal, stands this long. */
+const spendQueryMs = 12 * hourMs;
+/** A temporary failure answers nothing, so it is asked again sooner. */
+const spendRetryMs = hourMs;
+/** A total kept through temporary failures is marked with the failure once it is older than this. */
+const spendStaleMs = 24 * hourMs;
 
-/** What the last spend query gave: a total, or why there is none. */
+/** What a spend read gives: a total, why it is missing or old, or both. */
 interface SpendReading {
   readonly total: string | null;
   readonly failure: ClassifiedError | null;
+}
+
+interface CachedSpend extends SpendReading {
+  readonly totalAt: number;
+  readonly nextQueryAt: number;
 }
 
 const credentialSchema = z.object({ apiKey: z.string().min(1) });
@@ -72,7 +82,7 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
   }
 
   /** Kept by key fingerprint, in memory only: a restart costs one more query. */
-  const spendCache = new Map<string, SpendReading & { readonly queriedAt: number }>();
+  const spendCache = new Map<string, CachedSpend>();
 
   async function querySpend(apiKey: string, at: number): Promise<SpendReading> {
     // Both dates are included, so the range starts one day less than its length back.
@@ -104,16 +114,33 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
     }
   }
 
+  async function refreshSpend(
+    apiKey: string,
+    at: number,
+    cached: CachedSpend | undefined,
+  ): Promise<CachedSpend> {
+    const reading = await querySpend(apiKey, at);
+    if (reading.failure?.class !== "transient")
+      return { ...reading, totalAt: at, nextQueryAt: at + spendQueryMs };
+    // A temporary failure says nothing new, so an earlier total stands.
+    return {
+      total: cached?.total ?? null,
+      totalAt: cached?.totalAt ?? at,
+      failure: reading.failure,
+      nextQueryAt: at + spendRetryMs,
+    };
+  }
+
   async function readSpend(apiKey: string, at: number): Promise<SpendReading> {
     const key = fingerprintOf(apiKey);
-    const cached = spendCache.get(key);
-    if (cached && at - cached.queriedAt < spendQueryMs) return cached;
-    const fresh = await querySpend(apiKey, at);
-    // A temporary failure says nothing new, so an earlier total stands until the next query.
-    const kept =
-      fresh.failure?.class === "transient" && cached && cached.total !== null ? cached : fresh;
-    spendCache.set(key, { total: kept.total, failure: kept.failure, queriedAt: at });
-    return kept;
+    let cached = spendCache.get(key);
+    if (!cached || at >= cached.nextQueryAt) {
+      cached = await refreshSpend(apiKey, at, cached);
+      spendCache.set(key, cached);
+    }
+    const { total, totalAt, failure } = cached;
+    const recent = total !== null && at - totalAt <= spendStaleMs;
+    return { total, failure: recent ? null : failure };
   }
 
   return {
@@ -216,7 +243,8 @@ export function createVercelConnector(options: VercelConnectorOptions = {}): Con
         scope: "team",
         valueText: spend.total,
         unit: "USD",
-        availability: spend.failure ? spendAvailability(spend.failure) : "available",
+        availability:
+          spend.total === null && spend.failure ? spendAvailability(spend.failure) : "available",
         interface: "official",
       });
       return { observedAt, metrics, failures: spend.failure ? [spend.failure] : [] };

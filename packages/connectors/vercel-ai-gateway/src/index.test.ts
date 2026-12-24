@@ -200,7 +200,21 @@ describe("Vercel AI Gateway connector", () => {
     expect(reads.queries()).toBe(1);
   });
 
-  test("a temporary failure keeps the last total until the next query", async () => {
+  test("a temporary failure with no total is asked again after 1 hour, not 12", async () => {
+    let down = true;
+    const reads = clocked(() =>
+      down ? json({ error: { message: "down" } }, 503) : json({ results: [{ total_cost: 2 }] }),
+    );
+    await reads.readAfter(0);
+    down = false;
+    const waiting = await reads.readAfter(0.5);
+    expect(waiting.spend).toMatchObject({ availability: "temporarily_unavailable" });
+    expect(waiting.failures).toHaveLength(1);
+    expect((await reads.readAfter(0.5)).spend).toMatchObject({ valueText: "2.000000" });
+    expect(reads.queries()).toBe(2);
+  });
+
+  test("a temporary failure keeps the last total, and marks it once it is over 24 hours old", async () => {
     let down = false;
     const reads = clocked(() =>
       down ? json({ error: { message: "down" } }, 503) : json({ results: [{ total_cost: 2 }] }),
@@ -211,7 +225,10 @@ describe("Vercel AI Gateway connector", () => {
     expect(during.spend).toMatchObject({ valueText: "2.000000", availability: "available" });
     expect(during.failures).toEqual([]);
     await reads.readAfter(1);
-    expect(reads.queries()).toBe(2);
+    expect(reads.queries()).toBe(3);
+    const stale = await reads.readAfter(10.5);
+    expect(stale.spend).toMatchObject({ valueText: "2.000000", availability: "available" });
+    expect(stale.failures.map((f) => f.category)).toEqual(["provider_unavailable"]);
   });
 
   test("a rate limit carries no invented wait", async () => {

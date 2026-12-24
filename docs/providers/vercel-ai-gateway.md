@@ -61,7 +61,7 @@ Do not ask for a Vercel personal access token just because it is familiar. It do
 | Interface | Method and endpoint | Label | Use in Headroom |
 | --- | --- | --- | --- |
 | Credits | `getCredits()`, which calls `GET /v1/credits` on `https://ai-gateway.vercel.sh` [S2] | `official` | `balance` and `total_used` for the selected team [S1]. Call first; it is the smallest useful read. |
-| Spend report | `getSpendReport(params)` | `official` | Pro and Enterprise only [S1]. Date range and grouping are separate from credit access. Billed at $5 per 1,000 queries [S3], so it is queried at most once in 12 hours per key, also after a plan refusal; the answer is cached in memory by key fingerprint, and a temporary failure keeps the last total. Credits are read on every refresh. |
+| Spend report | `getSpendReport(params)` | `official` | Pro and Enterprise only [S1]. Date range and grouping are separate from credit access. Billed at $5 per 1,000 queries [S3], so a total or a plan refusal stands for 12 hours per key, cached in memory by key fingerprint, and a temporary failure is asked again after 1 hour. A temporary failure keeps the last total; once that total is over 24 hours old the failure is reported with it. Credits are read on every refresh. |
 | Generation info | `getGenerationInfo` | `official` | Not used. |
 
 The credits endpoint selects the team from a `teamId` or `slug` query parameter. A credential that can access several teams must pass the configured team on every call. Without it the response may describe a different team.
