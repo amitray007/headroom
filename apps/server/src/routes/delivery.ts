@@ -177,6 +177,7 @@ export function deliveryRoutes(ctx: AppContext): Hono<Env> {
       }
     }
     const channel = ctx.channels.update(id, update);
+    if (update.config || (patch.enabled && !current.enabled)) ctx.deliveries.deleteFailed(id);
     return channel ? c.json({ channel: view(channel) }) : c.json({ error: "not_found" }, 404);
   });
 
@@ -194,6 +195,7 @@ export function deliveryRoutes(ctx: AppContext): Hono<Env> {
       config.type === "telegram"
         ? await telegramSend(ctx.fetch, config, telegramTestText)
         : await webhookSend(ctx.fetch, config, { type: "test" }, ctx.now().getTime());
+    if (result.ok) ctx.deliveries.deleteFailed(id);
     return result.ok ? c.json({ ok: true }) : c.json({ error: result.failure }, 502);
   });
 
@@ -204,6 +206,7 @@ export function deliveryRoutes(ctx: AppContext): Hono<Env> {
     if (config.type !== "webhook") return c.json({ error: "unsupported_channel" }, 400);
     const secret = generateWebhookSecret();
     ctx.channels.update(id, { config: { url: config.url, secret } });
+    ctx.deliveries.deleteFailed(id);
     return c.json({ secret });
   });
 

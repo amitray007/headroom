@@ -407,7 +407,7 @@ After every scheduler tick the dispatcher reads the overview, derives the events
 
 ### Retries and the delivery record
 
-`notification_deliveries` holds one row per channel and event id: status, attempt count, failure class, and the next attempt time. A `delivered` or `failed` event is skipped. A `retrying` event is resent once its next attempt time has passed.
+`notification_deliveries` holds one row per channel and event id: status, attempt count, failure class, and the next attempt time. A `delivered` or `failed` event is skipped. A `retrying` event is resent once its next attempt time has passed. A settings change (URL, secret, token or chat), a switch from off to on, or a test send that works deletes the channel's `failed` rows. A notice that is still current then sends again.
 
 | Failed attempt | Wait before the next |
 | --- | --- |
