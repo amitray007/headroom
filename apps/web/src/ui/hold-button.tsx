@@ -10,16 +10,16 @@ import {
 
 import { CheckIcon, ResetIcon } from "../icons.tsx";
 import { cx } from "./cx.ts";
-import { prefersReducedMotion } from "./motion.ts";
+import { createHoldGate, type HoldOutcome, type HoldPhase, type HoldTimers } from "./hold-gate.ts";
 import { Spinner } from "./spinner.tsx";
 import { Swap } from "./swap.tsx";
 
-const holdMs = 1200;
-
-export type HoldPhase = "idle" | "holding" | "requesting" | "ok" | "failed" | "unknown";
-
-/** What `onConfirm` reports. `unknown` means the provider may have acted: never offer a retry. */
-export type HoldOutcome = "ok" | "failed" | "unknown";
+const timers: HoldTimers = {
+  after: (run, ms) => window.setTimeout(run, ms),
+  cancel: (handle) => {
+    if (typeof handle === "number") window.clearTimeout(handle);
+  },
+};
 
 /**
  * A button that acts only after the pointer, Space or Enter is held for 1.2 seconds, so a stray click cannot
@@ -67,50 +67,29 @@ export function HoldButton(props: {
     phase: "idle",
     rewind: false,
   });
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const phaseRef = useRef<HoldPhase>("idle");
   const confirmRef = useRef(onConfirm);
   useEffect(() => {
     confirmRef.current = onConfirm;
   }, [onConfirm]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [gate] = useState(() =>
+    createHoldGate({
+      onPhase: (next, rewind) => setLive({ phase: next, rewind }),
+      timers,
+    }),
+  );
+  useEffect(() => gate.stop, [gate]);
   const settleRef = useRef(settleKey);
   useEffect(() => {
     if (Object.is(settleRef.current, settleKey)) return;
     settleRef.current = settleKey;
-    if (phaseRef.current === "unknown") {
-      phaseRef.current = "idle";
-      setLive({ phase: "idle", rewind: false });
-    }
-  }, [settleKey]);
+    gate.settle();
+  }, [gate, settleKey]);
 
   const phase = preview?.phase ?? live.phase;
-  const set = (next: HoldPhase, rewind = false): void => {
-    phaseRef.current = next;
-    setLive({ phase: next, rewind });
-  };
   const blocked = off || disabled || preview !== undefined;
 
-  const complete = async (): Promise<void> => {
-    set("requesting");
-    let outcome: HoldOutcome;
-    try {
-      outcome = await confirmRef.current();
-    } catch {
-      // The request may have reached the provider, so a throw is not proof of failure.
-      outcome = "unknown";
-    }
-    set(outcome);
-  };
   const start = (): void => {
-    if (blocked || (phaseRef.current !== "idle" && phaseRef.current !== "failed")) return;
-    set("holding");
-    timer.current = setTimeout(() => void complete(), prefersReducedMotion() ? 0 : holdMs);
-  };
-  const cancel = (): void => {
-    if (phaseRef.current !== "holding") return;
-    clearTimeout(timer.current);
-    set("idle", true);
+    if (!blocked) gate.press(() => confirmRef.current());
   };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if ((event.key === " " || event.key === "Enter") && !event.repeat) {
@@ -160,14 +139,14 @@ export function HoldButton(props: {
         onPointerDown={(event) => {
           if (event.button === 0) start();
         }}
-        onPointerUp={cancel}
-        onPointerLeave={cancel}
-        onPointerCancel={cancel}
+        onPointerUp={gate.release}
+        onPointerLeave={gate.release}
+        onPointerCancel={gate.release}
         onKeyDown={onKeyDown}
         onKeyUp={(event) => {
-          if (event.key === " " || event.key === "Enter") cancel();
+          if (event.key === " " || event.key === "Enter") gate.release();
         }}
-        onBlur={cancel}
+        onBlur={gate.release}
         onContextMenu={(event) => event.preventDefault()}
       >
         <Swap swapKey={phase === "holding" ? "idle" : phase} contentClassName="face">
