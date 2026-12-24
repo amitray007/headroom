@@ -202,7 +202,6 @@ describe("Copilot connector", () => {
     });
     expect(await rejection(exhausted.collect(credential, identity))).toMatchObject({
       category: "rate_limited",
-      retryAfterMs: 60_000,
     });
     expect(await unauthorized.refresh(credential)).toEqual({ status: "not_refreshable" });
     expect(await unauthorized.disconnect(credential)).toBe("local_only");

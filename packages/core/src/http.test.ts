@@ -201,24 +201,23 @@ describe("timeoutFetch redirects", () => {
 describe("retryAfterMs", () => {
   const now = Date.parse("2026-10-04T12:00:00Z");
 
-  test("falls back when the header is missing or unreadable", () => {
-    expect(retryAfterMs(respond(429), 60_000, now)).toBe(60_000);
-    expect(retryAfterMs(respond(429), 90_000, now)).toBe(90_000);
-    expect(retryAfterMs(respond(429, { "retry-after": "soon" }), 60_000, now)).toBe(60_000);
+  test("is undefined when the header is missing, unreadable, zero or past", () => {
+    expect(retryAfterMs(respond(429), now)).toBeUndefined();
+    expect(retryAfterMs(respond(429, { "retry-after": "soon" }), now)).toBeUndefined();
+    expect(retryAfterMs(respond(429, { "retry-after": "0" }), now)).toBeUndefined();
+    const past = new Date(now - 10 * 60_000).toUTCString();
+    expect(retryAfterMs(respond(429, { "retry-after": past }), now)).toBeUndefined();
   });
 
   test("honours delta-seconds and HTTP dates inside the clamp", () => {
-    expect(retryAfterMs(respond(429, { "retry-after": "120" }), 60_000, now)).toBe(120_000);
+    expect(retryAfterMs(respond(429, { "retry-after": "120" }), now)).toBe(120_000);
     const date = new Date(now + 5 * 60_000).toUTCString();
-    expect(retryAfterMs(respond(429, { "retry-after": date }), 60_000, now)).toBe(300_000);
+    expect(retryAfterMs(respond(429, { "retry-after": date }), now)).toBe(300_000);
   });
 
   test("clamps to one minute..one hour", () => {
-    expect(retryAfterMs(respond(429, { "retry-after": "0" }), 60_000, now)).toBe(60_000);
-    expect(retryAfterMs(respond(429, { "retry-after": "5" }), 60_000, now)).toBe(60_000);
-    expect(retryAfterMs(respond(429, { "retry-after": "86400" }), 60_000, now)).toBe(3_600_000);
-    const past = new Date(now - 10 * 60_000).toUTCString();
-    expect(retryAfterMs(respond(429, { "retry-after": past }), 60_000, now)).toBe(60_000);
+    expect(retryAfterMs(respond(429, { "retry-after": "5" }), now)).toBe(60_000);
+    expect(retryAfterMs(respond(429, { "retry-after": "86400" }), now)).toBe(3_600_000);
   });
 });
 
@@ -233,6 +232,12 @@ describe("throwForStatus", () => {
     expect(thrown(() => throwForStatus(respond(418), "x")).category).toBe("invalid_response");
     const limited = thrown(() => throwForStatus(respond(429, { "retry-after": "120" }), "x"));
     expect(limited).toMatchObject({ category: "rate_limited", retryAfterMs: 120_000 });
+  });
+
+  test("a slow-down without a wait time carries none", () => {
+    expect(thrown(() => throwForStatus(respond(429), "x")).retryAfterMs).toBeUndefined();
+    const options = { forbiddenIsRateLimit: () => true };
+    expect(thrown(() => throwForStatus(respond(403), "x", options)).retryAfterMs).toBeUndefined();
   });
 
   test("a 403 is a rate limit only when the hook says so", () => {
