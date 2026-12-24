@@ -79,7 +79,8 @@ export function createAuth(options: AuthOptions) {
     session: {
       expiresIn: 30 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
-      cookieCache: { enabled: true, maxAge: 5 * 60 },
+      // A cached session would outlive its revocation on Better Auth's own routes, such as adding a passkey.
+      cookieCache: { enabled: false },
     },
     rateLimit: {
       enabled: options.rateLimit ?? true,

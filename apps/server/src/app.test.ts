@@ -173,8 +173,16 @@ describe("owner sign-up and sign-in", () => {
       headers: { cookie: cookiesFrom(out) || cookie },
     });
     expect(after.status).toBe(401);
-    // The original cookies must stop working at once, not when the cookie cache expires.
-    expect((await app.request(url(ctx, "/api/me"), { headers: { cookie } })).status).toBe(401);
+    // Copied cookies must stop working at once, on Headroom's routes and on Better Auth's own.
+    const reused = await Promise.all(
+      ["/api/me", "/api/auth/passkey/generate-register-options"].map(async (path) => {
+        const response = await app.request(url(ctx, path), {
+          headers: { cookie, origin: url(ctx, "") },
+        });
+        return response.status;
+      }),
+    );
+    expect(reused).toEqual([401, 401]);
   });
 
   test("passkey registration options require a session", async () => {

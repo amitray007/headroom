@@ -13,19 +13,13 @@ export type Env = {
   };
 };
 
-/**
- * Requires a valid Better Auth session; sets `session` on the context. The signed
- * cookie cache is bypassed so sign-out and revocation take effect at once.
- */
+/** Requires a valid Better Auth session; sets `session` on the context. */
 export function requireSession(ctx: AppContext): MiddlewareHandler<Env> {
   return async (c, next) => {
     const headers = new Headers();
     const cookie = c.req.header("cookie");
     if (cookie) headers.set("cookie", cookie);
-    const session = await ctx.auth.api.getSession({
-      headers,
-      query: { disableCookieCache: true },
-    });
+    const session = await ctx.auth.api.getSession({ headers });
     if (!session) return c.json({ error: "authentication_required" }, 401);
     c.set("session", session);
     await next();
