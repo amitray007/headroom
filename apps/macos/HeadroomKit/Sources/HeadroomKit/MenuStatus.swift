@@ -342,15 +342,15 @@ public struct MenuStatus: Equatable, Sendable {
     return reading.left.map { 100 - $0 } ?? -1
   }
 
-  /// The account with the least room that still has some, among those with a current reading;
-  /// the earlier run-out breaks a tie. When none has room, an out account, so the slot says so.
+  /// Among accounts with a current reading and some room: the one projected to run out first,
+  /// then the least room. When none has room, an out account, so the slot says so.
   private static func tightest(_ items: [AccountItem], excluding taken: Set<String>, now: Date)
     -> RoomColumn?
   {
     let current = items.filter { !taken.contains($0.id) }
       .map { RoomColumn(item: $0, now: now) }.filter { $0.quietNote == nil }
-    func rank(_ column: RoomColumn) -> (Double, Date) {
-      (column.leastLeft ?? 100, column.runsOutAt ?? .distantFuture)
+    func rank(_ column: RoomColumn) -> (Date, Double) {
+      (column.runsOutAt ?? .distantFuture, column.percentLeft ?? 100)
     }
     return current.filter(\.hasRoom).min { rank($0) < rank($1) }
       ?? current.first { $0.state == .out }

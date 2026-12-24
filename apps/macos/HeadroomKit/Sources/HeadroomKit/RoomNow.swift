@@ -9,8 +9,6 @@ public struct RoomColumn: Identifiable, Sendable {
   public let state: State
   public let percentLeft: Double?
   public let runsOutAt: Date?
-  /// The least left of the account's own limits, which ranks accounts by room.
-  public let leastLeft: Double?
   /// Why the figures cannot be taken as current ("offline"), or nil when they can.
   public let quietNote: String?
   /// The age of a reading that is not current, or nil when it is.
@@ -22,7 +20,6 @@ public struct RoomColumn: Identifiable, Sendable {
     limit = RoomNow.binding(item.account, now: now)
     percentLeft = limit?.percentLeft.map { min(100, max(0, $0)) }
     runsOutAt = limit.flatMap { RoomNow.projection($0, now: now) }
-    leastLeft = RoomNow.known(item.account, now: now).compactMap(\.percentLeft).min()
     // A sign-in problem has its own message.
     let outOfDate =
       item.account.state != .reconnect_required && item.isOutOfDate(at: now)
