@@ -60,14 +60,14 @@ Each archive holds exactly `headroom` (mode 0755), `LICENSE` and `THIRD_PARTY_NO
 How a build runs:
 
 1. Each leg builds the web UI and the binary, then runs `scripts/smoke-binary.sh`. The script checks `--version` and `--help`, starts the server on a free port with a temporary home, and checks that `/healthz` reports the version and `/` serves the web UI.
-2. The `publish` job runs only after all four legs pass. It writes `SHA256SUMS`, verifies it and uploads the files with `gh release upload --clobber`. A failed leg uploads nothing. Only this job has `contents: write`.
+2. The `publish` job runs only after all four legs pass. It writes `SHA256SUMS`, verifies it and uploads the files. When the release already has all five files, it uploads nothing: Homebrew, npm and PyPI pin the published checksums, and a second build has other checksums. A failed leg uploads nothing. Only this job has `contents: write`.
 3. The release workflow must call `binaries.yml` with `contents: write`, `id-token: write` and `attestations: write`. A called workflow cannot hold more permission than its caller.
 
 Signing: the macOS binaries are signed ad hoc (`codesign --sign -`), which gives Apple silicon the signature it requires to run. They are not notarized. A file downloaded by `curl`, Homebrew, npm or pip gets no quarantine flag, so Gatekeeper does not block it. A file saved by a browser does get the flag; clear it with `xattr -d com.apple.quarantine headroom`.
 
 Provenance: the `publish` job attests the archives with `actions/attest-build-provenance` only while the repository is public. Verify one with `gh attestation verify <archive> --repo amitray007/headroom`.
 
-To rebuild the assets of an existing release, open Actions > Binaries > Run workflow, type the version without the `v` and keep `publish` on. The workflow builds from the tag `vX.Y.Z` and replaces the assets on that release. Turn `publish` off to build and test without uploading.
+To finish a release whose upload failed, open Actions > Binaries > Run workflow, type the version without the `v` and keep `publish` on. The workflow builds from the tag `vX.Y.Z` and replaces an incomplete set of files. It leaves a complete set unchanged; ship a new `fix:` release to replace a bad binary. Turn `publish` off to build and test without uploading.
 
 ## Headroom for Mac
 
@@ -77,7 +77,7 @@ The [release action's output contract](https://github.com/googleapis/release-ple
 
 [macos.yml](../../.github/workflows/macos.yml) tests and builds relevant pull requests and pushes on the `macos-26` arm64 runner. It selects Xcode 26.2 (17C52), Swift 6.2.3 with `xcode-select`, rather than the runner's changing default. See the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md) and [Apple's release notes](https://developer.apple.com/documentation/xcode-release-notes/xcode-26_2-release-notes). A missing Xcode pin fails the job.
 
-Ship the server release first when a Mac release needs a newer server; the Mac release notes then say "Needs server X.Y.Z or later". The CI check `mac:compat` keeps every supported Mac release working with each new server ([Server compatibility](../architecture/mac-app.md#server-compatibility)).
+Merge the server release pull request first when both are open. The Mac app bundles the server and restarts it only when its version number changes, so unreleased server code would run under the old number and an installed app would keep its old server. `scripts/mac-server-ready.sh` fails the Mac release pull request, and the release build, while `apps/server`, `apps/web` or `packages` has a `feat`, `fix`, `perf`, `revert` or breaking commit after the last server tag. If the release build fails on this check, the tag already exists: release the server, delete the unpublished draft and ship the next Mac version. When a Mac release needs a newer server, its release notes say "Needs server X.Y.Z or later". The CI check `mac:compat` keeps every supported Mac release working with each new server ([Server compatibility](../architecture/mac-app.md#server-compatibility)).
 
 After the owner merges a Mac release pull request:
 
