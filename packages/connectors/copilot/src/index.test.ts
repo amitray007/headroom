@@ -177,6 +177,16 @@ describe("Copilot connector", () => {
     ]);
   });
 
+  test("null Free quotas on a paid plan leave its reading alone", async () => {
+    const connector = createCopilotConnector({
+      fetch: fakeFetch({
+        [usageUrl]: () => json({ ...liveShape, limited_user_quotas: null, monthly_quotas: null }),
+      }).fetch,
+    });
+    const result = await connector.collect(credential, identity);
+    expect(result.metrics[0]).toMatchObject({ availability: "available" });
+  });
+
   test("the live individual-plan shape of 2026-10-01 parses and maps to five metrics", async () => {
     const connector = createCopilotConnector({
       fetch: fakeFetch({ [usageUrl]: () => json(liveShape) }).fetch,

@@ -75,9 +75,9 @@ export const usageResponseSchema = z
         used_credits: z.number().nullable().optional(),
         /** Minor units; null, 0 or absent means no cap. */
         monthly_limit: z.number().nullable().optional(),
-        /** The currency of both amounts and its minor-unit digits; US dollars and 2 when absent or null. */
-        currency: z.string().min(1).nullish(),
-        decimal_places: z.number().int().min(0).max(8).nullish(),
+        /** The currency of both amounts and its minor-unit digits, read on their own by `extraUsageMoneySchema`. */
+        currency: z.unknown().optional(),
+        decimal_places: z.unknown().optional(),
       })
       .loose()
       .nullable()
@@ -89,6 +89,15 @@ export const usageResponseSchema = z
   })
   .loose();
 export type UsageResponse = z.infer<typeof usageResponseSchema>;
+
+/** US dollars and 2 digits when absent or null. An odd value leaves the amounts unknown, not the whole read. */
+export const extraUsageMoneySchema = z.object({
+  currency: z
+    .string()
+    .regex(/^[A-Za-z]{3}$/)
+    .nullish(),
+  decimal_places: z.number().int().min(0).max(8).nullish(),
+});
 
 const surfaceSchema = z.union([
   z.string(),

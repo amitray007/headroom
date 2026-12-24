@@ -293,7 +293,11 @@ function freeMetrics(
   resetsAt: number | null,
 ): MetricObservation[] {
   return countKeys.map((key) =>
-    countMetric(key, { entitlement: total[key], remaining: left[key] }, resetsAt),
+    countMetric(
+      key,
+      { entitlement: total[key] ?? undefined, remaining: left[key] ?? undefined },
+      resetsAt,
+    ),
   );
 }
 

@@ -36,7 +36,7 @@ const snapshotSchema = z
   .loose();
 
 const freeQuotaSchema = z
-  .object({ chat: z.number().optional(), completions: z.number().optional() })
+  .object({ chat: z.number().nullish(), completions: z.number().nullish() })
   .loose();
 
 /** `GET /copilot_internal/user`. Loose: unknown fields stay out of the normalized output. */
@@ -46,8 +46,8 @@ export const usageResponseSchema = z
     quota_reset_date: z.string().nullable().optional(),
     token_based_billing: z.boolean().optional(),
     /** Free plans send these three instead of `quota_snapshots`: what is left, the monthly total and the reset. */
-    limited_user_quotas: freeQuotaSchema.optional(),
-    monthly_quotas: freeQuotaSchema.optional(),
+    limited_user_quotas: freeQuotaSchema.nullish(),
+    monthly_quotas: freeQuotaSchema.nullish(),
     limited_user_reset_date: z.string().nullable().optional(),
     quota_snapshots: z
       .object({

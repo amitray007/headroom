@@ -461,6 +461,16 @@ describe("Claude connector", () => {
     ]);
   });
 
+  test("an odd currency leaves only the extra usage amount unknown", async () => {
+    const result = await collectUsage({
+      extra_usage: { is_enabled: true, used_credits: 1250, currency: "", decimal_places: 2 },
+      five_hour: { utilization: 12, resets_at: null },
+    });
+    const byKey = Object.fromEntries(result.metrics.map((m) => [m.providerMetricKey, m]));
+    expect(byKey["five_hour"]).toMatchObject({ valueText: "12" });
+    expect(byKey["extra_usage.used"]).toMatchObject({ valueText: null, availability: "unknown" });
+  });
+
   test.each([
     [{}, "transient"],
     [{ error: "forbidden" }, "transient"],

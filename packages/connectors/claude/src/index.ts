@@ -43,6 +43,7 @@ import {
   claudeCredentialSchema,
   cloudCreditsSchema,
   credentialsFileSchema,
+  extraUsageMoneySchema,
   grantSchema,
   limitSchema,
   prepaidCreditsSchema,
@@ -485,10 +486,11 @@ function percentMetric(
  */
 function extraUsageMetrics(extra: UsageResponse["extra_usage"]): MetricObservation[] {
   if (extra?.is_enabled !== true) return [];
-  const unit = extra.currency?.toUpperCase() ?? "USD";
-  const exponent = extra.decimal_places ?? 2;
-  const used = extra.used_credits ?? undefined;
-  const limit = extra.monthly_limit ?? undefined;
+  const money = extraUsageMoneySchema.safeParse(extra);
+  const unit = money.data?.currency?.toUpperCase() ?? "USD";
+  const exponent = money.data?.decimal_places ?? 2;
+  const used = money.success ? (extra.used_credits ?? undefined) : undefined;
+  const limit = money.success ? (extra.monthly_limit ?? undefined) : undefined;
   const metrics: MetricObservation[] = [
     {
       providerMetricKey: "extra_usage.used",
