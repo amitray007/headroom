@@ -408,7 +408,7 @@ function requireMatchingKey(path: string, openers: readonly (() => unknown)[]): 
   }
   if (unreadable === 0) return;
   throw new Error(
-    `the master key file ${path} does not open the data in the database: it was sealed with another key. ` +
+    `the master key file ${path} does not open the data in the database: it was sealed with another key, or it is damaged. ` +
       "Restore the key file that belongs to this database or point HEADROOM_MASTER_KEY_FILE at it.",
   );
 }

@@ -163,6 +163,8 @@ async function shutdown(signal: string): Promise<void> {
     if (!drained) ctx.log("warn", "a collection was still running at shutdown; leaving it");
     await Promise.race([server.stop(), Bun.sleep(requestDrainMs)]);
     await signInsStopped;
+    // Again, for a sign-in begun while the requests drained.
+    await ctx.runner.killAll();
     ctx.sqlite.close();
   } catch (error) {
     ctx.log("error", `shutdown failed: ${error instanceof Error ? error.name : "unknown"}`);

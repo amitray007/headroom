@@ -494,6 +494,27 @@ describe("New credentials for an account that already works", () => {
     expect(credentials.get(id)).toBeNull();
   });
 
+  test("a file of another account is refused before its refresh token is spent", async () => {
+    const { connector, advance, paste, id } = await linked();
+    advance(pastExpiry);
+    connector.calls.length = 0;
+    connector.identityResult = identityOf("acct-2");
+    expect((await paste("other", id)).error).toContain("identity_mismatch");
+    expect(connector.calls).toEqual(["begin:import", "identity"]);
+  });
+
+  test("the stored file imported again leaves the rotated credential when the check then fails", async () => {
+    const { connector, credentials, advance, paste, id } = await linked();
+    advance(pastExpiry);
+    connector.collectQueue.push(refused());
+    expect((await paste("good")).state).toBe("failed");
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("refreshed").secret);
+    connector.refreshQueue.push({ status: "refreshed", credential: credentialFixture("third") });
+    connector.identityResult = unavailable();
+    expect((await paste("refreshed")).state).toBe("failed");
+    expect(credentials.get(id)?.secret).toEqual(credentialFixture("third").secret);
+  });
+
   test("a first read that gets a 429 keeps the age of the last reading", async () => {
     const { connector, connections, credentials, advance, paste, id } = await linked();
     const lastSuccessAt = connections.get(id)?.lastSuccessAt;

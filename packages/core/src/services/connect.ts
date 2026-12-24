@@ -91,9 +91,9 @@ class CheckFailedError extends Error {
   }
 }
 
-/** The connection lease of one attempt, held until its validation ends. */
+/** The connection leases of one attempt, held until its validation ends. */
 class HeldLease {
-  private connectionId: string | null = null;
+  private readonly held = new Set<string>();
 
   constructor(
     private readonly leases: LeaseStore,
@@ -114,11 +114,11 @@ class HeldLease {
       await Bun.sleep(leasePollMs);
       waited += leasePollMs;
     }
-    this.connectionId = connectionId;
+    this.held.add(connectionId);
   }
 
   release(): void {
-    if (this.connectionId) this.leases.release(this.connectionId, this.holder);
+    for (const connectionId of this.held) this.leases.release(connectionId, this.holder);
   }
 }
 
@@ -391,8 +391,15 @@ export class ConnectService {
     lease: HeldLease,
   ): Promise<string> {
     // Before the refresh: waiting later would leave a rotated token unstored for longer.
-    if (attempt.connectionId) await lease.hold(attempt.connectionId);
+    const due = this.isDue(pasted);
+    const known = attempt.connectionId ?? (due ? this.holderOf(attempt.provider, pasted) : null);
+    if (known) await lease.hold(known);
+    if (due && attempt.connectionId)
+      await this.requireSameAccount(attempt.connectionId, connector, pasted);
+    const shared = known !== null && this.holds(known, pasted);
     const checked = await this.refreshIfDue(connector, pasted);
+    // The refresh also spent the token this connection works with, so it takes the new one whatever follows.
+    if (shared && checked.rotated) this.deps.credentials.put(known, checked.credential, "fresh");
     const identity = await this.identify(connector, checked);
     const target = await this.claim(attempt, connector, checked.credential, identity, scope, lease);
     this.deps.credentials.put(target.connectionId, checked.credential, checked.refreshState);
@@ -400,14 +407,54 @@ export class ConnectService {
     return target.connectionId;
   }
 
+  private holds(connectionId: string, credential: StoredCredential): boolean {
+    const record = this.deps.credentials.read(connectionId);
+    return typeof record === "object" && Bun.deepEquals(record.secret, credential.secret);
+  }
+
+  /** The connection that already works with exactly these credentials: the same file, imported again. */
+  private holderOf(provider: Provider, credential: StoredCredential): string | null {
+    const rows = this.deps.connections.list().filter((row) => row.provider === provider);
+    return rows.find((row) => this.holds(row.id, credential))?.id ?? null;
+  }
+
+  /**
+   * A refresh spends the pasted token, so a file of another account is refused before it. Most providers name the
+   * account in the token itself; one that needs a live token throws here and is checked after the refresh.
+   */
+  private async requireSameAccount(
+    connectionId: string,
+    connector: Connector,
+    credential: StoredCredential,
+  ): Promise<void> {
+    let identity: Identity;
+    try {
+      identity = await connector.identity(credential);
+    } catch {
+      return;
+    }
+    this.rekeyBeforeReconnect(connectionId, connector, credential, identity);
+    const row = this.deps.connections.get(connectionId);
+    if (
+      row &&
+      (row.providerAccountId !== identity.providerAccountId ||
+        row.workspaceId !== identity.workspaceId)
+    ) {
+      const { message } = new IdentityMismatchError();
+      throw new CheckFailedError(classified("identity_mismatch", message));
+    }
+  }
+
+  private isDue({ expiresAt }: StoredCredential): boolean {
+    return expiresAt !== null && expiresAt - this.refreshLeadMs <= this.now().getTime();
+  }
+
   /** An imported file often holds an expired access token with a live refresh token. */
   private async refreshIfDue(
     connector: Connector,
     credential: StoredCredential,
   ): Promise<CheckedCredential> {
-    const now = this.now().getTime();
-    if (credential.expiresAt === null || credential.expiresAt - this.refreshLeadMs > now)
-      return { credential, refreshState: "fresh", rotated: false };
+    if (!this.isDue(credential)) return { credential, refreshState: "fresh", rotated: false };
     const result = await refreshOnce(connector, credential);
     switch (result.status) {
       case "refreshed":
@@ -415,7 +462,8 @@ export class ConnectService {
       case "not_refreshable":
         return { credential, refreshState: "not_refreshable", rotated: false };
       case "transient":
-        if (credential.expiresAt <= now) throw new CheckFailedError(result.error);
+        if ((credential.expiresAt ?? Infinity) <= this.now().getTime())
+          throw new CheckFailedError(result.error);
         return { credential, refreshState: "refresh_due", rotated: false };
       case "rejected":
         throw new CheckFailedError(result.error);
@@ -426,14 +474,12 @@ export class ConnectService {
 
   /** A rotation spent the refresh token the owner pasted, so a passing failure is retried once. */
   private async identify(connector: Connector, checked: CheckedCredential): Promise<Identity> {
+    const read = () => connector.identity(checked.credential);
     try {
-      return await connector.identity(checked.credential);
-    } catch (error) {
-      const reason = safeClassify(connector, error);
-      if (!checked.rotated || reason.class !== "transient") throw new CheckFailedError(reason);
-    }
-    try {
-      return await connector.identity(checked.credential);
+      return await read().catch((error: unknown) => {
+        if (checked.rotated && safeClassify(connector, error).class === "transient") return read();
+        throw error;
+      });
     } catch (error) {
       throw new CheckFailedError(safeClassify(connector, error));
     }
