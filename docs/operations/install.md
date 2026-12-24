@@ -27,7 +27,7 @@ headroom --open              # serve on 127.0.0.1 and open the dashboard
 headroom service install     # start at login
 ```
 
-Headroom listens on port 4323, or on the next free port up to 4342, and prints the address it chose. It keeps that port in the data folder, so the address stays the same. An install that has data from before this rule keeps port 8080 while that port is free. `HEADROOM_PORT` or `--port` fixes the port: Headroom then fails if the port is busy.
+Headroom listens on port 4323, or on the next free port up to 4342, and prints the address it chose. It keeps that port in the data folder, so the address stays the same. If another program holds the saved port, Headroom uses a different one for that run only. Two servers cannot share a data folder: the second one stops with a message. An install that has data from before this rule keeps port 8080 while that port is free. `HEADROOM_PORT` or `--port` fixes the port: Headroom then fails if the port is busy.
 
 ## Homebrew
 

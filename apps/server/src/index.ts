@@ -13,6 +13,7 @@ import { baseUrl, loadConfig } from "@headroom/core";
 import { openBrowser, parseArgs, pathsText, usageText } from "./cli.ts";
 import { createApp, version } from "./app.ts";
 import { bootstrap } from "./bootstrap.ts";
+import { lockDataDir } from "./data-lock.ts";
 import { bindFirstFree, resolveCandidates, savePort } from "./port.ts";
 import { readNewPassword, resetPassword } from "./reset-password.ts";
 import { Scheduler } from "./scheduler.ts";
@@ -46,8 +47,7 @@ if (command.kind === "reset-password") {
     process.stdout.write(`${await resetPassword(loaded, readNewPassword)}\n`);
     process.exit(0);
   } catch (error) {
-    process.stderr.write(`headroom: ${error instanceof Error ? error.message : "reset failed"}\n`);
-    process.exit(1);
+    exitWithError(error);
   }
 }
 if (command.kind === "service") {
@@ -73,6 +73,13 @@ if (command.kind === "update") {
   );
   for (const line of outcome.lines) process.stdout.write(`${line}\n`);
   process.exit(outcome.code);
+}
+
+let dataLock: ReturnType<typeof lockDataDir>;
+try {
+  dataLock = lockDataDir(loaded.dataDir);
+} catch (error) {
+  exitWithError(error);
 }
 
 const explicitPort = command.port ?? loaded.port;
@@ -151,6 +158,11 @@ ctx.log(
 );
 if (command.open) openBrowser(baseUrl(config));
 
+function exitWithError(error: unknown): never {
+  process.stderr.write(`headroom: ${error instanceof Error ? error.message : "failed"}\n`);
+  process.exit(1);
+}
+
 /** How long shutdown waits for the tick in flight, and then for open requests. Compose gives 20 s. */
 const drainMs = 10_000;
 const requestDrainMs = 5_000;
@@ -176,6 +188,7 @@ async function shutdown(signal: string): Promise<void> {
     // Again, for a sign-in begun while the requests drained.
     await ctx.runner.killAll();
     ctx.sqlite.close();
+    dataLock.close();
   } catch (error) {
     ctx.log("error", `shutdown failed: ${error instanceof Error ? error.name : "unknown"}`);
   }

@@ -15,7 +15,7 @@ const portFile = (dataDir: string): string => join(dataDir, "port");
 export interface PortEvidence {
   /** HEADROOM_PORT or --port. Strict: no other port is tried. */
   readonly explicit?: number | undefined;
-  /** The port the last run bound, from the `port` file. */
+  /** The port the first run bound, from the `port` file. */
   readonly saved?: number | undefined;
   /** `headroom.db` exists, so the install is older than D49. */
   readonly hasDatabase: boolean;
@@ -47,8 +47,13 @@ export function resolveCandidates(dataDir: string, explicit: number | undefined)
   });
 }
 
-/** Remember the bound port for the next start. A failure is reported, not fatal. */
+/**
+ * Remember the bound port for the next start. A port already saved stays: binding another one means
+ * it was busy this time, and bookmarks, proxies and the Mac app still use it.
+ * A failure is reported, not fatal.
+ */
 export function savePort(dataDir: string, port: number): Error | undefined {
+  if (readSavedPort(dataDir) !== undefined) return undefined;
   try {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     writeFileSync(portFile(dataDir), `${port}\n`);
