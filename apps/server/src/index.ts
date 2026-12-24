@@ -153,6 +153,8 @@ async function shutdown(signal: string): Promise<void> {
   ctx.log("info", `received ${signal}, shutting down`);
   ctx.exchangeRates.stop();
   ctx.telemetry.stop();
+  // Runs beside the drains below, so it adds no time to them.
+  const signInsStopped = ctx.runner.killAll();
   try {
     const drained = await Promise.race([
       scheduler.stop().then(() => true),
@@ -160,6 +162,7 @@ async function shutdown(signal: string): Promise<void> {
     ]);
     if (!drained) ctx.log("warn", "a collection was still running at shutdown; leaving it");
     await Promise.race([server.stop(), Bun.sleep(requestDrainMs)]);
+    await signInsStopped;
     ctx.sqlite.close();
   } catch (error) {
     ctx.log("error", `shutdown failed: ${error instanceof Error ? error.name : "unknown"}`);

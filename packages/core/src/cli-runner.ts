@@ -37,6 +37,8 @@ interface Running {
   output: string;
   state: CliLoginStatus["state"];
   timer: ReturnType<typeof setTimeout> | null;
+  /** Settles when the stopped process is gone or was given up on. Set once Headroom stops it. */
+  stopped: Promise<void> | null;
 }
 
 /** What connectors depend on; CliLoginRunner implements it and tests substitute a fake. */
@@ -55,14 +57,21 @@ export interface CliLoginRunnerOptions {
   /** PATH passed to the CLI. Default is the current process PATH. */
   readonly path?: string;
   readonly now?: () => number;
+  /** How long a CLI gets to end after SIGTERM before SIGKILL. */
+  readonly stopGraceMs?: number;
 }
+
+/** How long to wait for a process to go after SIGKILL. One stuck in the kernel must not hold up the caller. */
+const killWaitMs = 1000;
 
 export class CliLoginRunner implements LoginRunner {
   private readonly running = new Map<string, Running>();
   private readonly now: () => number;
+  private readonly stopGraceMs: number;
 
   constructor(private readonly options: CliLoginRunnerOptions) {
     this.now = options.now ?? (() => Date.now());
+    this.stopGraceMs = options.stopGraceMs ?? 5000;
   }
 
   attemptDir(attemptId: string): string {
@@ -94,6 +103,8 @@ export class CliLoginRunner implements LoginRunner {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
+      // Its own process group, so a wrapper script's real CLI is stopped with it.
+      detached: true,
     });
     const entry: Running = {
       spec,
@@ -103,6 +114,7 @@ export class CliLoginRunner implements LoginRunner {
       output: "",
       state: "running",
       timer: null,
+      stopped: null,
     };
     this.running.set(spec.attemptId, entry);
     const limit = spec.maxOutputBytes ?? 64 * 1024;
@@ -124,12 +136,7 @@ export class CliLoginRunner implements LoginRunner {
       if (entry.state === "running") entry.state = "exited";
       if (entry.timer) clearTimeout(entry.timer);
     })();
-    entry.timer = setTimeout(() => {
-      if (entry.state === "running") {
-        entry.state = "timed_out";
-        child.kill();
-      }
-    }, spec.timeoutMs);
+    entry.timer = setTimeout(() => void this.stop(entry, "timed_out"), spec.timeoutMs);
   }
 
   status(attemptId: string): CliLoginStatus | null {
@@ -164,12 +171,21 @@ export class CliLoginRunner implements LoginRunner {
 
   async kill(attemptId: string): Promise<void> {
     const entry = this.running.get(attemptId);
-    if (!entry) return;
+    if (entry) await this.stop(entry, "killed");
+  }
+
+  /** Stop every sign-in still running, for shutdown: a CLI in its own process group outlives Headroom. */
+  async killAll(): Promise<void> {
+    await Promise.all([...this.running.keys()].map((attemptId) => this.kill(attemptId)));
+  }
+
+  /** Resolves within the grace period and a second, whatever the process does. */
+  private async stop(entry: Running, state: "killed" | "timed_out"): Promise<void> {
     if (entry.state === "running") {
-      entry.state = "killed";
-      entry.process.kill();
+      entry.state = state;
+      entry.stopped = terminate(entry.process, this.stopGraceMs);
     }
-    await entry.process.exited;
+    await entry.stopped;
   }
 
   /** Kill if needed and delete the attempt directory, including any credentials file. */
@@ -194,6 +210,30 @@ export class CliLoginRunner implements LoginRunner {
     }
     return removed;
   }
+}
+
+type Child = ReturnType<typeof Bun.spawn>;
+
+/** SIGTERM, then SIGKILL for whatever is left of the process group. */
+async function terminate(child: Child, graceMs: number): Promise<void> {
+  signalGroup(child, "SIGTERM");
+  await exitedWithin(child, graceMs);
+  // Also after the leader ended: its own child may have ignored SIGTERM.
+  signalGroup(child, "SIGKILL");
+  await exitedWithin(child, killWaitMs);
+}
+
+function signalGroup(child: Child, signal: "SIGTERM" | "SIGKILL"): void {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // No such group: it has ended, or the platform did not create one.
+    child.kill(signal);
+  }
+}
+
+function exitedWithin(child: Child, ms: number): Promise<unknown> {
+  return Promise.race([child.exited, Bun.sleep(ms)]);
 }
 
 /**

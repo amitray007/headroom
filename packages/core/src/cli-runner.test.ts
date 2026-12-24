@@ -26,6 +26,15 @@ async function until(predicate: () => boolean, ms = 3000, start = Date.now()): P
   await until(predicate, ms, start);
 }
 
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 describe("CliLoginRunner", () => {
   test("isolates the environment, captures stripped output, feeds stdin, reads credentials, cleans up", async () => {
     const base = mkdtempSync(join(tmpdir(), "headroom-runner-"));
@@ -86,6 +95,46 @@ describe("CliLoginRunner", () => {
       const other = new CliLoginRunner({ attemptsDir: join(base, "attempts") });
       expect(other.sweep()).toBeGreaterThanOrEqual(1);
       expect(existsSync(join(base, "attempts", "attempt-2"))).toBe(false);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  test("a CLI that ignores SIGTERM is force-stopped with its children, on cleanup and on timeout", async () => {
+    const base = mkdtempSync(join(tmpdir(), "headroom-runner-"));
+    try {
+      const script = join(base, "stubborn.sh");
+      // The shell and the child it starts both ignore SIGTERM, like a wrapper around a stuck CLI.
+      writeFileSync(
+        script,
+        `trap "" TERM\n(while :; do sleep 0.1; done) &\necho "pids $$ $!"\nwhile :; do sleep 0.1; done\n`,
+      );
+      const runner = new CliLoginRunner({ attemptsDir: join(base, "attempts"), stopGraceMs: 200 });
+      const start = async (attemptId: string, timeoutMs: number): Promise<number[]> => {
+        runner.start({
+          attemptId,
+          command: ["/bin/sh", script],
+          homeVariable: "FAKE_HOME",
+          credentialFile: "auth.json",
+          timeoutMs,
+        });
+        await until(() => /pids \d+ \d+\n/.test(runner.status(attemptId)?.output ?? ""));
+        return (runner.status(attemptId)?.output.match(/\d+/g) ?? []).map(Number);
+      };
+
+      const abandoned = await start("attempt-stubborn", 60_000);
+      expect(abandoned.map(isAlive)).toEqual([true, true]);
+      await runner.cleanup("attempt-stubborn");
+      await until(() => !abandoned.some(isAlive));
+      expect(existsSync(runner.attemptDir("attempt-stubborn"))).toBe(false);
+
+      const overdue = await start("attempt-overdue", 500);
+      await until(() => runner.status("attempt-overdue")?.state === "timed_out");
+      await until(() => !overdue.some(isAlive));
+
+      const open = await start("attempt-open", 60_000);
+      await runner.killAll();
+      await until(() => !open.some(isAlive));
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
