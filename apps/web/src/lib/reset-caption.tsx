@@ -10,8 +10,7 @@ export function resetVerb(words: ResetWords): "Resets" | "Cycle ends" {
 
 /**
  * The reset of one meter in words: "Resets in 2 h", "Cycle ends in 12 days", "Not Started" for a session that has not
- * opened, "No reset time",
- * or that the reset has passed with nothing read since.
+ * opened, "No reset time", or that the reset has passed with nothing read since.
  */
 export function ResetCaption(props: {
   readonly resetWords: ResetWords;
