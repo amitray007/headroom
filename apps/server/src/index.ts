@@ -57,7 +57,8 @@ if (command.kind === "service") {
       home: Bun.env["HOME"] || homedir(),
       // launchd refuses a job whose log path is relative, and the data dir may be.
       logDir: resolve(dirname(loaded.dataDir)),
-      path: Bun.env["PATH"],
+      env: Bun.env,
+      cwd: process.cwd(),
       bundleId: Bun.env["HEADROOM_APP_BUNDLE_ID"],
     }),
   );

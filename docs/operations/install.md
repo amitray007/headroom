@@ -110,7 +110,7 @@ Open <http://localhost:8080>. The first start creates the master key and the ses
 
 Codex, Claude and Grok sign in through their official command-line tools. Headroom runs the tool once, for the sign-in only. Install the tool on the machine that runs Headroom: `codex`, `claude` or `grok`. Without it, use Import in the Connect page and paste the credentials file instead. The other providers need no CLI.
 
-A login service starts with the `PATH` from the moment you ran `service install`. Install the CLIs first, or run `headroom service install` again after you add them.
+A login service starts with the `PATH` from the moment you ran `service install`. Install the CLIs first, or run `headroom service install` again after you add them. [Start at login](#start-at-login) lists what else it keeps.
 
 ## Where data lives
 
@@ -128,6 +128,8 @@ headroom service install     # launchd agent on macOS, systemd user unit on Linu
 headroom service status
 headroom service uninstall
 ```
+
+The service keeps the `HEADROOM_` and `XDG_` variables that are set when you install it, such as `HEADROOM_DATA_DIR` or `HEADROOM_TELEMETRY`, and makes relative folder paths absolute. The command prints the names it saved. To change one, set it and run `headroom service install` again. Values are stored as plain text in the service file.
 
 Run it from the installed binary, not from `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. With Homebrew, use `brew services` instead.
 

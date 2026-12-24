@@ -19,7 +19,8 @@ function fake(platform: string, overrides: Partial<ServiceDeps> = {}) {
     home: "/home/amy",
     uid: 501,
     execPath: "/usr/local/bin/headroom",
-    path: "/usr/bin:/opt/bin",
+    env: { PATH: "/usr/bin:/opt/bin" },
+    cwd: "/work",
     logDir: "/home/amy/logs",
     run: (command) => {
       commands.push([...command]);
@@ -34,18 +35,18 @@ function fake(platform: string, overrides: Partial<ServiceDeps> = {}) {
 }
 
 test("launchd plist runs the binary at load and keeps it alive", () => {
-  const plist = launchdPlist("/opt/h&h/headroom", "/logs/headroom.log", "/usr/bin");
+  const plist = launchdPlist("/opt/h&h/headroom", "/logs/headroom.log", { PATH: "/usr/bin" });
   expect(plist).toContain("<string>club.theblank.headroom</string>");
   expect(plist).toContain("<string>/opt/h&amp;h/headroom</string>\n    <string>start</string>");
   expect(plist).toContain("<key>RunAtLoad</key>\n  <true/>");
   expect(plist).toContain("<key>KeepAlive</key>\n  <true/>");
   expect(plist).toContain("<key>StandardErrorPath</key>\n  <string>/logs/headroom.log</string>");
   expect(plist).toContain("<key>PATH</key>");
-  expect(launchdPlist("/h", "/l", undefined)).not.toContain("EnvironmentVariables");
+  expect(launchdPlist("/h", "/l", {})).not.toContain("EnvironmentVariables");
 });
 
 test("systemd unit restarts on failure", () => {
-  const unit = systemdUnit("/usr/local/bin/headroom", "/usr/bin");
+  const unit = systemdUnit("/usr/local/bin/headroom", { PATH: "/usr/bin" });
   expect(unit).toContain('ExecStart="/usr/local/bin/headroom" start');
   expect(unit).toContain("Restart=on-failure");
   expect(unit).toContain('Environment="PATH=/usr/bin"');
@@ -63,6 +64,65 @@ test("macOS install writes the plist then bootstraps it", () => {
     "gui/501",
     "/home/amy/Library/LaunchAgents/club.theblank.headroom.plist",
   ]);
+});
+
+const ownerEnv = {
+  PATH: "/usr/bin",
+  HOME: "/home/amy",
+  SECRET_TOKEN: "not ours",
+  HEADROOM_DATA_DIR: "state/data",
+  HEADROOM_MASTER_KEY_FILE: "/etc/headroom/key",
+  HEADROOM_CODEX_BIN: "codex",
+  HEADROOM_CLAUDE_BIN: "./bin/claude",
+  HEADROOM_TELEMETRY: "false",
+  HEADROOM_PUBLIC_URL: "",
+  HEADROOM_LOG_LEVEL: 'a&b <c> "50%" d\\e',
+  HEADROOM_APP_BUNDLE_ID: "club.theblank.headroom.mac",
+  XDG_CONFIG_HOME: "conf",
+};
+
+test("macOS install keeps the owner's settings with absolute paths", () => {
+  const { deps, written } = fake("darwin", { env: ownerEnv });
+  const outcome = runService("install", deps);
+  const plist = written.get(plistPath("/home/amy")) ?? "";
+  const saved = Object.fromEntries(
+    [...plist.matchAll(/^ {4}<key>(.*)<\/key>\n {4}<string>(.*)<\/string>$/gm)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  );
+  expect(saved).toEqual({
+    PATH: "/usr/bin",
+    HEADROOM_DATA_DIR: "/work/state/data",
+    HEADROOM_MASTER_KEY_FILE: "/etc/headroom/key",
+    HEADROOM_CODEX_BIN: "codex",
+    HEADROOM_CLAUDE_BIN: "/work/bin/claude",
+    HEADROOM_TELEMETRY: "false",
+    HEADROOM_LOG_LEVEL: 'a&amp;b &lt;c&gt; "50%" d\\e',
+    XDG_CONFIG_HOME: "/work/conf",
+  });
+  const printed = outcome.lines.join("\n");
+  expect(printed).toContain("HEADROOM_DATA_DIR");
+  expect(printed).not.toContain("/etc/headroom/key");
+});
+
+test("Linux install keeps the owner's settings, quoted for systemd", () => {
+  const { deps, written } = fake("linux", { env: ownerEnv });
+  const outcome = runService("install", deps);
+  const lines = (written.get(unitPath("/home/amy")) ?? "")
+    .split("\n")
+    .filter((line) => line.startsWith("Environment="));
+  expect(lines).toEqual([
+    'Environment="PATH=/usr/bin"',
+    'Environment="HEADROOM_DATA_DIR=/work/state/data"',
+    'Environment="HEADROOM_MASTER_KEY_FILE=/etc/headroom/key"',
+    'Environment="HEADROOM_CODEX_BIN=codex"',
+    'Environment="HEADROOM_CLAUDE_BIN=/work/bin/claude"',
+    'Environment="HEADROOM_TELEMETRY=false"',
+    'Environment="HEADROOM_LOG_LEVEL=a&b <c> \\"50%%\\" d\\\\e"',
+    'Environment="XDG_CONFIG_HOME=/work/conf"',
+  ]);
+  expect(outcome.lines.join("\n")).not.toContain("/etc/headroom/key");
 });
 
 test("macOS uninstall boots out and deletes the plist", () => {
@@ -103,16 +163,16 @@ test("install refuses to run under bun and failures surface", () => {
 });
 
 test("launchd plist names the Mac app that bundles the binary", () => {
-  const plist = launchdPlist("/h", "/l", undefined, "club.theblank.headroom.mac");
+  const plist = launchdPlist("/h", "/l", {}, "club.theblank.headroom.mac");
   expect(plist).toContain(
     "<key>AssociatedBundleIdentifiers</key>\n  <array>\n    <string>club.theblank.headroom.mac</string>\n  </array>",
   );
-  expect(launchdPlist("/h", "/l", undefined)).not.toContain("AssociatedBundleIdentifiers");
+  expect(launchdPlist("/h", "/l", {})).not.toContain("AssociatedBundleIdentifiers");
 });
 
 test("an invalid bundle id is ignored", () => {
   for (const bad of ["", "nodots", "a..b", "a.b c", "<x>.y", "a.b/c", `a.${"b".repeat(160)}`]) {
-    expect(launchdPlist("/h", "/l", undefined, bad)).not.toContain("AssociatedBundleIdentifiers");
+    expect(launchdPlist("/h", "/l", {}, bad)).not.toContain("AssociatedBundleIdentifiers");
   }
 });
 

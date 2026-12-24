@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
 const launchdLabel = "club.theblank.headroom";
 
@@ -16,8 +16,10 @@ export interface ServiceDeps {
   readonly home: string;
   readonly uid: number;
   readonly execPath: string;
-  /** PATH at install time, so the service can still find the sign-in CLIs. */
-  readonly path: string | undefined;
+  /** The installing shell's environment. The service keeps PATH, to find the sign-in CLIs, and the owner's settings. */
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** Folder that relative paths in `env` start from. */
+  readonly cwd: string;
   /** Parent of the data directory; the macOS log lives there. */
   readonly logDir: string;
   /** HEADROOM_APP_BUNDLE_ID: the Mac app that bundles this binary, so Login Items shows the agent under its name. */
@@ -31,6 +33,36 @@ export interface ServiceDeps {
 export interface ServiceOutcome {
   readonly code: number;
   readonly lines: readonly string[];
+}
+
+const pathVariable = /_(DIR|FILE|HOME)$/;
+
+/** The service starts in another folder, so a relative path would point elsewhere. A bare CLI name stays: it is looked up on PATH. */
+function absoluteSetting(name: string, value: string, cwd: string): string {
+  const isPath = pathVariable.test(name) || (name.endsWith("_BIN") && value.includes("/"));
+  return isPath ? resolve(cwd, value) : value;
+}
+
+/** The HEADROOM_ and XDG_ variables set at install time, without the bundle id, which only names the login item. */
+function ownerSettings({ env, cwd }: Pick<ServiceDeps, "env" | "cwd">): Record<string, string> {
+  const settings: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (!value || !/^(HEADROOM|XDG)_/.test(name) || name === "HEADROOM_APP_BUNDLE_ID") continue;
+    settings[name] = absoluteSetting(name, value, cwd);
+  }
+  return settings;
+}
+
+function serviceEnvironment(deps: ServiceDeps): Record<string, string> {
+  const path = deps.env["PATH"];
+  return { ...(path ? { PATH: path } : {}), ...ownerSettings(deps) };
+}
+
+/** Names only: a value may be private. */
+function savedSettingsLines(deps: ServiceDeps): string[] {
+  const names = Object.keys(ownerSettings(deps));
+  if (names.length === 0) return [];
+  return [`The service keeps these settings: ${names.join(", ")}. Change one, then install again.`];
 }
 
 const xmlEscape = (s: string): string =>
@@ -54,7 +86,7 @@ function isBundleId(value: string | undefined): value is string {
 export function launchdPlist(
   execPath: string,
   logPath: string,
-  path: string | undefined,
+  environment: Readonly<Record<string, string>>,
   bundleId?: string,
 ): string {
   const associated = isBundleId(bundleId)
@@ -64,12 +96,16 @@ export function launchdPlist(
   </array>
 `
     : "";
-  const env = path
+  const variables = Object.entries(environment)
+    .map(
+      ([name, value]) =>
+        `    <key>${xmlEscape(name)}</key>\n    <string>${xmlEscape(value)}</string>\n`,
+    )
+    .join("");
+  const env = variables
     ? `  <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key>
-    <string>${xmlEscape(path)}</string>
-  </dict>
+${variables}  </dict>
 `
     : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -96,15 +132,23 @@ ${env}${associated}  <key>RunAtLoad</key>
 `;
 }
 
-export function systemdUnit(execPath: string, path: string | undefined): string {
-  const quoted = `"${execPath.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
-  const env = path ? `Environment="PATH=${path.replaceAll('"', '\\"')}"\n` : "";
+/** A double-quoted systemd word. `%` starts a specifier and a raw line break ends the setting. */
+const systemdQuote = (s: string): string =>
+  `"${s.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("\n", "\\n")}"`;
+
+export function systemdUnit(
+  execPath: string,
+  environment: Readonly<Record<string, string>>,
+): string {
+  const env = Object.entries(environment)
+    .map(([name, value]) => `Environment=${systemdQuote(`${name}=${value}`)}\n`)
+    .join("");
   return `[Unit]
 Description=Headroom, AI account allowances dashboard
 After=network-online.target
 
 [Service]
-ExecStart=${quoted} start
+ExecStart=${systemdQuote(execPath)} start
 ${env}Restart=on-failure
 RestartSec=5
 
@@ -147,7 +191,12 @@ function macService(action: ServiceAction, deps: ServiceDeps): ServiceOutcome {
   }
   deps.writeFile(
     plist,
-    launchdPlist(deps.execPath, `${deps.logDir}/headroom.log`, deps.path, deps.bundleId),
+    launchdPlist(
+      deps.execPath,
+      `${deps.logDir}/headroom.log`,
+      serviceEnvironment(deps),
+      deps.bundleId,
+    ),
   );
   deps.run(["launchctl", "bootout", target]); // Reinstall: drop a loaded copy, ignore "not loaded".
   const result = deps.run(["launchctl", "bootstrap", domain, plist]);
@@ -156,7 +205,11 @@ function macService(action: ServiceAction, deps: ServiceDeps): ServiceOutcome {
   }
   return {
     code: 0,
-    lines: [`Installed ${plist}`, `Headroom starts at login. Log: ${deps.logDir}/headroom.log`],
+    lines: [
+      `Installed ${plist}`,
+      `Headroom starts at login. Log: ${deps.logDir}/headroom.log`,
+      ...savedSettingsLines(deps),
+    ],
   };
 }
 
@@ -174,7 +227,7 @@ function linuxService(action: ServiceAction, deps: ServiceDeps): ServiceOutcome 
     deps.run(["systemctl", "--user", "daemon-reload"]);
     return { code: 0, lines: ["Headroom no longer starts at login."] };
   }
-  deps.writeFile(unit, systemdUnit(deps.execPath, deps.path));
+  deps.writeFile(unit, systemdUnit(deps.execPath, serviceEnvironment(deps)));
   deps.run(["systemctl", "--user", "daemon-reload"]);
   const result = deps.run(["systemctl", "--user", "enable", "--now", "headroom"]);
   if (result.code !== 0) {
@@ -185,6 +238,7 @@ function linuxService(action: ServiceAction, deps: ServiceDeps): ServiceOutcome 
     lines: [
       `Installed ${unit}`,
       "Headroom starts at login. Logs: journalctl --user -u headroom",
+      ...savedSettingsLines(deps),
       "On a headless server, run `loginctl enable-linger $USER` so it starts at boot without a login.",
     ],
   };
@@ -192,7 +246,7 @@ function linuxService(action: ServiceAction, deps: ServiceDeps): ServiceOutcome 
 
 /** Real dependencies for the running machine. */
 export function systemServiceDeps(
-  base: Pick<ServiceDeps, "home" | "logDir" | "path" | "bundleId">,
+  base: Pick<ServiceDeps, "home" | "logDir" | "env" | "cwd" | "bundleId">,
 ): ServiceDeps {
   return {
     ...base,
