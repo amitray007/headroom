@@ -60,20 +60,24 @@ Your local data works on the server: one database file and two secret files.
 1. Stop the local instance and keep it stopped. Two instances that refresh the same accounts rotate each other's sign-ins out.
 2. Make a consistent copy on the old machine: `sqlite3 .data/headroom.db ".backup /tmp/headroom-move/headroom.db"`, then copy `.state/headroom.key` and `.state/headroom.auth-secret` into `/tmp/headroom-move/`.
 3. Copy the folder to the server over your tailnet, for example with `scp -r`.
-4. On the server, from `deploy/`: `./import-local.sh /path/to/headroom-move`, then `docker compose up -d`.
-5. Delete the copies. The key file decrypts every stored sign-in.
+4. Start the deployment once, so its container and volumes exist.
+5. On the server, from `deploy/`: `./import-local.sh /path/to/headroom-move`. It finds the Headroom container, stops it, keeps the files it replaces in a `before-import-<time>` folder in each volume, and prints the command that starts it again. When the host runs several Headrooms, it lists them; add the project name as the second argument. Dokploy chooses its own project name.
+6. After you check the accounts, delete the copies and the `before-import-<time>` folders. The key file decrypts every stored sign-in.
 
 A passkey belongs to the address it was made on. After the move, sign in with your password and add a new passkey in Account.
 
 ## Back up
 
-Back up both volumes together: `headroom-data` and `headroom-secrets`. The database alone is useless without `master.key`, and the key alone holds no data. Stop the app for a consistent copy:
+Back up both volumes together: the database and the keys. The database alone is useless without `master.key`, and the key alone holds no data. Take the volumes from the container, because their names start with the project name and Dokploy chooses its own. Stop the app for a consistent copy:
 
 ```sh
-docker compose stop headroom
-docker run --rm -v headroom_headroom-data:/data -v headroom_headroom-secrets:/keys -v "$PWD":/out \
-  busybox tar czf /out/headroom-backup.tgz /data /keys
-docker compose start headroom
+docker ps -a --filter label=com.docker.compose.service=headroom    # copy the container's name
+app=<container name>
+docker stop "$app"
+docker run --rm --volumes-from "$app":ro -v "$PWD":/out busybox \
+  tar czf /out/headroom-backup.tgz /var/lib/headroom/data /etc/headroom
+docker start "$app"
+tar tzf headroom-backup.tgz | grep -E 'headroom.db$|master.key$'    # must list both files
 ```
 
 Store the archive somewhere private. It holds the key.
