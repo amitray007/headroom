@@ -141,3 +141,30 @@ private final class ReleasesProtocol: URLProtocol, @unchecked Sendable {
   #expect(requests[0].value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
   #expect(requests[0].value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Headroom-Mac/") == true)
 }
+
+@Test func anUpdateReopensOnlyWhenTheAppOnDiskChanged() throws {
+  func outcome(_ status: Int32, installed: String?) -> HomebrewUpdate.Outcome {
+    HomebrewUpdate.outcome(
+      status: status, output: "Error: no", running: "0.2.0", installed: installed)
+  }
+  #expect(outcome(0, installed: "0.3.0") == .reopen)
+  let unchanged = HomebrewUpdate.Outcome.failed(
+    "Homebrew does not have this version yet. Try again later.")
+  #expect(outcome(0, installed: "0.2.0") == unchanged)
+  #expect(outcome(0, installed: nil) == unchanged)
+  #expect(outcome(1, installed: "0.3.0") == .failed("Error: no"))
+}
+
+@Test func theInstalledVersionIsReadFromDiskEachTime() throws {
+  let app = try temporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: app) }
+  let contents = app.appending(path: "Contents")
+  try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+  #expect(HomebrewUpdate.installedVersion(of: app) == nil)
+  for version in ["0.2.0", "0.3.0"] {
+    let info = ["CFBundleShortVersionString": version]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+      .write(to: contents.appending(path: "Info.plist"))
+    #expect(HomebrewUpdate.installedVersion(of: app) == version)
+  }
+}
