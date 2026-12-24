@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 
 import { accessTokenUrl, deviceCodeUrl, usageUrl, userUrl } from "./endpoints.ts";
+import free from "./fixtures/usage-free.json";
 import orgSeat from "./fixtures/usage-org-seat.json";
 import liveShape from "./fixtures/usage-live-shape.json";
 import paid from "./fixtures/usage-paid.json";
@@ -163,6 +164,17 @@ describe("Copilot connector", () => {
     expect(byKey["extra_usage.count"]).toMatchObject({ availability: "unsupported" });
     expect(byKey["chat.used"]).toMatchObject({ valueText: "15", unlimited: false });
     expect(byKey["completions.used"]).toMatchObject({ valueText: "500" });
+  });
+
+  test("a Free account reports chat and completions used from its monthly quotas", async () => {
+    const connector = createCopilotConnector({
+      fetch: fakeFetch({ [usageUrl]: () => json(free) }).fetch,
+    });
+    const result = await connector.collect(credential, identity);
+    expect(result.metrics.map((m) => [m.providerMetricKey, m.valueText, m.resetsAt])).toEqual([
+      ["chat.used", "90", Date.parse("2026-11-01")],
+      ["completions.used", "0", Date.parse("2026-11-01")],
+    ]);
   });
 
   test("the live individual-plan shape of 2026-10-01 parses and maps to five metrics", async () => {

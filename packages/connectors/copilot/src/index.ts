@@ -37,11 +37,12 @@ import {
   deviceCodeResponseSchema,
   usageResponseSchema,
   userSchema,
+  type FreeQuota,
   type Snapshot,
   type UsageResponse,
 } from "./schemas.ts";
 
-export const copilotConnectorVersion = "0.1.0";
+export const copilotConnectorVersion = "0.1.1";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -49,6 +50,8 @@ export interface CopilotConnectorOptions {
   readonly fetch?: FetchLike;
   readonly now?: () => number;
 }
+
+const countKeys = ["chat", "completions"] as const;
 
 const privateStateSchema = z.object({ deviceCode: z.string().min(1), intervalMs: z.number() });
 
@@ -283,11 +286,24 @@ export function createCopilotConnector(options: CopilotConnectorOptions = {}): C
   };
 }
 
-/** Every plan bills by AI credits since June 2026; `premium_interactions` is that pool. */
+/** A Free account's chat and completions counts; it has no credit pool to report. */
+function freeMetrics(
+  left: FreeQuota,
+  total: FreeQuota,
+  resetsAt: number | null,
+): MetricObservation[] {
+  return countKeys.map((key) =>
+    countMetric(key, { entitlement: total[key], remaining: left[key] }, resetsAt),
+  );
+}
+
+/** Every paid plan bills by AI credits since June 2026; `premium_interactions` is that pool. */
 function metricsFrom(usage: UsageResponse): MetricObservation[] {
+  const { quota_snapshots: snapshots, limited_user_quotas: left, monthly_quotas: total } = usage;
+  if (!snapshots && left && total)
+    return freeMetrics(left, total, parseDate(usage.limited_user_reset_date));
   const metrics: MetricObservation[] = [];
   const resetsAt = parseDate(usage.quota_reset_date);
-  const snapshots = usage.quota_snapshots;
   const premium = snapshots?.premium_interactions;
   const hasPool =
     premium !== undefined && (premium.entitlement ?? 0) > 0 && premium.unlimited !== true;
@@ -341,7 +357,7 @@ function metricsFrom(usage: UsageResponse): MetricObservation[] {
       : "unsupported",
     interface: "private",
   });
-  for (const key of ["chat", "completions"] as const) {
+  for (const key of countKeys) {
     metrics.push(countMetric(key, snapshots?.[key], resetsAt));
   }
   return metrics;
