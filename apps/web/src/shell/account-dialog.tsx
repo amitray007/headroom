@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api.ts";
 import { authClient } from "../auth.ts";
 import { FingerprintIcon, PlusIcon } from "../icons.tsx";
+import { passwordChange } from "../lib/account-auth.ts";
 import { isDemoSite } from "../lib/site.ts";
 import { useLoad } from "../lib/load.ts";
 import { shortDate } from "@headroom/view-model/time";
@@ -179,10 +180,7 @@ function Password() {
     setCurrentError(undefined);
     setNextError(undefined);
     try {
-      const result = await authClient.changePassword({
-        currentPassword: current,
-        newPassword: next,
-      });
+      const result = await authClient.changePassword(passwordChange(current, next));
       if (result.error) {
         const failure = passwordError(result.error, minimum);
         if (failure.field === "current") setCurrentError(failure.message);
@@ -236,6 +234,7 @@ function Password() {
           }}
           required
         />
+        <p className="muted">This signs out other browsers.</p>
         {error === null ? null : (
           <p className="form-error" role="alert">
             {error}
