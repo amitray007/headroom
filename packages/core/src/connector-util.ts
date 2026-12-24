@@ -26,3 +26,11 @@ export function parseDate(value: string | null | undefined): number | null {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? null : parsed;
 }
+
+/**
+ * Whether the reply names at least one of `keys`, whatever its value: a null says a part does not apply,
+ * while a reply with none of them is empty or renamed.
+ */
+export function hasAnyKey(reply: unknown, keys: readonly string[]): boolean {
+  return typeof reply === "object" && reply !== null && keys.some((key) => key in reply);
+}

@@ -334,6 +334,33 @@ describe("Claude connector", () => {
     expect(byKey["reset_grants.available"]).toBeUndefined();
   });
 
+  test.each([{}, { fiveHour: { utilization: 1 } }])(
+    "an empty or renamed usage reply %p is invalid_response, not an empty reading",
+    async (body) => {
+      const http = fakeFetch({ [usageUrl]: () => json(body) });
+      const connector = createClaudeConnector({ runner: new FakeRunner(), fetch: http.fetch });
+      const run = connector.collect(
+        credentialFromCredentialsFile(credentialsFile),
+        { providerAccountId: "a", workspaceId: null, label: "x", assurance: "strong" },
+      );
+      expect(await run.catch((error: unknown) => error)).toMatchObject({
+        category: "invalid_response",
+      });
+    },
+  );
+
+  test("main parts that are all null are accepted", async () => {
+    const http = fakeFetch({ [usageUrl]: () => json({ five_hour: null, seven_day: null }) });
+    const connector = createClaudeConnector({ runner: new FakeRunner(), fetch: http.fetch });
+    const result = await connector.collect(credentialFromCredentialsFile(credentialsFile), {
+      providerAccountId: "a",
+      workspaceId: null,
+      label: "x",
+      assurance: "strong",
+    });
+    expect(result.metrics).toEqual([]);
+  });
+
   describe("cloud credits", () => {
     test("the live dollar shape of 2026-10-08 gives what is left, the allowance and the expiry", async () => {
       const byKey = await collectCloud({

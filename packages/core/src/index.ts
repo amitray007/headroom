@@ -27,7 +27,7 @@ export {
   type FetchLike,
   type ThrowForStatusOptions,
 } from "./http.ts";
-export { decodeJwt, expiryOf, parseDate } from "./connector-util.ts";
+export { decodeJwt, expiryOf, hasAnyKey, parseDate } from "./connector-util.ts";
 export { splitLabel, withPlan, type SplitLabel } from "./label.ts";
 export { NoticeReadStore, noticeReadRetentionMs } from "./notice-reads.ts";
 export {

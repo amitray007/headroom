@@ -136,7 +136,7 @@ Earlier account research observed a response with a weekly-style quota, workspac
 - Headless CLI login works on every server image. The Linux proof decides.
 - Device-code login can be disabled by a personal security setting or workspace admin.
 - OpenAI's terms cover reuse of the CLI credentials or the ChatGPT OAuth client for the owner's use. Headroom's posture is personal self-hosted use only; the owner checks OpenAI's terms.
-- The private usage endpoint keeps its path, headers or fields. A changed shape yields `invalid_response` for that metric.
+- The private usage endpoint keeps its path, headers or fields. A changed shape yields `invalid_response` for that metric. A usage reply that names none of `rate_limit`, `additional_rate_limits` and `credits` fails the whole collection with `invalid_response`, so the last reading stays.
 - A refresh token stays valid. OpenAI can revoke it; the connection then shows `reconnect_required`.
 - Every plan exposes credits, daily history, all bucket details or reset-credit rows.
 - A reset can be redeemed only when the provider reports an eligible window and credit.

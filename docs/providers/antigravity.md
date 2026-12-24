@@ -112,7 +112,7 @@ An earlier CLI check returned two model-group weekly quota and reset rows. A cre
 
 ## Cannot promise
 
-- A stable quota endpoint or a specific refresh interval. A changed shape yields `invalid_response` for that metric.
+- A stable quota endpoint or a specific refresh interval. A changed shape yields `invalid_response` for that metric. A quota summary with no bucket id fails the whole collection with `invalid_response`, so the last reading stays.
 - Google keeps the OAuth client, scopes or redirect valid. A revoked token shows `reconnect_required`.
 - A weekly window when only the legacy routes answer.
 - Credit balance, prepaid value, plan allowance or banked reset count.

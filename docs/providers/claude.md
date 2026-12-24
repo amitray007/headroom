@@ -125,7 +125,7 @@ Earlier research observed OAuth-backed values resembling session and weekly perc
 ## Cannot promise
 
 - Anthropic's terms allow this use. Headroom's posture is the owner's own credentials only, no inference routed; the owner checks Anthropic's terms.
-- The private usage endpoint keeps its path or shape. A changed shape yields `invalid_response` for that metric.
+- The private usage endpoint keeps its path or shape. A changed shape yields `invalid_response` for that metric. A usage reply that names none of `five_hour`, `seven_day` and `limits` fails the whole collection with `invalid_response`, so the last reading stays.
 - A refresh token stays valid. Anthropic can revoke it; the connection then shows `reconnect_required`.
 - The localhost callback works from a remote server. The user must paste the code or redirect. A browser that lands on `platform.claude.com/oauth/code/success` instead of the code page went through a loopback listener, not through Headroom's step.
 - A long-lived `claude setup-token` (`CLAUDE_CODE_OAUTH_TOKEN`) is enough. It can run the model but cannot read session and weekly limits, so only a real login works for Headroom [S8].

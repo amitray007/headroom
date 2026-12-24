@@ -21,6 +21,7 @@ import {
   classified,
   classifyUnknown,
   finishCliLogin,
+  hasAnyKey,
   parseDate,
   retryAfterMs,
   throwForStatus,
@@ -50,7 +51,7 @@ import {
   type UsageResponse,
 } from "./schemas.ts";
 
-export const claudeConnectorVersion = "0.4.1";
+export const claudeConnectorVersion = "0.4.2";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -60,6 +61,9 @@ export interface ClaudeConnectorOptions {
   readonly claudeBinary?: string;
   readonly now?: () => number;
 }
+
+/** A usage reply that names none of these is not a reading. */
+const mainUsageParts = ["five_hour", "seven_day", "limits"];
 
 const privateStateSchema = z.object({ attemptId: z.string() });
 
@@ -283,8 +287,9 @@ export function createClaudeConnector(options: ClaudeConnectorOptions): Connecto
       const secret = claudeCredentialSchema.parse(credential.secret);
       const response = await http(usageUrl, { headers: oauthHeaders(secret.accessToken) });
       throwForStatus(response, "usage");
-      const usage = usageResponseSchema.safeParse(await response.json().catch(() => null));
-      if (!usage.success)
+      const body: unknown = await response.json().catch(() => null);
+      const usage = usageResponseSchema.safeParse(body);
+      if (!usage.success || !hasAnyKey(body, mainUsageParts))
         throw new ConnectorError("invalid_response", "usage response shape changed");
       const observedAt = now();
       const { metrics, resetCredits } = metricsFrom(usage.data, observedAt);

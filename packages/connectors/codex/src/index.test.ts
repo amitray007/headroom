@@ -389,6 +389,19 @@ describe("identity and collection", () => {
     expect(result.failures[0]?.class).toBe("transient");
   });
 
+  test("an empty or renamed usage reply is invalid_response; explicit nulls are accepted", async () => {
+    for (const body of [{}, { plan_type: "pro", rateLimit: {} }]) {
+      expect(
+        await rejection(usageConnector(200, body).collect(credential, identity)),
+      ).toMatchObject({ category: "invalid_response" });
+    }
+    const result = await usageConnector(200, { rate_limit: null, credits: null }).collect(
+      credential,
+      identity,
+    );
+    expect(result.metrics).toEqual([]);
+  });
+
   test("401 is authentication_required, 429 carries Retry-After, drift is invalid_response", async () => {
     expect(await rejection(usageConnector(401).collect(credential, identity))).toMatchObject({
       category: "authentication_required",

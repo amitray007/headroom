@@ -437,6 +437,21 @@ describe("Antigravity connector", () => {
     });
   });
 
+  test.each([{}, { groups: [] }, { response: { groups: [{ buckets: [{}] }] } }])(
+    "a quota summary without a bucket %p is invalid_response",
+    async (summary) => {
+      const connector = createAntigravityConnector({
+        fetch: fakeFetch({
+          [`${daily}${loadCodeAssistPath}`]: () => json({ cloudaicompanionProject: "proj" }),
+          [`${daily}${quotaSummaryPath}`]: () => json(summary),
+        }).fetch,
+      });
+      expect(await rejection(connector.collect(credential, identity))).toMatchObject({
+        category: "invalid_response",
+      });
+    },
+  );
+
   test("a quota summary 403 is permission_denied, as is an account without a project", async () => {
     const forbidden = createAntigravityConnector({
       fetch: fakeFetch({

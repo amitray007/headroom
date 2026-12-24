@@ -25,6 +25,7 @@ import {
   decodeJwt,
   expiryOf,
   finishCliLogin,
+  hasAnyKey,
   retryAfterMs,
   throwForStatus,
   timeoutFetch,
@@ -67,6 +68,9 @@ export interface CodexConnectorOptions {
   readonly codexBinary?: string;
   readonly now?: () => number;
 }
+
+/** A usage reply that names none of these is not a reading. */
+const mainUsageParts = ["rate_limit", "additional_rate_limits", "credits"];
 
 const privateStateSchema = z.object({ attemptId: z.string() });
 
@@ -241,8 +245,9 @@ export function createCodexConnector(options: CodexConnectorOptions): Connector 
         headers: usageHeaders(secret.accessToken, secret.accountId),
       });
       throwForStatus(response, "usage");
-      const usage = usageResponseSchema.safeParse(await response.json().catch(() => null));
-      if (!usage.success)
+      const body: unknown = await response.json().catch(() => null);
+      const usage = usageResponseSchema.safeParse(body);
+      if (!usage.success || !hasAnyKey(body, mainUsageParts))
         throw new ConnectorError("invalid_response", "usage response shape changed");
       const observedAt = now();
       const metrics = metricsFrom(usage.data, observedAt);

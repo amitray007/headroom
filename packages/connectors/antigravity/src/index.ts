@@ -51,7 +51,7 @@ import {
   type AvailableModels,
 } from "./schemas.ts";
 
-export const antigravityConnectorVersion = "0.1.1";
+export const antigravityConnectorVersion = "0.1.2";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -308,6 +308,8 @@ export function createAntigravityConnector(options: AntigravityConnectorOptions 
           metrics.push(quotaMetric(id, bucket.remainingFraction, bucket.resetTime));
         }
       }
+      if (seen.size === 0)
+        throw new ConnectorError("invalid_response", "quota summary has no buckets");
       // A Google AI Pro summary of 2026-11-01 reported 3p-5h but no Gemini buckets; fetchAvailableModels has them.
       const summaryGemini = metrics.find((m) => m.providerMetricKey === "quota.gemini-5h");
       if (seen.has("3p-5h") && summaryGemini?.availability !== "available") {
