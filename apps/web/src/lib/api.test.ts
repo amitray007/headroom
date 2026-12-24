@@ -129,16 +129,16 @@ describe("api client", () => {
     stub({ name: null });
     expect(await api.rename("c1", null)).toEqual({ name: null });
   });
-  test("settings load and save the full document", async () => {
+  test("settings load, and a save sends only the changed keys", async () => {
     const envelope = { settings: defaultSettings };
     const calls = stub(envelope);
     expect(await api.settings()).toEqual(envelope);
-    expect(await api.saveSettings({ ...defaultSettings, clock: "12h" })).toEqual(envelope);
+    expect(await api.saveSettings({ clock: "12h" })).toEqual(envelope);
     expect(calls[0]?.method).toBe("GET");
     expect(calls[1]).toEqual({
-      method: "PUT",
+      method: "PATCH",
       path: "/api/settings",
-      body: { ...defaultSettings, clock: "12h" },
+      body: { clock: "12h" },
     });
   });
   test("a settings value outside the allowed set is refused", async () => {
@@ -342,7 +342,7 @@ describe("demo mode guard", () => {
     devicePrefs().setDemo(true);
     const calls = stub({ settings: defaultSettings });
     await api.settings();
-    await api.saveSettings(defaultSettings);
+    await api.saveSettings({ clock: "12h" });
     stub({ error: "not_found" }, 404);
     expect(await failure(api.connection("real-1"))).toBe("Request failed (404)");
     expect(calls.map((call) => call.path)).toEqual(["/api/settings", "/api/settings"]);

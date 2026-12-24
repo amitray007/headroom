@@ -40,6 +40,7 @@ export {
   type OrderBody,
 } from "./order.ts";
 export { SettingsStore, defaultSettings, settingsSchema, type Settings } from "./settings.ts";
+export { settingsPatchSchema, type SettingsPatch } from "./settings-schema.ts";
 export {
   historyRetentionOptions,
   refreshIntervalMinutesSchema,

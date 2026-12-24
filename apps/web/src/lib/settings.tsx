@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import type { Provider } from "@headroom/core/contracts";
+import type { Provider, SettingsPatch } from "@headroom/core/contracts";
 import type { PanelDisplay } from "@headroom/view-model/present";
 
 import { api } from "../api.ts";
@@ -17,7 +17,6 @@ import {
   createSettingsStore,
   defaultSettings,
   type SettingsClient,
-  type SettingsPatch,
   type SettingsState,
 } from "./settings-store.ts";
 

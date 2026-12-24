@@ -25,6 +25,7 @@ import {
   topUpSchema,
   type AutoResetRule,
   type Settings,
+  type SettingsPatch,
   type SubmitInput,
   type UsageAction,
   type UsageView,
@@ -519,8 +520,8 @@ export const api = {
       z.object({ success: z.literal(true) }),
     ),
   settings: () => request("GET", "/api/settings", settingsEnvelopeSchema),
-  saveSettings: (settings: Settings) =>
-    request("PUT", "/api/settings", settingsEnvelopeSchema, settings),
+  saveSettings: (patch: SettingsPatch) =>
+    request("PATCH", "/api/settings", settingsEnvelopeSchema, patch),
   noticeReads: () => request("GET", "/api/notices/read", noticeReadSetSchema),
   setNoticeRead: (ids: string[], read: boolean) =>
     request("PUT", "/api/notices/read", noticeReadSetSchema, { ids, read }),

@@ -18,7 +18,7 @@ Every route lives under `/api`. Instants are epoch milliseconds. All routes exce
 | `PUT /api/connections/:id/budgets/:metricKey`, `DELETE /api/connections/:id/budgets/:metricKey` | Set or clear the account's budget for one spend metric |
 | `DELETE /api/connections/:id` | Disconnect and delete local data |
 | `GET /api/providers`, `/api/attempts/...` | Connect flow, see [the connection lifecycle](connections.md) and [Providers](#providers) |
-| `GET /api/settings`, `PUT /api/settings` | Owner preferences |
+| `GET /api/settings`, `PATCH /api/settings` | Owner preferences |
 | `PUT /api/order` | Owner-defined order of providers and of accounts within a provider |
 | `GET /api/wallet` | The owner's Wallet entries: costs and top-ups, see [Wallet](#wallet) |
 | `PUT /api/wallet/costs/:connectionId`, `DELETE /api/wallet/costs/:connectionId` | Set the cost of one connection, or clear it back to Not set |
@@ -142,7 +142,7 @@ The response carries no provider account id or workspace id. The detail route is
 
 ## Settings
 
-`GET /api/settings` returns `{ settings }`. `PUT /api/settings` takes the full settings object, validates it against `settingsSchema` and returns the same shape, or `400 invalid_body`.
+`GET /api/settings` returns `{ settings }`. `PATCH /api/settings` takes only the keys to change, validates them against `settingsPatchSchema`, merges them into the saved settings and returns the same shape. `providers` and `notifications.kinds` merge entry by entry; `notifications.mutedProviders` is replaced whole. An unknown key or a bad value is `400 invalid_body`.
 
 | Key | Values | Default |
 | --- | --- | --- |

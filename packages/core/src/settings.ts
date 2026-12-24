@@ -4,11 +4,13 @@ import type { z } from "zod";
 import { type Db, schema } from "./db/index.ts";
 import { notificationKinds, type NotificationKind } from "./enums.ts";
 import {
+  applySettingsPatch,
   kindSwitches,
   refreshIntervalOptions,
   settingsSchema,
   type KindSwitches,
   type Settings,
+  type SettingsPatch,
 } from "./settings-schema.ts";
 
 export { settingsSchema, type Settings };
@@ -174,6 +176,11 @@ export class SettingsStore {
     } catch {
       return defaults;
     }
+  }
+
+  /** Merge one change into the stored document. The caller validated it with `settingsPatchSchema`. */
+  patch(change: SettingsPatch): Settings {
+    return this.put(applySettingsPatch(this.get(), change));
   }
 
   /** Replace the whole document. The caller validated it with `settingsSchema`. */

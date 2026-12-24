@@ -1,4 +1,4 @@
-import { kindSwitches } from "@headroom/core/contracts";
+import { applySettingsPatch, kindSwitches, type SettingsPatch } from "@headroom/core/contracts";
 
 import type { Settings, SettingsEnvelope } from "../api.ts";
 
@@ -26,26 +26,6 @@ export const defaultSettings: Settings = {
   },
 };
 
-export type SettingsPatch = Partial<Omit<Settings, "notifications">> & {
-  notifications?: Partial<Omit<Settings["notifications"], "kinds">> & {
-    kinds?: Partial<Settings["notifications"]["kinds"]>;
-  };
-};
-
-export function applyPatch(settings: Settings, patch: SettingsPatch): Settings {
-  const { notifications, providers, ...rest } = patch;
-  return {
-    ...settings,
-    ...rest,
-    providers: { ...settings.providers, ...providers },
-    notifications: {
-      ...settings.notifications,
-      ...notifications,
-      kinds: { ...settings.notifications.kinds, ...notifications?.kinds },
-    },
-  };
-}
-
 export interface SettingsState {
   readonly settings: Settings;
   /** True once the first load finished, whether or not it worked. */
@@ -58,7 +38,7 @@ export interface SettingsState {
 
 export interface SettingsClient {
   settings: () => Promise<SettingsEnvelope>;
-  saveSettings: (settings: Settings) => Promise<SettingsEnvelope>;
+  saveSettings: (patch: SettingsPatch) => Promise<SettingsEnvelope>;
 }
 
 export interface SettingsStore {
@@ -68,12 +48,10 @@ export interface SettingsStore {
   update: (patch: SettingsPatch) => Promise<void>;
 }
 
-const same = (a: Settings, b: Settings): boolean => JSON.stringify(a) === JSON.stringify(b);
-
 /**
- * Settings state outside React. `update` applies the change at once, saves the full document,
- * and puts the last saved settings back with an error message when the save fails. Saves run
- * one after another so the server always ends on the newest accepted state.
+ * Settings state outside React. `update` applies the change at once and saves only the keys it touches, so a
+ * page left open cannot put back a setting changed elsewhere. Saves run one after another. A failed save takes
+ * its own change back and leaves an error message.
  */
 export function createSettingsStore(client: SettingsClient): SettingsStore {
   let state: SettingsState = {
@@ -83,19 +61,21 @@ export function createSettingsStore(client: SettingsClient): SettingsStore {
     error: null,
   };
   let saved: Settings = defaultSettings;
+  let pending: readonly SettingsPatch[] = [];
   let queue: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
 
-  const save = async (): Promise<void> => {
-    const wanted = state.settings;
-    if (same(wanted, saved)) return;
+  const shown = (): Settings => pending.reduce(applySettingsPatch, saved);
+
+  const save = async (patch: SettingsPatch): Promise<void> => {
+    let failure: Partial<SettingsState> = {};
     try {
-      const envelope = await client.saveSettings(wanted);
-      saved = envelope.settings;
-      if (same(state.settings, wanted)) set({ settings: envelope.settings });
+      saved = (await client.saveSettings(patch)).settings;
     } catch {
-      set({ settings: saved, error: "Could not save your settings. Nothing was changed." });
+      failure = { error: "Could not save your settings. Nothing was changed." };
     }
+    pending = pending.filter((waiting) => waiting !== patch);
+    set({ settings: shown(), ...failure });
   };
 
   const set = (next: Partial<SettingsState>) => {
@@ -126,8 +106,13 @@ export function createSettingsStore(client: SettingsClient): SettingsStore {
       }
     },
     update(patch) {
-      set({ settings: applyPatch(state.settings, patch), error: null });
-      queue = queue.then(save);
+      if (!state.loaded || state.loadFailed) {
+        set({ error: "Your settings have not loaded. Nothing was changed." });
+        return Promise.resolve();
+      }
+      pending = [...pending, patch];
+      set({ settings: shown(), error: null });
+      queue = queue.then(() => save(patch));
       return queue;
     },
   };
