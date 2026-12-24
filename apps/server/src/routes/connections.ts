@@ -8,6 +8,7 @@ import {
   isActionLeaseHolder,
   notificationAmountUnitSchema,
   spendBudgetInputSchema,
+  type ConnectionRow,
   type DisconnectResult,
 } from "@headroom/core";
 
@@ -264,19 +265,7 @@ export function connectionRoutes(ctx: AppContext): Hono<Env> {
       throw error;
     }
     try {
-      const connector = ctx.registry.get(connection.provider);
-      const record = ctx.credentials.get(connection.id);
-      let revocation: DisconnectResult = "local_only";
-      if (connector && record) {
-        try {
-          revocation = await connector.disconnect({
-            secret: record.secret,
-            expiresAt: record.expiresAt,
-          });
-        } catch {
-          revocation = "failed";
-        }
-      }
+      const revocation = await revoke(ctx, connection);
       ctx.connections.delete(connection.id);
       return c.json({ revocation });
     } finally {
@@ -286,6 +275,19 @@ export function connectionRoutes(ctx: AppContext): Hono<Env> {
   });
 
   return app;
+}
+
+/** Ask the provider to end the sign-in. Never throws: Disconnect removes the account either way. */
+async function revoke(ctx: AppContext, connection: ConnectionRow): Promise<DisconnectResult> {
+  const connector = ctx.registry.get(connection.provider);
+  const record = ctx.credentials.read(connection.id);
+  if (!connector || record === "missing") return "local_only";
+  if (record === "unreadable") return "failed";
+  try {
+    return await connector.disconnect({ secret: record.secret, expiresAt: record.expiresAt });
+  } catch {
+    return "failed";
+  }
 }
 
 const actionPollMs = 250;

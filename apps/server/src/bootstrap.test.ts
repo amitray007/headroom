@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createCodexConnector, credentialFromAuthFile } from "@headroom/connector-codex";
-import { loadConfig, ownerExists } from "@headroom/core";
+import { CredentialStore, crypto, loadConfig, openDatabase, ownerExists } from "@headroom/core";
 import { credentialFixture } from "@headroom/core/testing";
 
 import { describeDatabase } from "./app.ts";
@@ -107,6 +107,44 @@ describe("bootstrap", () => {
       unlinkSync(join(dir, "key"));
       expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
       expect(() => bootstrap({ config })).toThrow(join(dir, "key"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses to start when the key opens none of the sealed data, and starts when it opens some", () => {
+    const dir = mkdtempSync(join(tmpdir(), "headroom-"));
+    try {
+      const config = loadConfig({
+        HEADROOM_DATA_DIR: join(dir, "data"),
+        HEADROOM_MASTER_KEY_FILE: join(dir, "key"),
+        HEADROOM_AUTH_SECRET_FILE: join(dir, "auth"),
+      });
+      const first = bootstrap({ config });
+      const link = (providerAccountId: string) =>
+        first.connections.create({
+          provider: "codex",
+          identity: { providerAccountId, workspaceId: null, label: "A", assurance: "strong" },
+          scope: "individual",
+          authMethod: "import",
+          interface: "private",
+          connectorVersion: "fake-1",
+        }).id;
+      const [healthy, damaged] = [link("a"), link("b")];
+      const otherKey = crypto.createKeyring({ 1: crypto.parseKeyHex(crypto.generateKeyHex()) });
+      new CredentialStore(first.db, otherKey).put(damaged, credentialFixture());
+      first.sqlite.close();
+
+      expect(() => bootstrap({ config })).toThrow(/HEADROOM_MASTER_KEY_FILE/);
+      expect(() => bootstrap({ config })).toThrow(join(dir, "key"));
+
+      const { db, sqlite } = openDatabase({ path: join(dir, "data", "headroom.db") });
+      const key = crypto.parseKeyHex(readFileSync(join(dir, "key"), "utf8"));
+      new CredentialStore(db, crypto.createKeyring({ 1: key })).put(healthy, credentialFixture());
+      sqlite.close();
+      const second = bootstrap({ config });
+      expect(second.credentials.get(healthy)?.secret).toEqual(credentialFixture().secret);
+      second.sqlite.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

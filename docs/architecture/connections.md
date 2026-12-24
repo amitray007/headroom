@@ -10,7 +10,7 @@ A Connect starts a bounded login attempt on the server. Its result is a connecti
 | --- | --- | --- |
 | Connect | Always, per enabled provider | Starts a new attempt and creates a new connection on success |
 | Reconnect | Only when the connection is `reconnect_required` | Starts a new attempt bound to the existing connection; on success replaces its credentials and keeps its history, label and selection |
-| Disconnect | Always on an existing connection | Stops jobs, revokes at the provider where a documented endpoint exists, deletes the credential row; history deletion is a separate retention choice |
+| Disconnect | Always on an existing connection | Stops jobs, revokes at the provider where a documented endpoint exists, deletes the credential row, also when the credential cannot be read (then nothing is revoked); history deletion is a separate retention choice |
 
 Cancel is part of an attempt, not an action on a connection: it kills any CLI process, deletes the attempt directory and removes the attempt. There is no owner-facing "refresh token", "re-authorize" or "repair" action. If credentials stop working, the connection shows `reconnect_required` with a reason, and Reconnect is the one button.
 
@@ -97,6 +97,7 @@ Every failed request is classified before it can change anything. Only definitiv
 | --- | --- | --- |
 | Refresh returns `invalid_grant`, `invalid_token` or an equivalent documented rejection | Definitive | `reconnect_required`, reason `refresh_rejected` |
 | 401 that survives one refresh and retry, or 401 where no refresh exists | Definitive | `reconnect_required`, reason `token_rejected` |
+| The stored credential cannot be opened with the master key | Definitive | `reconnect_required`, reason `token_rejected`; no request is sent |
 | Identity read returns a different account or workspace than stored | Definitive | `reconnect_required`, reason `identity_changed`; never overwrite silently |
 | 403 or a documented permission response on one metric | Capability | That metric `not_authorized`; connection `partial`; no reconnect |
 | Provider-specific "account shape" responses, such as Grok's 412 for team logins | Capability | That metric unavailable with the dossier's reason; connection `partial` |

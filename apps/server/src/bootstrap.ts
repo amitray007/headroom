@@ -169,6 +169,11 @@ export function bootstrap(options: BootstrapOptions): AppContext {
   const leases = new LeaseStore(db, now);
   const attempts = new AttemptStore(db, keyring, now);
   const connections = new ConnectionStore(db, now);
+  const channels = new ChannelStore(db, keyring, now);
+  requireMatchingKey(config.masterKeyFile, [
+    ...connections.list().map((row) => () => credentials.get(row.id)),
+    ...channels.list().map((row) => () => channels.secretConfig(row.id)),
+  ]);
   const snapshots = new SnapshotStore(db, now);
   // Whatever process opened these runs is gone; an open run would block its connection's schedule.
   const interrupted = snapshots.interruptUnfinished();
@@ -197,7 +202,6 @@ export function bootstrap(options: BootstrapOptions): AppContext {
     observer: new AccountEventService({ events: accountEvents, wallet, actions: actionStore }),
     now,
   });
-  const channels = new ChannelStore(db, keyring, now);
   const deliveries = new DeliveryStore(db);
   const fetchFn: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const actions = new ActionService({
@@ -376,6 +380,27 @@ function holdsEncryptedData(sqlite: Database): boolean {
     "SELECT 1 FROM auth_attempts WHERE private_ciphertext IS NOT NULL LIMIT 1",
   ];
   return queries.some((query) => sqlite.query(query).get() !== null);
+}
+
+/**
+ * Refuse to start when the key opens none of the sealed rows: the database belongs to another key,
+ * and every account would look fine but could not be refreshed. One readable row proves the key;
+ * a damaged row is then reported by its own account. Each opener returns null when nothing is stored.
+ */
+function requireMatchingKey(path: string, openers: readonly (() => unknown)[]): void {
+  let unreadable = 0;
+  for (const open of openers) {
+    try {
+      if (open() !== null) return;
+    } catch {
+      unreadable += 1;
+    }
+  }
+  if (unreadable === 0) return;
+  throw new Error(
+    `the master key file ${path} does not open the data in the database: it was sealed with another key. ` +
+      "Restore the key file that belongs to this database or point HEADROOM_MASTER_KEY_FILE at it.",
+  );
 }
 
 /**

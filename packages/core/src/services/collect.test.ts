@@ -50,6 +50,7 @@ function setup() {
     refreshLeadMs: 5 * 60_000,
   });
   return {
+    db,
     service,
     connector,
     connections,
@@ -98,6 +99,20 @@ describe("CollectionService", () => {
     });
     expect((await service.run(connection.id)).status).toBe("failed");
     expect(connections.get(connection.id)?.state).toBe("paused");
+  });
+
+  test("a credential the key cannot open ends as a failed run and asks to reconnect", async () => {
+    const { db, service, connector, connections, snapshots, connection } = setup();
+    const otherKey = createKeyring({ 1: parseKeyHex(generateKeyHex()) });
+    new CredentialStore(db, otherKey).put(connection.id, credentialFixture());
+    expect(await service.run(connection.id)).toMatchObject({
+      status: "failed",
+      outcome: "authentication_failed",
+    });
+    expect(snapshots.latestRun(connection.id)?.outcome).toBe("authentication_failed");
+    expect(connections.get(connection.id)?.state).toBe("reconnect_required");
+    expect(connections.get(connection.id)?.reconnectReason).toBe("token_rejected");
+    expect(connector.calls).toEqual([]);
   });
 
   test("a collection that reports a new label replaces the stored one; no label keeps it", async () => {

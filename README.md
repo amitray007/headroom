@@ -144,7 +144,7 @@ docker run -d --name headroom -p 8080:8080 \
   ghcr.io/amitray007/headroom:latest
 ```
 
-Open <http://localhost:8080> and create the owner account. Back up both volumes together: without the key, every account must be reconnected. A compose file is [deploy/compose.simple.yaml](deploy/compose.simple.yaml). To reach Headroom from other devices, put an HTTPS reverse proxy in front and set `HEADROOM_PUBLIC_URL` to its address. Image tags are in [Releases](docs/operations/releases.md).
+Open <http://localhost:8080> and create the owner account. Back up both volumes together: without the key, Headroom does not start on that database, and you begin again with an empty one. A compose file is [deploy/compose.simple.yaml](deploy/compose.simple.yaml). To reach Headroom from other devices, put an HTTPS reverse proxy in front and set `HEADROOM_PUBLIC_URL` to its address. Image tags are in [Releases](docs/operations/releases.md).
 
 ### Docker on a Tailscale tailnet
 
@@ -167,7 +167,7 @@ mise install && mise run install
 mise run start         # builds the web app and the binary, then serves on :4323
 ```
 
-Open <http://localhost:4323>. In the checkout, `mise` sets data to `.data/` and the two secret files to `.state/`. Back up `.state/headroom.key` with `.data/headroom.db`: without the key every account must be reconnected.
+Open <http://localhost:4323>. In the checkout, `mise` sets data to `.data/` and the two secret files to `.state/`. Back up `.state/headroom.key` with `.data/headroom.db`: without the key, Headroom does not start on that database, and you begin again with an empty one.
 
 ### The binary
 

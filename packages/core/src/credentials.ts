@@ -99,6 +99,15 @@ export class CredentialStore {
     };
   }
 
+  /** The stored credential, or why there is none: never stored, or sealed in a way this key cannot open. */
+  read(connectionId: string): CredentialRecord | "missing" | "unreadable" {
+    try {
+      return this.get(connectionId) ?? "missing";
+    } catch {
+      return "unreadable";
+    }
+  }
+
   setRefreshState(connectionId: string, refreshState: RefreshState): void {
     this.db
       .update(schema.credentials)

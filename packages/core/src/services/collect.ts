@@ -1,4 +1,5 @@
 import type { ClassifiedError, CollectResult, Connector, Identity } from "../connector.ts";
+import { classified } from "../connector.ts";
 import type { CredentialRecord, CredentialStore } from "../credentials.ts";
 import type { ReconnectReason, SyncRunOutcome } from "../enums.ts";
 import { LeaseHeldError, type LeaseStore } from "../leases.ts";
@@ -85,8 +86,9 @@ export class CollectionService {
     connection: ConnectionRow,
     connector: Connector,
   ): Promise<CollectionOutcome> {
-    const record = this.deps.credentials.get(connection.id);
-    if (!record) return { status: "skipped", reason: "no_credentials" };
+    const record = this.deps.credentials.read(connection.id);
+    if (record === "missing") return { status: "skipped", reason: "no_credentials" };
+    if (record === "unreadable") return this.failUnreadable(connection.id);
     const previous = this.deps.snapshots.latestRun(connection.id);
     const retryAfter = rateLimitedUntil(previous, this.now().getTime());
     if (retryAfter !== null) return { status: "skipped", reason: "retry_after", retryAfter };
@@ -253,6 +255,17 @@ export class CollectionService {
     };
     this.deps.snapshots.finishRun(runId, outcome, recheck);
     return { status: "failed", outcome, error: recheck };
+  }
+
+  /** The stored credential cannot be opened, so only a new sign-in helps. No provider is asked. */
+  private failUnreadable(connectionId: string): CollectionOutcome {
+    const run = this.deps.snapshots.startRun(connectionId);
+    return this.fail(
+      connectionId,
+      run.id,
+      classified("authentication_required", "the stored credential cannot be read"),
+      "token_rejected",
+    );
   }
 
   /** Close the run; change connection state only for a definitive class. */
