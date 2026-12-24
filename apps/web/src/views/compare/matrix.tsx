@@ -305,8 +305,9 @@ function MetricRow(props: {
           {row.plan === null ? null : <span className="plan">{` · ${row.plan}`}</span>}
           {props.recommended ? <VerifiedSeal size="sm" label="Recommended right now" /> : null}
         </span>
-        {status === "Active" ? null : <StatusPill kind={statusKindOf(status)} />}
-        {props.shared && row.connection.identity !== null ? (
+        {status !== "Active" ? (
+          <span className="who">{status}</span>
+        ) : props.shared && row.connection.identity !== null ? (
           <span className="who">{row.connection.identity}</span>
         ) : null}
       </span>
