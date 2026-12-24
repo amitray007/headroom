@@ -55,7 +55,7 @@ final class AppModel {
         || preferences.hiddenAccounts != oldValue.hiddenAccounts
         || preferences.accountOrder != oldValue.accountOrder
       {
-        let preferences = preferences
+        let preferences = self.preferences
         Task { await self.poller?.setPreferences(preferences) }
       }
       if preferences.checkForUpdates != oldValue.checkForUpdates, ready, !synthetic {
