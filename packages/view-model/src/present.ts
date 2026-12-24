@@ -194,10 +194,10 @@ interface MeterOptions {
   readonly resetWords?: MeterCell["resetWords"];
 }
 
-/** A 5-hour session window with no reset time has not started yet: the clock starts on first use. */
+/** A 5-hour session with no reset time and nothing used has not started: the clock starts on first use. */
 function resetWordsOf(metric: Metric, words: MeterCell["resetWords"]): MeterCell["resetWords"] {
-  if (words === "resets" && metric.resetsAt === null && windowSeconds(metric.scope) === 18_000)
-    return "not_started";
+  const unused = metric.resetsAt === null && numberOf(metric) === 0;
+  if (words === "resets" && unused && windowSeconds(metric.scope) === 18_000) return "not_started";
   return words;
 }
 

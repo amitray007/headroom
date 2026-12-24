@@ -148,6 +148,17 @@ describe("a reset that passed since the reading", () => {
   });
 });
 
+describe("a session with no reset time", () => {
+  const session = (used: number) =>
+    connection("claude", { metrics: [percent("five_hour", used, { scope: "window:18000s" })] });
+
+  test("is not started only when nothing is used", () => {
+    expect(roomOf(session(0), 0)).toMatchObject({ left: 100 });
+    expect(meterWindows(session(95), 0)[0]?.notStarted).toBe(false);
+    expect(roomOf(session(95), 0).left).toBe(5);
+  });
+});
+
 describe("roomOf", () => {
   test("Cursor: the included total, or a team seat's shared pool when the total is unknown", () => {
     const pooled = roomOf(
