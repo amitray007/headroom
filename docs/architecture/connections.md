@@ -75,7 +75,7 @@ These are the only attempt states. Dossiers use these names.
 | `reconnect_required` | Credentials definitively unusable; see reasons below | Last snapshot with its age, the reason, and the Reconnect button |
 | `paused` | Owner paused scheduling; credentials retained | Last snapshot, a Resume control |
 
-Authentication state and metric health are separate. A `ready` connection can have a failed latest run. Metric availability lives on capabilities and metric rows, not on the connection.
+Authentication state and metric health are separate. A `ready` connection can have a failed latest run. A collection that finishes after the owner pressed Pause stores its reading and leaves the connection `paused`. Metric availability lives on capabilities and metric rows, not on the connection.
 
 ## Automatic refresh
 

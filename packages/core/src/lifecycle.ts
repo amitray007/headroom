@@ -216,6 +216,10 @@ export class AttemptStore {
   }
 }
 
+/** The states a connection is collected in. Any other one is the owner's or a failure's decision. */
+const collectingStates = ["ready", "partial"] as const satisfies readonly ConnectionState[];
+type CollectingState = (typeof collectingStates)[number];
+
 export type ConnectionRow = typeof schema.connections.$inferSelect;
 
 export class IdentityMismatchError extends Error {
@@ -345,15 +349,31 @@ export class ConnectionStore {
       .run();
   }
 
-  markSuccess(
+  /** A finished collection. The reading always counts; the state changes only while collecting. */
+  markSuccess(id: string, observedAt: Date, state: CollectingState): void {
+    this.db
+      .update(schema.connections)
+      .set({ lastSuccessAt: observedAt, updatedAt: this.now() })
+      .where(eq(schema.connections.id, id))
+      .run();
+    this.updateWhileCollecting(id, { state, reconnectReason: null });
+  }
+
+  /** `requireReconnect` for a collection: the owner may have paused the connection while it ran. */
+  requireReconnectUnlessPaused(id: string, reason: ReconnectReason): void {
+    this.updateWhileCollecting(id, { state: "reconnect_required", reconnectReason: reason });
+  }
+
+  private updateWhileCollecting(
     id: string,
-    observedAt: Date,
-    state: Extract<ConnectionState, "ready" | "partial">,
+    values: Pick<ConnectionRow, "state" | "reconnectReason">,
   ): void {
     this.db
       .update(schema.connections)
-      .set({ state, reconnectReason: null, lastSuccessAt: observedAt, updatedAt: this.now() })
-      .where(eq(schema.connections.id, id))
+      .set({ ...values, updatedAt: this.now() })
+      .where(
+        and(eq(schema.connections.id, id), inArray(schema.connections.state, collectingStates)),
+      )
       .run();
   }
 

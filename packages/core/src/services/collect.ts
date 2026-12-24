@@ -265,7 +265,7 @@ export class CollectionService {
     const outcome = outcomeFor(error);
     this.deps.snapshots.finishRun(runId, outcome, error);
     if (error.class === "definitive") {
-      this.deps.connections.requireReconnect(connectionId, definitiveReason);
+      this.deps.connections.requireReconnectUnlessPaused(connectionId, definitiveReason);
     }
     return { status: "failed", outcome, error };
   }

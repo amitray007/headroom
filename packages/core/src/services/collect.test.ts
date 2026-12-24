@@ -75,6 +75,31 @@ describe("CollectionService", () => {
     expect(snapshots.latestRun(connection.id)?.outcome).toBe("succeeded");
   });
 
+  test("a pause during a collection stays, whether the collection succeeds or is refused", async () => {
+    const { service, connector, connections, connection } = setup();
+    const observedAt = okCollect().observedAt;
+    connector.collect = () => {
+      connections.setPaused(connection.id, true);
+      return Promise.resolve(okCollect());
+    };
+    expect((await service.run(connection.id)).status).toBe("collected");
+    const paused = connections.get(connection.id)!;
+    expect([paused.state, paused.lastSuccessAt?.getTime()]).toEqual(["paused", observedAt]);
+
+    connections.setPaused(connection.id, false);
+    connector.collect = () => {
+      connections.setPaused(connection.id, true);
+      return Promise.reject(authError());
+    };
+    // The refresh is refused too, which is definitive at once.
+    connector.refreshQueue.push({
+      status: "rejected",
+      error: { category: "authentication_required", class: "definitive", message: "no" },
+    });
+    expect((await service.run(connection.id)).status).toBe("failed");
+    expect(connections.get(connection.id)?.state).toBe("paused");
+  });
+
   test("a collection that reports a new label replaces the stored one; no label keeps it", async () => {
     const { service, connector, connections, connection } = setup();
     connector.collectQueue.push({ ...okCollect(), label: "owner@example.com (ultra)" });
