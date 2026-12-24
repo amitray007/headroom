@@ -38,7 +38,7 @@ Workspace packages export TypeScript source directly; Bun runs it without a buil
 
 The maintainer chose Better Auth over the hand-written owner store so the dashboard gets username, password and passkey sign-in from a maintained library. Decisions taken with it:
 
-- `better-auth` 1.7.7 with the `username` plugin and `@better-auth/passkey`, on the Drizzle SQLite adapter. Its tables (`user`, `session`, `account`, `verification`, `passkey`) are generated into `packages/core/src/db/auth-schema.ts` by `bun run auth:generate` and migrated with the rest of the schema.
+- `better-auth` 1.7.16 with the `username` plugin and `@better-auth/passkey`, on the Drizzle SQLite adapter. Its tables (`user`, `session`, `account`, `verification`, `passkey`) are generated into `packages/core/src/db/auth-schema.ts` by `bun run auth:generate` and migrated with the rest of the schema.
 - Single owner: a `user.create.before` hook refuses a second sign-up with 403. `/api/setup` tells the UI whether the owner exists.
 - Passkeys use the public URL's host as relying-party id and the public origin as WebAuthn origin, so passkeys only work on the configured domain.
 - Rate limits are on in every environment: five sign-ins per minute per address, three sign-ups, ten passkey sign-ins. The store is in-memory, which is correct for one process.

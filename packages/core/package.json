@@ -9,10 +9,10 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
-    "@better-auth/api-key": "1.7.7",
-    "@better-auth/drizzle-adapter": "1.7.7",
-    "@better-auth/passkey": "1.7.7",
-    "better-auth": "1.7.7",
+    "@better-auth/api-key": "1.7.16",
+    "@better-auth/drizzle-adapter": "1.7.16",
+    "@better-auth/passkey": "1.7.16",
+    "better-auth": "1.7.16",
     "drizzle-orm": "0.45.4",
     "zod": "4.6.7"
   }
