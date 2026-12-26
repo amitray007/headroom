@@ -15,8 +15,18 @@ Tool versions are pinned in `mise.toml`. Install [mise](https://mise.jdx.dev), t
 
 ```sh
 mise install && mise run install
+mise run start                # build the web app and the binary, then serve on :4323
 mise run dev                  # API server with reload on :4323
 mise exec -- bun run web:dev  # web app on :5173, proxying /api
+```
+
+```text
+apps/server            Hono API, scheduler, notifications
+apps/web               React 19 app
+packages/core          Enumerations, stores, crypto, connector contract
+packages/view-model    Presenters shared by every view, Demo Mode data
+packages/connectors/*  One direct-HTTP client per provider
+docs/                  Product, architecture, provider research, decisions
 ```
 
 Demo Mode (account menu) fills every view with synthetic data, so most UI work needs no provider account.
