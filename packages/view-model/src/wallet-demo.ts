@@ -85,9 +85,9 @@ export function demoWallet(
     if (connection !== undefined) costs[connection.id] = make(connection);
   };
 
-  // Claude Max at list price, and a Pro account billed in rupees so the conversion shows.
+  // Claude Ultra at list price, and a Pro account billed in rupees so the conversion shows.
   set("claude:1", (connection) => {
-    const { price, cycle } = listPrice(connection, "Max", usd(100));
+    const { price, cycle } = listPrice(connection, "Ultra", usd(200));
     return paid(connection, price, cycle);
   });
   set("claude:2", (connection) => paid(connection, { minor: 199_900, currency: "INR" }, "monthly"));

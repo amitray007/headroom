@@ -131,7 +131,7 @@
       "id": "demo-claude-1",
       "provider": "claude",
       "name": "Account 3",
-      "plan": "Max",
+      "plan": "Ultra",
       "identity": "account-3@example.invalid",
       "state": "ready",
       "reconnectReason": null,
@@ -1063,7 +1063,7 @@
       "connection": {
         "id": "demo-claude-1",
         "name": "Account 3",
-        "plan": "max"
+        "plan": "ultra"
       },
       "subject": {
         "metricKey": "extra_usage.used",
