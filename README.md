@@ -11,20 +11,13 @@ Live limits, resets, credits and spend for every account, with credentials encry
 
 [![CI](https://github.com/amitray007/headroom/actions/workflows/ci.yml/badge.svg)](https://github.com/amitray007/headroom/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Self-hosted](https://img.shields.io/badge/self--hosted-yes-2ea44f)](#quick-start)
-[![Bun](https://img.shields.io/badge/Bun-1.4-000000?logo=bun&logoColor=white)](https://bun.sh)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](apps/web)
-[![SQLite](https://img.shields.io/badge/SQLite-embedded-003B57?logo=sqlite&logoColor=white)](docs/architecture/data-model.md)
-[![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?logo=docker&logoColor=white)](#docker)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/amitray007)
 
-[Live demo](https://headroom.theblank.club/) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [Providers](#supported-providers) · [How it works](#how-it-works) · [Docs](docs/README.md)
+[Live demo](https://headroom.theblank.club/) · [Quick start](#quick-start) · [Providers](#supported-providers) · [How it works](#how-it-works) · [Docs](docs/README.md)
 
-<img src="media/exports/readme/headroom-loop.gif" alt="Headroom tour: one panel per account, accounts sorted by how close they are to their limit, the account to use next, reset times on a timeline, and spend in one currency" width="900">
+<img src="docs/assets/headroom-detailed.png" alt="Headroom Detailed view: thirteen accounts across seven providers, sorted by how close each is to its limit, with usage bars and reset times" width="900">
 
-<sub>All screenshots use Demo Mode: synthetic accounts on reserved <code>example</code> domains.</sub>
+<sub>Demo Mode: synthetic accounts on reserved <code>example</code> domains.</sub>
 
 </div>
 
@@ -50,24 +43,6 @@ Headroom holds the sign-in tokens for every AI account you connect. A hosted cop
 - **Many accounts per provider.** Personal, work and side-project accounts stay separate, each with its own credentials.
 - **Private by design.** One owner, passkeys, encrypted credentials, and a Privacy Mode that blurs emails on screen.
 - **Works on your phone.** Every view is built for small screens.
-
-## Screenshots
-
-| Overview | Compare |
-| :---: | :---: |
-| <img src="docs/assets/screenshots/overview.png" alt="Overview: one panel per account with its limits, credits and resets" width="420"> | <img src="docs/assets/screenshots/compare.png" alt="Compare: accounts of one provider ranked by room left, with a recommendation" width="420"> |
-| **Timeline** | **Wallet** |
-| <img src="docs/assets/screenshots/timeline.png" alt="Timeline: limit windows on a two-week calendar" width="420"> | <img src="docs/assets/screenshots/wallet.png" alt="Wallet: monthly spend by provider, top-ups and renewals" width="420"> |
-| **Analytics** | **Detailed** |
-| <img src="docs/assets/screenshots/analytics.png" alt="Analytics: today against a usual day, what goes to waste, and how each limit ends" width="420"> | <img src="docs/assets/screenshots/detailed.png" alt="Detailed: every account in one list, closest to its limit first" width="420"> |
-| **Connect** | **Light theme** |
-| <img src="docs/assets/screenshots/connect.png" alt="Connect: pick a provider and manage connected accounts" width="420"> | <img src="docs/assets/screenshots/overview-light.png" alt="Overview in the light theme" width="420"> |
-
-<p align="center">
-  <img src="docs/assets/screenshots/mobile-detailed.png" alt="Detailed view on a phone" width="240">
-  &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/mobile-wallet.png" alt="Wallet on a phone" width="240">
-</p>
 
 ## Supported providers
 
@@ -146,60 +121,11 @@ docker run -d --name headroom -p 8080:8080 \
 
 Open <http://localhost:8080> and create the owner account. Back up both volumes together: without the key, Headroom does not start on that database, and you begin again with an empty one. A compose file is [deploy/compose.simple.yaml](deploy/compose.simple.yaml). To reach Headroom from other devices, put an HTTPS reverse proxy in front and set `HEADROOM_PUBLIC_URL` to its address. Image tags are in [Releases](docs/operations/releases.md).
 
-### Docker on a Tailscale tailnet
+### More ways to run it
 
-Headroom publishes no port. A Tailscale container serves it over HTTPS to your own devices only.
-
-```sh
-git clone https://github.com/amitray007/headroom.git && cd headroom/deploy
-cp .env.example .env   # set TS_AUTHKEY and HEADROOM_PUBLIC_URL
-docker compose up -d --build
-```
-
-Open `https://<TS_HOSTNAME>.<tailnet>.ts.net` and create the owner account. The full guide, including Dokploy and moving an existing instance, is in [Self-hosting on a tailnet](docs/operations/tailscale.md).
-
-### From source
-
-Requires [mise](https://mise.jdx.dev), which installs the pinned Bun.
-
-```sh
-mise install && mise run install
-mise run start         # builds the web app and the binary, then serves on :4323
-```
-
-Open <http://localhost:4323>. In the checkout, `mise` sets data to `.data/` and the two secret files to `.state/`. Back up `.state/headroom.key` with `.data/headroom.db`: without the key, Headroom does not start on that database, and you begin again with an empty one.
-
-### The binary
-
-The binary keeps per-user state: on macOS under `~/Library/Application Support/Headroom/`, on Linux data in `${XDG_DATA_HOME:-~/.local/share}/headroom/` and the key and secret in `${XDG_CONFIG_HOME:-~/.config}/headroom/`. Codex, Claude and Grok sign in through their official CLI: install it on the same machine, or use Import. See [Install](docs/operations/install.md).
-
-```sh
-headroom --open          # serve on 127.0.0.1 (port 4323 or the next free one) and open the dashboard
-headroom --help          # commands, flags and the resolved file locations
-headroom paths           # print the data, key and secret locations
-headroom update          # install the newest release (--check only reports)
-headroom service install # run at login (launchd on macOS, a systemd user unit on Linux)
-headroom service status  # installed and running?
-headroom service uninstall
-headroom reset-password  # lost your password? set a new one
-```
-
-`service install` must run from the compiled binary, not `bun`. On a headless Linux server also run `loginctl enable-linger $USER`. Back up the key with the database.
-
-### Configuration
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `HEADROOM_PUBLIC_URL` | none | The address you open Headroom at. Required behind a proxy; passkeys and cookies use it |
-| `HEADROOM_ENABLED_PROVIDERS` | all seven | Comma list: `codex`, `claude`, `grok`, `antigravity`, `copilot`, `cursor`, `vercel_ai_gateway` |
-| `HEADROOM_HOST` | `127.0.0.1` | Listen address. The container image sets `0.0.0.0` |
-| `HEADROOM_PORT` | `4323`, or the next free port up to `4342` | HTTP port. Set, it is exact and Headroom fails if the port is busy (`--port` overrides). Unset, the binary keeps the first port it used and returns to it after a clash; an install that already has data keeps `8080`. The container image sets `8080` |
-| `HEADROOM_DATA_DIR` | macOS `~/Library/Application Support/Headroom/data`, Linux `~/.local/share/headroom/data` | Where the database lives |
-| `HEADROOM_MASTER_KEY_FILE` | next to the data on macOS, `~/.config/headroom/headroom.key` on Linux | The key that seals credentials. Keep it out of the data folder |
-| `HEADROOM_AUTH_SECRET_FILE` | same folder as the key, `headroom.auth-secret` | Session signing secret |
-| `HEADROOM_CODEX_BIN`, `HEADROOM_CLAUDE_BIN`, `HEADROOM_GROK_BIN` | resolved on `PATH` | Absolute path of a sign-in CLI. Sign-in runs it with a private `HOME`, so a version-manager shim that finds the CLI through `HOME` fails; point this at the real binary |
-
-Every variable is listed in [Deployment and credential storage](docs/architecture/deployment.md).
+- [Install](docs/operations/install.md): the `headroom` commands, where data lives, start at login, updates and uninstall.
+- [Self-hosting on a tailnet](docs/operations/tailscale.md): Docker behind Tailscale, with Dokploy.
+- [Deployment and credential storage](docs/architecture/deployment.md): every environment variable.
 
 ## Connect an AI agent
 
@@ -230,7 +156,11 @@ The installer sends one anonymous count with your OS, CPU and the version you as
 
 ## Development
 
+Requires [mise](https://mise.jdx.dev), which installs the pinned Bun.
+
 ```sh
+mise install && mise run install
+mise run start                # build the web app and the binary, then serve on :4323
 mise run dev                  # API server with reload on :4323
 mise exec -- bun run web:dev   # Vite on :5173, proxying /api to :4323
 mise run check                # docs, format, lint, typecheck, knip and tests

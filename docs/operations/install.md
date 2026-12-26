@@ -119,7 +119,7 @@ A login service starts with the `PATH` from the moment you ran `service install`
 | Database | `~/Library/Application Support/Headroom/data` | `${XDG_DATA_HOME:-~/.local/share}/headroom/data` |
 | Master key and session secret | `~/Library/Application Support/Headroom` | `${XDG_CONFIG_HOME:-~/.config}/headroom` |
 
-`headroom paths` prints the exact locations on your machine. Back up the key with the database: without the key, Headroom does not start on that database, and you begin again with an empty one. The environment variables in the [README](../../README.md#configuration) move any of these.
+`headroom paths` prints the exact locations on your machine. Back up the key with the database: without the key, Headroom does not start on that database, and you begin again with an empty one. The environment variables in [Deployment and credential storage](../architecture/deployment.md) move any of these.
 
 ## Start at login
 
