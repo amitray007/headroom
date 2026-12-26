@@ -27,11 +27,11 @@ You pay for several AI plans, often more than one account each. Each one shows i
 
 Headroom signs in to each account once, refreshes them in the background, and shows everything on one page: what is left, when it resets, which account to use next, and what it all costs. It runs on your own server, so your sign-in tokens never leave it. There is no hosted version.
 
-| Compare | Timeline |
+| Overview | Timeline |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/compare.png" alt="Compare: accounts of one provider ranked by room left, with the one to use next" width="440"> | <img src="docs/assets/screenshots/timeline.png" alt="Timeline: limit windows and resets on a two-week calendar" width="440"> |
-| **Wallet** | **Analytics** |
-| <img src="docs/assets/screenshots/wallet.png" alt="Wallet: monthly spend by provider across plans, usage and top-ups" width="440"> | <img src="docs/assets/screenshots/analytics.png" alt="Analytics: today against a usual day, and limits going to waste" width="440"> |
+| <img src="docs/assets/screenshots/overview.png" alt="Overview: one panel per account with its limits, credits and resets" width="440"> | <img src="docs/assets/screenshots/timeline.png" alt="Timeline: limit windows and resets on a two-week calendar" width="440"> |
+| **Analytics** | **Forecast** |
+| <img src="docs/assets/screenshots/analytics.png" alt="Analytics: today against a usual day, and limits going to waste" width="440"> | <img src="docs/assets/screenshots/forecast.png" alt="Forecast: room left in each account over the next days, and which runs out before its reset" width="440"> |
 
 ## Supported providers
 
