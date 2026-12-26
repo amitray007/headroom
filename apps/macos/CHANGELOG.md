@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.5](https://github.com/amitray007/headroom/compare/macos-v0.1.4...macos-v0.1.5) (2026-12-26)
+
+
+### Bug Fixes
+
+* correct stale numbers, lost sign-ins, missed alerts and unsafe resets ([778d161](https://github.com/amitray007/headroom/commit/778d161e19792f022188c4f3c619105dedd11927))
+* keep the Mac app reading while a notification prompt waits ([d69fa6b](https://github.com/amitray007/headroom/commit/d69fa6b5991bf7cbb5328112c64c6b7e967d04e9))
+* leave hidden accounts out of Mac widgets and keep urgent ones ([f15c37b](https://github.com/amitray007/headroom/commit/f15c37b90c708e57ea27f4f4afdb7cd4e29d426c))
+* **mac:** close setup reliably, unblur Settings titles, one dashboard button ([2626516](https://github.com/amitray007/headroom/commit/2626516e39e5c545a3eaeca9a48bb31734f6d1f3))
+* **mac:** close setup reliably, unblur Settings titles, one dashboard button ([9fb5498](https://github.com/amitray007/headroom/commit/9fb549821c4baec2d8faf4a60d60982afd7a4aab))
+* **mac:** dark popover, visible pairing code, clearer Sources and Share window ([af62cd7](https://github.com/amitray007/headroom/commit/af62cd7d400f90008058f03360a52dc1303ef3b9))
+* **mac:** friction found on a fresh Mac install ([b6f1fd3](https://github.com/amitray007/headroom/commit/b6f1fd36f479716909d8c0ba872fb0fe816630a3))
+* **mac:** keep source tokens in a file so updates stop asking for the login password ([e0ac698](https://github.com/amitray007/headroom/commit/e0ac698b619a601a08fad2378edc96364ba51699))
+* **mac:** stop the login password prompt after every update ([70e1fbb](https://github.com/amitray007/headroom/commit/70e1fbbc8b3410b61500a5c77f18aef6a4955103))
+* mark readings that are not current on the Mac and rank by least room ([5cf78d6](https://github.com/amitray007/headroom/commit/5cf78d6b4aff4752e7ffc76557c1261e56029dfe))
+* put the reading's time on Mac share pictures ([2850e7d](https://github.com/amitray007/headroom/commit/2850e7d9111505c4f816dce57efa70fae2c177fe))
+* rank the tightest Mac slot by the earliest run-out, then least room ([d6ec598](https://github.com/amitray007/headroom/commit/d6ec598ca1b35760a3d5cd55e84c167d1d5e2c7f))
+* read the changed Mac preferences without shadowing them ([c88fa1d](https://github.com/amitray007/headroom/commit/c88fa1d424245c1625b2d3cf6d7bb0fe8bbbb591))
+* regenerate the Mac contract and fixtures for the feed changes ([78daa43](https://github.com/amitray007/headroom/commit/78daa436aa74f5c584a0b1b008a85504004a691b))
+* reopen the Mac app only after its version changed ([e6ed6a0](https://github.com/amitray007/headroom/commit/e6ed6a0578fe951f790501f3e3c5debc7ce21225))
+* **view-model:** name the expiring Claude credits and never show a raw metric key ([63d18f6](https://github.com/amitray007/headroom/commit/63d18f62ef5ab8114c86606bb48a0b0be59e6191))
+
 ## [0.1.4](https://github.com/amitray007/headroom/compare/macos-v0.1.3...macos-v0.1.4) (2026-12-11)
 
 
