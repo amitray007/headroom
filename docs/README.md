@@ -29,6 +29,9 @@ Each dossier describes metrics, connection steps, tools, limitations and sources
 
 ## Shared references
 
+- [Use Headroom](guide.md): the views, features, how collection works, and connecting an AI agent.
+- [Security and privacy](security-and-privacy.md): credential protection and the anonymous usage stats.
+- [Configure Headroom](operations/configuration.md): the `headroom` commands, environment variables, a tailnet setup and running from source.
 - [HTTP API](architecture/api.md): overview, display name, settings, the Wallet, usage history for Analytics, and the account-actions gate.
 - [Headroom for Mac](architecture/mac-app.md): the menu bar app and widgets, API tokens, the read-only feed, setup and build order.
 - [Notifications](architecture/notifications.md): what raises a notification, pacing alerts, the event schema, and server-side delivery to Telegram and webhooks.

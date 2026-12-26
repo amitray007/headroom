@@ -352,9 +352,9 @@ function codexParts(draw: Draw, shape: "plus" | "pro"): Parts {
 
 // ---------- Claude ----------
 
-function claudeParts(draw: Draw, shape: "max" | "pro"): Parts {
+function claudeParts(draw: Draw, shape: "ultra" | "pro"): Parts {
   const five = usedWindow(draw, "five_hour", sessionWindow, 6, 58, 1);
-  // The Pro account carries the one low limit of the dataset; the Max account stays comfortable.
+  // The Pro account carries the one low limit of the dataset; the Ultra account stays comfortable.
   const weekly =
     shape === "pro"
       ? usedWindow(draw, "seven_day", weeklyWindow, 72, 86, 1)
@@ -362,8 +362,8 @@ function claudeParts(draw: Draw, shape: "max" | "pro"): Parts {
         usedWindow(draw, "seven_day", olderWeeklyWindow, 10, 40, 1);
   const metrics: Metric[] = [five, weekly];
   // A model limit is a part of the weekly all-models limit, so it never exceeds it.
-  const model = shape === "max" ? "Opus" : "Sonnet";
-  const share = streamFor(draw, `limits.${model}`).between(shape === "max" ? 0.3 : 0.4, 0.75);
+  const model = shape === "ultra" ? "Opus" : "Sonnet";
+  const share = streamFor(draw, `limits.${model}`).between(shape === "ultra" ? 0.3 : 0.4, 0.75);
   metrics.push(
     metricOf({
       key: `limits.${model}`,
@@ -375,7 +375,7 @@ function claudeParts(draw: Draw, shape: "max" | "pro"): Parts {
     }),
   );
   const resetCredits: ResetCredit[] = [];
-  if (shape === "max") {
+  if (shape === "ultra") {
     // Extra usage is switched on for this account only.
     const cap = streamFor(draw, "extra_usage.monthly_limit").pick([50, 100]);
     const used = streamFor(draw, "extra_usage.used").between(cap * 0.12, cap * 0.6);
@@ -967,7 +967,7 @@ const accounts: readonly Account[] = [
     identity: (owner) => owner.main,
     authMethod: "cli_login",
     interface: "private",
-    parts: (draw) => claudeParts(draw, "max"),
+    parts: (draw) => claudeParts(draw, "ultra"),
   },
   {
     provider: "claude",
